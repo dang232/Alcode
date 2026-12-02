@@ -51744,7 +51744,7 @@ var parse6 = (schema, raw, what) => {
 };
 var TASK_DESCRIPTION = "Launch a host-owned task through the canonical task manager. Requires host-authenticated context; the caller session is derived by the host, never from arguments.";
 var CALL_AGENT_DESCRIPTION = "Delegate bounded work to a named helper agent in a genuine native child session. The parent session is derived from host context; the result reports the real child identity and whether its first prompt was submitted.";
-var TASK_OUTPUT_DESCRIPTION = "Read a task's persisted output by its task id. Read-only: the parent session is derived from host context, and a host that publishes no reader is reported rather than answered with an empty result.";
+var TASK_OUTPUT_DESCRIPTION = "Read a task's persisted output by its task id. Read-only: the parent session is derived from host context, and a host that publishes no reader is reported rather than answered with an empty result. A task that is still running answers with its current status instead of a result: do not poll it, wait for the task's completion message.";
 var MONITOR_DESCRIPTION = "Watch for a condition instead of polling. Runs one command (or waits on a line) and posts the matching line back into this session as a message, which is what ends the wait. Call it once and end your turn - never sleep-loop.";
 var buildTaskRequest = (args) => {
   const request = {
@@ -51983,6 +51983,9 @@ function workspaceUnauthenticated(tool) {
 function workspaceApprovalDenied(tool, reason) {
   throw new WorkspaceToolError(`The host did not approve '${tool}': ${reason}.`, "APPROVAL_DENIED", tool);
 }
+function workspacePollingRefused(tool, reason) {
+  throw new WorkspaceToolError(`Refused '${tool}': ${reason}.`, "POLLING_REFUSED", tool);
+}
 
 // ../../../../omo-engine/omo-opencode/src/tools/workspace/containment.ts
 var isInside = (root, target) => {
@@ -52043,12 +52046,102 @@ function resolveForWrite(root, candidate) {
   return target;
 }
 
+// ../../../../omo-engine/omo-opencode/src/tools/workspace/wait-guard.ts
+var BARE_WAIT_ALLOWANCE = 1;
+var DEFAULT_REPEAT_LIMIT = 4;
+var MAX_TRACKED_SESSIONS = 256;
+var MAX_COMMANDS_PER_SESSION = 64;
+var SHELL_WRAPPER = /^(?:cmd(?:\.exe)?\s+(?:\/[a-z]\s+)+|(?:powershell|pwsh)(?:\.exe)?\s+(?:-no(?:profile)|-noprofile)\s+(?:-command|-c)\s+)/i;
+function unwrapShellCommand(command) {
+  let text = command.trim();
+  for (let step = 0;step < 3; step += 1) {
+    text = text.replace(/^["']+/, "").trim();
+    const match = SHELL_WRAPPER.exec(text);
+    if (match === null)
+      break;
+    text = text.slice(match[0].length).trim();
+  }
+  return text.replace(/^["']+/, "").replace(/["']+$/, "").trim();
+}
+function isBareWaitCommand(command) {
+  const text = unwrapShellCommand(command).toLowerCase();
+  if (text.length === 0)
+    return false;
+  if (/^start-sleep(?:\s|$)/.test(text))
+    return true;
+  if (/^sleep\s+\d+(?:\.\d+)?$/.test(text))
+    return true;
+  if (/^timeout\s+\/t\s+\d+(?:\s+.*)?$/.test(text))
+    return true;
+  if (/^timeout\s+\d+(?:\.\d+)?$/.test(text))
+    return true;
+  if (/^ping\s+-n\s+\d+\s+(?:127\.0\.0\.1|localhost)(?:\s*>.*)?$/.test(text))
+    return true;
+  return false;
+}
+function createCommandLoopGuard(options = {}) {
+  const repeatLimit = options.repeatLimit ?? DEFAULT_REPEAT_LIMIT;
+  const bareWaitAllowance = options.bareWaitAllowance ?? BARE_WAIT_ALLOWANCE;
+  const maxSessions = options.maxSessions ?? MAX_TRACKED_SESSIONS;
+  const sessions = new Map;
+  const stateFor = (sessionID) => {
+    const existing = sessions.get(sessionID);
+    if (existing !== undefined)
+      return existing;
+    const fresh = { counts: new Map, waits: 0 };
+    sessions.set(sessionID, fresh);
+    while (sessions.size > maxSessions) {
+      const oldest = sessions.keys().next().value;
+      if (oldest === undefined)
+        break;
+      sessions.delete(oldest);
+    }
+    return fresh;
+  };
+  return {
+    check: (sessionID, command) => {
+      const scope = sessionID.trim();
+      const commandKey = command.replace(/\s+/g, " ").trim();
+      if (scope.length === 0 || commandKey.length === 0)
+        return { allowed: true };
+      const state = stateFor(scope);
+      const seen = state.counts.get(commandKey) ?? 0;
+      const bareWait = isBareWaitCommand(commandKey);
+      if (bareWait && state.waits >= bareWaitAllowance) {
+        return {
+          allowed: false,
+          reason: `'${commandKey}' is a bare shell sleep, and this session already spent its wait on one. ` + "A shell sleep is not a wait here: a spawned child posts a completion message into this session " + "when it goes idle, and `monitor` wakes the session on a matched line. End your turn and act on " + "that message instead of sleeping again"
+        };
+      }
+      if (seen >= repeatLimit) {
+        return {
+          allowed: false,
+          reason: `'${commandKey}' already ran ${seen} times in this session. That is a polling loop, not progress. ` + "Stop calling it: keep the child session id the spawn returned, end your turn, and record the " + "result when its completion message arrives. For a condition that is not a session, call `monitor` " + "once and end your turn"
+        };
+      }
+      state.counts.set(commandKey, seen + 1);
+      if (state.counts.size > MAX_COMMANDS_PER_SESSION) {
+        const oldestCommand = state.counts.keys().next().value;
+        if (oldestCommand !== undefined)
+          state.counts.delete(oldestCommand);
+      }
+      if (bareWait)
+        state.waits += 1;
+      return { allowed: true };
+    },
+    forget: (sessionID) => {
+      sessions.delete(sessionID);
+    }
+  };
+}
+var sharedCommandLoopGuard = createCommandLoopGuard();
+
 // ../../../../omo-engine/omo-opencode/src/tools/workspace/bash.ts
 var BASH_TOOL_NAME = "bash";
 var DEFAULT_TIMEOUT_MS = 120000;
 var MAX_TIMEOUT_MS = 600000;
 var OUTPUT_LIMIT_BYTES = 64 * 1024;
-var BASH_DESCRIPTION = "Run a shell command with the project workspace as its working directory. Returns the exit code with bounded stdout and stderr; a non-zero exit is reported as a failure. On Windows the command runs under cmd.exe, not PowerShell: use cmd syntax and single backslashes in paths.";
+var BASH_DESCRIPTION = "Run a shell command with the project workspace as its working directory. Returns the exit code with bounded stdout and stderr; a non-zero exit is reported as a failure. On Windows the command runs under cmd.exe, not PowerShell: use cmd syntax and single backslashes in paths. A bare shell sleep is refused: a spawned child's completion message or the monitor tool is the wait primitive.";
 var BashArgs = object({
   command: string2().trim().min(1),
   cwd: string2().trim().min(1).optional(),
@@ -52101,7 +52194,7 @@ var killTree = async (pid, platform) => {
     }
   }
 };
-var bashInvocation = (platform, command) => platform === "win32" ? { shell: "cmd.exe", argv: ["cmd.exe", "/d", "/s", "/c", command], detached: false } : { shell: "/bin/bash", argv: ["/bin/bash", "-lc", command], detached: true };
+var bashInvocation = (platform, command) => platform === "win32" ? { kind: "shell", shell: "cmd.exe", command, detached: false } : { kind: "argv", shell: "/bin/bash", argv: ["/bin/bash", "-lc", command], detached: true };
 function createWorkspaceBashTool(options) {
   return {
     description: BASH_DESCRIPTION,
@@ -52121,6 +52214,10 @@ function createWorkspaceBashTool(options) {
         workspaceInputRefused(named.success ? named.data.command : "", parsed.error.issues[0]?.message ?? "invalid arguments");
       }
       const cwd = resolveInsideWorkspace(workspaceRootFor(options.directory, context), parsed.data.cwd ?? ".");
+      const guard = options.loopGuard ?? sharedCommandLoopGuard;
+      const verdict = guard.check(context.sessionID ?? "", parsed.data.command);
+      if (!verdict.allowed)
+        workspacePollingRefused(BASH_TOOL_NAME, verdict.reason ?? "this command repeats a wait pattern");
       const timeoutMs = parsed.data.timeoutMs ?? DEFAULT_TIMEOUT_MS;
       let approval = "not offered by this runtime";
       if (context?.ask !== undefined) {
@@ -52135,7 +52232,13 @@ function createWorkspaceBashTool(options) {
       const invocation = bashInvocation(platform, parsed.data.command);
       const stdout = capture();
       const stderr = capture();
-      const child = spawn3(invocation.argv[0], invocation.argv.slice(1), {
+      const child = invocation.kind === "shell" ? spawn3(invocation.command, {
+        shell: invocation.shell,
+        cwd,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: invocation.detached
+      }) : spawn3(invocation.argv[0], invocation.argv.slice(1), {
         cwd,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
@@ -57634,6 +57737,8 @@ function noteExecutionStart(sessionID) {
 }
 
 // ../../../../omo-engine/omo-opencode/src/plugin-interface.ts
+var EVAL_CALLING_DIRECTIVE = `[SYSTEM DIRECTIVE: OH-MY-OPENCODE - EVAL CALLING]
+` + "Batch a step's independent tool calls into one `execute` cell and inspect every result; " + "an edit or a result-dependent call goes one at a time, observed before the next. " + "`execute` has no timers: a wait or a long run starts through `tools.monitor` in that cell, " + "so no cell sits on it and nothing polls. A spawned child's completion message wakes this " + "session; read its result then instead of re-checking.";
 function tiersOf(hooks) {
   return [hooks.coreHooks, hooks.continuationHooks, hooks.skillHooks];
 }
@@ -57718,6 +57823,7 @@ var createPluginInterface = (ctx, pluginConfig, managers, hooks, tools) => {
       }, notes);
       for (const note of notes)
         output.system.push(note);
+      output.system.push(EVAL_CALLING_DIRECTIVE);
     },
     config: managers.configHandler,
     event: async (input) => {

@@ -110,7 +110,7 @@ const CALL_AGENT_DESCRIPTION =
   "Delegate bounded work to a named helper agent in a genuine native child session. The parent session is derived from host context; the result reports the real child identity and whether its first prompt was submitted."
 
 const TASK_OUTPUT_DESCRIPTION =
-  "Read a task's persisted output by its task id. Read-only: the parent session is derived from host context, and a host that publishes no reader is reported rather than answered with an empty result."
+  "Read a task's persisted output by its task id. Read-only: the parent session is derived from host context, and a host that publishes no reader is reported rather than answered with an empty result. A task that is still running answers with its current status instead of a result: do not poll it, wait for the task's completion message."
 
 const MONITOR_DESCRIPTION =
   "Watch for a condition instead of polling. Runs one command (or waits on a line) and posts the matching line back into this session as a message, which is what ends the wait. Call it once and end your turn - never sleep-loop."
