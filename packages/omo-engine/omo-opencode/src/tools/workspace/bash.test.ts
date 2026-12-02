@@ -5,6 +5,8 @@ import { join } from "node:path"
 
 import { WorkspaceToolError } from "./errors.ts"
 import { BASH_TOOL_NAME, bashInvocation, createWorkspaceBashTool } from "./bash.ts"
+import { createCommandLoopGuard } from "./wait-guard.ts"
+import type { OmoToolContext, OmoToolDefinition } from "../../plugin-types.ts"
 
 const roots: string[] = []
 
@@ -53,10 +55,11 @@ const slow = isWindows ? "ping -n 6 127.0.0.1 > NUL" : "sleep 5"
 const listing = isWindows ? "dir" : "pwd"
 
 describe("platform invocation", () => {
-  it("uses cmd.exe on Windows without a detached process", () => {
+  it("runs Windows commands through Node's cmd.exe shell form", () => {
     expect(bashInvocation("win32", "echo hi")).toEqual({
+      kind: "shell",
       shell: "cmd.exe",
-      argv: ["cmd.exe", "/d", "/s", "/c", "echo hi"],
+      command: "echo hi",
       detached: false,
     })
   })
@@ -64,6 +67,7 @@ describe("platform invocation", () => {
   it("uses /bin/bash with a detached process on Linux and macOS", () => {
     for (const platform of ["linux", "darwin"] as const) {
       expect(bashInvocation(platform, "echo hi")).toEqual({
+        kind: "argv",
         shell: "/bin/bash",
         argv: ["/bin/bash", "-lc", "echo hi"],
         detached: true,
@@ -84,6 +88,20 @@ describe("native bash tool", () => {
     expect(result).toContain("exit 0")
     expect(result).toContain("hello")
     expect(result).toContain(process.platform === "win32" ? "shell: cmd.exe" : "shell: /bin/bash")
+  })
+
+  it.skipIf(!isWindows)("executes a quoted PowerShell command instead of echoing it", async () => {
+    const root = workspace()
+    const result = await run(root, { command: 'powershell -NoProfile -Command "Write-Output hi"' })
+    expect(result).toContain("hi")
+    expect(result).not.toContain("Write-Output hi")
+  })
+
+  it.skipIf(!isWindows)("runs a quoted & chain instead of failing to parse it", async () => {
+    const root = workspace()
+    const result = await run(root, { command: 'cmd /c "echo one & echo two"' })
+    expect(result).toContain("one")
+    expect(result).toContain("two")
   })
 
   it("reports a non-zero exit as a failure instead of an empty success", async () => {
@@ -160,6 +178,52 @@ describe("native bash tool", () => {
     const root = workspace()
     expect((await refusalOf(root, { command: "  " })).code).toBe("INVALID_INPUT")
     expect((await refusalOf(root, { command: echo, timeoutMs: 600_001 })).code).toBe("INVALID_INPUT")
+  })
+})
+
+describe("wait guard", () => {
+  const bareWait = isWindows
+    ? 'powershell -NoProfile -Command "Start-Sleep -Milliseconds 10"'
+    : "sleep 0.01"
+
+  const contextFor = (sessionID: string): OmoToolContext => ({
+    authenticated: true,
+    sessionID,
+    messageID: "msg_wait_0001",
+    agent: "tester",
+    directory: "",
+    worktree: "",
+    aborted: () => false,
+  })
+
+  const refusalOfCommand = async (tool: OmoToolDefinition, command: string, context: OmoToolContext): Promise<WorkspaceToolError> => {
+    try {
+      await tool.execute({ command }, context)
+    } catch (error) {
+      if (error instanceof WorkspaceToolError) return error
+      throw error
+    }
+    throw new Error("expected the bash tool to refuse")
+  }
+
+  it("allows one bare wait in a session and refuses the next", async () => {
+    const tool = createWorkspaceBashTool({ directory: workspace(), loopGuard: createCommandLoopGuard() })
+    const context = contextFor("ses_wait_0001")
+    await tool.execute({ command: bareWait }, context)
+    const error = await refusalOfCommand(tool, bareWait, context)
+    expect(error.code).toBe("POLLING_REFUSED")
+    expect(error.message).toContain("completion message")
+  })
+
+  it("refuses the fifth identical poll in one session", async () => {
+    const tool = createWorkspaceBashTool({ directory: workspace(), loopGuard: createCommandLoopGuard() })
+    const context = contextFor("ses_wait_0002")
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await tool.execute({ command: listing }, context)
+    }
+    const error = await refusalOfCommand(tool, listing, context)
+    expect(error.code).toBe("POLLING_REFUSED")
+    expect(error.message).toContain("polling loop")
   })
 })
 

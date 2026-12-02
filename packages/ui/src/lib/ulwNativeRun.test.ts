@@ -349,6 +349,22 @@ describe('procedure names an executable dispatch sequence', () => {
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);
   });
+
+  test('waits on the child completion message instead of scripting a poll', () => {
+    const procedure = buildUlwRunProcedure('session-run-1');
+
+    expect(procedure.toLowerCase()).not.toContain('single bounded script');
+    expect(procedure.toLowerCase()).not.toContain('poll ulw_status');
+    expect(procedure).toContain('completion message');
+    expect(procedure).toContain('end your turn');
+  });
+
+  test('does not promise goal ids the run record does not carry', () => {
+    const procedure = buildUlwRunProcedure('session-run-1');
+
+    expect(procedure).not.toContain("it answers with each goal's goalId");
+    expect(procedure).toContain('goalId');
+  });
 });
 
 describe('brief selection: args vs content vs empty', () => {

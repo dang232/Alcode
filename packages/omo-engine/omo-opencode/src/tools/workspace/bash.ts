@@ -19,7 +19,8 @@ import { z } from "zod"
 
 import type { OmoJsonObject, OmoToolContext, OmoToolDefinition } from "../../plugin-types.ts"
 import { resolveInsideWorkspace, workspaceRootFor } from "./containment.ts"
-import { workspaceApprovalDenied, workspaceInputRefused, workspaceUnauthenticated } from "./errors.ts"
+import { workspaceApprovalDenied, workspaceInputRefused, workspacePollingRefused, workspaceUnauthenticated } from "./errors.ts"
+import { sharedCommandLoopGuard, type CommandLoopGuard } from "./wait-guard.ts"
 
 export const BASH_TOOL_NAME = "bash"
 
@@ -28,7 +29,7 @@ const MAX_TIMEOUT_MS = 600_000
 const OUTPUT_LIMIT_BYTES = 64 * 1024
 
 const BASH_DESCRIPTION =
-  "Run a shell command with the project workspace as its working directory. Returns the exit code with bounded stdout and stderr; a non-zero exit is reported as a failure. On Windows the command runs under cmd.exe, not PowerShell: use cmd syntax and single backslashes in paths."
+  "Run a shell command with the project workspace as its working directory. Returns the exit code with bounded stdout and stderr; a non-zero exit is reported as a failure. On Windows the command runs under cmd.exe, not PowerShell: use cmd syntax and single backslashes in paths. A bare shell sleep is refused: a spawned child's completion message or the monitor tool is the wait primitive."
 
 const BashArgs = z.object({
   command: z.string().trim().min(1),
@@ -84,13 +85,27 @@ const killTree = async (pid: number | undefined, platform: NodeJS.Platform): Pro
   }
 }
 
-/** The exact invocation for a platform, kept separate from spawning so both branches can be tested anywhere. */
-export const bashInvocation = (platform: NodeJS.Platform, command: string) =>
-  platform === "win32"
-    ? { shell: "cmd.exe", argv: ["cmd.exe", "/d", "/s", "/c", command], detached: false }
-    : { shell: "/bin/bash", argv: ["/bin/bash", "-lc", command], detached: true }
+type BashInvocation =
+  | { readonly kind: "argv"; readonly shell: string; readonly argv: readonly string[]; readonly detached: boolean }
+  | { readonly kind: "shell"; readonly shell: string; readonly command: string; readonly detached: boolean }
 
-export function createWorkspaceBashTool(options: { readonly directory: string }): OmoToolDefinition {
+/**
+ * The exact invocation for a platform, kept separate from spawning so both
+ * branches can be tested anywhere.
+ *
+ * Windows runs through Node's own cmd.exe shell form. Commands carry quotes of
+ * their own (`powershell -Command "..."`, `cmd /c "a & b"`), and handing that
+ * string to cmd.exe as an argv element makes Node escape the inner quotes, so
+ * cmd receives `\"...\"`: PowerShell then prints the command text instead of
+ * running it, and quoted `&` chains fail. `shell: "cmd.exe"` builds the
+ * `cmd.exe /d /s /c "..."` line with the quoting cmd expects.
+ */
+export const bashInvocation = (platform: NodeJS.Platform, command: string): BashInvocation =>
+  platform === "win32"
+    ? { kind: "shell", shell: "cmd.exe", command, detached: false }
+    : { kind: "argv", shell: "/bin/bash", argv: ["/bin/bash", "-lc", command], detached: true }
+
+export function createWorkspaceBashTool(options: { readonly directory: string; readonly loopGuard?: CommandLoopGuard }): OmoToolDefinition {
   return {
     description: BASH_DESCRIPTION,
     args: {
@@ -108,6 +123,9 @@ export function createWorkspaceBashTool(options: { readonly directory: string })
         workspaceInputRefused(named.success ? named.data.command : "", parsed.error.issues[0]?.message ?? "invalid arguments")
       }
       const cwd = resolveInsideWorkspace(workspaceRootFor(options.directory, context), parsed.data.cwd ?? ".")
+      const guard = options.loopGuard ?? sharedCommandLoopGuard
+      const verdict = guard.check(context.sessionID ?? "", parsed.data.command)
+      if (!verdict.allowed) workspacePollingRefused(BASH_TOOL_NAME, verdict.reason ?? "this command repeats a wait pattern")
       const timeoutMs = parsed.data.timeoutMs ?? DEFAULT_TIMEOUT_MS
       // The host owns the veto: when it offers an approval surface, the command does
       // not start until that surface allows it. No surface means no approval, and the
@@ -126,12 +144,20 @@ export function createWorkspaceBashTool(options: { readonly directory: string })
 
       const stdout = capture()
       const stderr = capture()
-      const child = spawn(invocation.argv[0], invocation.argv.slice(1), {
-        cwd,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        detached: invocation.detached,
-      })
+      const child = invocation.kind === "shell"
+        ? spawn(invocation.command, {
+            shell: invocation.shell,
+            cwd,
+            windowsHide: true,
+            stdio: ["ignore", "pipe", "pipe"],
+            detached: invocation.detached,
+          })
+        : spawn(invocation.argv[0], invocation.argv.slice(1), {
+            cwd,
+            windowsHide: true,
+            stdio: ["ignore", "pipe", "pipe"],
+            detached: invocation.detached,
+          })
 
       child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk))
       child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk))

@@ -16,6 +16,7 @@ export type WorkspaceToolErrorCode =
   | "IO_FAILED"
   | "UNAUTHENTICATED"
   | "APPROVAL_DENIED"
+  | "POLLING_REFUSED"
 
 export class WorkspaceToolError extends Error {
   readonly code: WorkspaceToolErrorCode
@@ -80,4 +81,9 @@ export function workspaceUnauthenticated(tool: string): never {
 /** Refuses when the host's approval surface declined the operation. */
 export function workspaceApprovalDenied(tool: string, reason: string): never {
   throw new WorkspaceToolError(`The host did not approve '${tool}': ${reason}.`, "APPROVAL_DENIED", tool)
+}
+
+/** Refuses a command the loop guard identified as a wait poll, naming the wait to use instead. */
+export function workspacePollingRefused(tool: string, reason: string): never {
+  throw new WorkspaceToolError(`Refused '${tool}': ${reason}.`, "POLLING_REFUSED", tool)
 }

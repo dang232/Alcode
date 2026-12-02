@@ -38,6 +38,19 @@ import {
 
 type TierRegistries = readonly OmoHookRegistry[];
 
+/**
+ * The host's code tool composes tool work in one cell but has no timers, so a
+ * wait written inside it becomes a sleep loop. The harness's waits are the
+ * monitor tool and a spawned child's completion message; both end the turn.
+ */
+const EVAL_CALLING_DIRECTIVE =
+  "[SYSTEM DIRECTIVE: OH-MY-OPENCODE - EVAL CALLING]\n" +
+  "Batch a step's independent tool calls into one `execute` cell and inspect every result; " +
+  "an edit or a result-dependent call goes one at a time, observed before the next. " +
+  "`execute` has no timers: a wait or a long run starts through `tools.monitor` in that cell, " +
+  "so no cell sits on it and nothing polls. A spawned child's completion message wakes this " +
+  "session; read its result then instead of re-checking.";
+
 function tiersOf(hooks: OmoCreatedHooks): TierRegistries {
   return [hooks.coreHooks, hooks.continuationHooks, hooks.skillHooks];
 }
@@ -187,6 +200,7 @@ export const createPluginInterface: OmoCreatePluginInterface = (
         notes,
       );
       for (const note of notes) output.system.push(note);
+      output.system.push(EVAL_CALLING_DIRECTIVE);
     },
 
     config: managers.configHandler,
