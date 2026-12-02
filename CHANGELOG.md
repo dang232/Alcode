@@ -4113,6 +4113,17 @@
 - Added GitHub Actions release pipeline with macOS signing/notarization, npm publish, and release asset uploads.
 - Introduced OpenCode agent chat experience with section-based navigation, theming, and session persistence.
 
+## [0.4.1] - 2026-12-02
+
+### Improvements
+
+- Agent sessions carry the eval calling rules: batch a step's independent calls in one code cell, wait through the monitor tool, and end the turn for a child's completion message.
+
+### Fixes
+
+- Quoted PowerShell commands and `&` chains run on Windows instead of printing the command text back into the session.
+- A run no longer stalls in a sleep loop: the run procedure waits on the worker's completion message, and the shell tool refuses a repeated wait.
+
 ## [0.4.0] - 2026-11-22
 
 ### New
