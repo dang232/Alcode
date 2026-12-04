@@ -90,6 +90,7 @@ import { configureProjectStartCommandSource, openCodeProjectStartCommandSource }
 import { createOpenCodeWatcherRuntime } from './lib/opencode/watcher.js';
 import { createSessionAssistRuntime } from './lib/session-assist/runtime.js';
 import { createSessionGoalRuntime } from './lib/session-goal/runtime.js';
+import { createGoalMetadataWriter } from './lib/session-goal/create.js';
 import { createContextObligatoryRuntime } from './lib/context-obligatory/runtime.js';
 import { createSessionWarmingRuntime } from './lib/session-warming/runtime.js';
 import { createLinearSessionStatusRuntime } from './lib/linear/status-runtime.js';
@@ -610,6 +611,12 @@ const persistSessionMetadataPatch = async (sessionID, patch, { directory = '' } 
   return metadata;
 };
 
+// One goal-patch writer for the server creation paths (runtime accounting,
+// the message queue, scheduled tasks); the CLI route writes the same
+// `metadata.alcode.goal` shape directly. A goal always lands under that
+// namespace and arms the loop above.
+const persistGoalMetadata = createGoalMetadataWriter(persistSessionMetadataPatch);
+
 /** A metadata change decided against the record at write time; broadcast only when it changed. */
 const updateSessionMetadataWith = async (sessionID, decide, { directory = '' } = {}) => {
   const result = await sessionMetadataStore.updateSessionMetadata(sessionID, decide, { directory });
@@ -1084,8 +1091,7 @@ const sessionGoalRuntime = createSessionGoalRuntime({
   classifierEndpoint: () => routingRuntime.classifierEndpoint(),
   jev: createJevClient(),
   readSessionMetadata: readStoredSessionMetadata,
-  persistSessionGoal: (sessionID, directory, goal) =>
-    persistSessionMetadataPatch(sessionID, { alcode: { goal } }, { directory }),
+  persistSessionGoal: persistGoalMetadata,
   emitGoalNotification: async ({ sessionId, directory, status, goal }) => {
     // The goal settle notification replaces the per-turn ready notifications
     // (suppressed while the goal is active) — so it obeys the same toggle.
@@ -1248,8 +1254,7 @@ const messageQueueRuntime = createMessageQueueRuntime({
   // shared control stream for SSE clients and the existing WS fan-out.
   broadcastGlobalUiEvent: broadcastAlcodeUiEvent,
   resolveAutoSelection: (send) => routingRuntime.resolveAutoSelection(send),
-  persistSessionGoal: (sessionID, directory, goal) =>
-    persistSessionMetadataPatch(sessionID, { openchamber: { goal } }, { directory }),
+  persistSessionGoal: persistGoalMetadata,
   onPromptSent: (sessionId) => sessionRuntime.markUserMessageSent(sessionId),
   beforeScheduledTaskSend: (...args) => scheduledTasksRuntime.beforeScheduledTaskSend(...args),
   validateScheduledTaskTarget: (...args) => scheduledTasksRuntime.validateTarget(...args),
@@ -1769,8 +1774,7 @@ const scheduledTasksRuntime = createScheduledTasksRuntime({
   getOpenCodeAuthHeaders,
   waitForOpenCodeReady,
   sessionKnowledgeRuntime,
-  persistSessionGoal: (sessionID, directory, goal) =>
-    persistSessionMetadataPatch(sessionID, { alcode: { goal } }, { directory }),
+  persistSessionGoal: persistGoalMetadata,
   setSessionAutoAccept: (sessionId, enabled, directory) => permissionAutoAcceptRuntime.setSessionPolicy(sessionId, enabled, directory),
   emitTaskRunEvent: (event) => {
     for (const client of uiAlcodeEventClients) {
@@ -2853,6 +2857,7 @@ async function main(options = {}) {
     scheduledTaskService,
     alcodeSessionService,
     alcodeControlService,
+    broadcastGlobalUiEvent: broadcastAlcodeUiEvent,
     waitForOpenCodeReady,
     emitSessionCreatedEvent,
     getAlcodeEventClients: () => uiAlcodeEventClients,

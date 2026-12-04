@@ -7,18 +7,23 @@ import { atomicWrite, withLock } from "../team-state-store/locks"
 import { TaskSchema } from "../types"
 import type { Task } from "../types"
 
-const HIGH_WATERMARK_FILE = ".highwatermark"
+const TASK_HIGH_WATERMARK_FILE = ".highwatermark"
 
-async function readHighWatermark(watermarkPath: string): Promise<number> {
+/** Read the next-id watermark for one run's task directory, healing a missing or corrupt file. */
+export async function readTaskHighWatermark(tasksDirectory: string): Promise<number> {
+  const watermarkPath = path.join(tasksDirectory, TASK_HIGH_WATERMARK_FILE)
   try {
     const watermarkContent = (await readFile(watermarkPath, "utf8")).trim()
     const parsedWatermark = Number.parseInt(watermarkContent, 10)
     return Number.isInteger(parsedWatermark) && parsedWatermark >= 0 ? parsedWatermark : 0
-  } catch (error) {
-    error instanceof Error
+  } catch {
     await atomicWrite(watermarkPath, "0")
     return 0
   }
+}
+
+export async function writeTaskHighWatermark(tasksDirectory: string, taskId: number): Promise<void> {
+  await atomicWrite(path.join(tasksDirectory, TASK_HIGH_WATERMARK_FILE), String(taskId))
 }
 
 export async function createTask(
@@ -32,9 +37,8 @@ export async function createTask(
   await mkdir(path.join(tasksDirectory, "claims"), { recursive: true, mode: 0o700 })
 
   return withLock(path.join(tasksDirectory, ".lock"), async () => {
-    const watermarkPath = path.join(tasksDirectory, HIGH_WATERMARK_FILE)
-    const nextTaskId = (await readHighWatermark(watermarkPath)) + 1
-    await atomicWrite(watermarkPath, String(nextTaskId))
+    const nextTaskId = (await readTaskHighWatermark(tasksDirectory)) + 1
+    await writeTaskHighWatermark(tasksDirectory, nextTaskId)
 
     const now = Date.now()
     const task = TaskSchema.parse({

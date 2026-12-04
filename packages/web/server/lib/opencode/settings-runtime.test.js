@@ -232,6 +232,39 @@ describe('settings runtime', () => {
     }
   });
 
+  it('round-trips workspace settings through preferences.json without run-scoped state', async () => {
+    const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime();
+    const workspaceSettings = {
+      name: 'Revenue workspace',
+      description: 'Shared defaults',
+      icon: 'sparkles',
+      defaultProjectId: 'proj_demo',
+      defaultModel: 'anthropic/claude',
+      defaultVariant: 'high',
+      defaultTeam: 'software',
+      defaultWorkflow: 'software-delivery',
+      maxParallelMembers: 4,
+      maxTokens: 5000,
+      maxCostUsd: 2,
+      outputDirectory: '/tmp/out',
+      outputFormat: 'markdown',
+      notifications: true,
+      mcpServerNames: ['files'],
+    };
+    try {
+      await runtime.persistSettings({ workspaceSettings });
+
+      await expect(runtime.readSettingsFromDisk()).resolves.toEqual({ workspaceSettings });
+      const stored = JSON.parse(await fsPromises.readFile(path.join(tempRoot, 'preferences.json'), 'utf8'));
+      expect(stored.fields.workspaceSettings.value).toEqual(workspaceSettings);
+      const legacy = JSON.parse(await fsPromises.readFile(settingsFilePath, 'utf8'));
+      expect(legacy.workspaceSettings).toEqual(workspaceSettings);
+      expect(legacy.caps).toBeUndefined();
+    } finally {
+      await cleanup();
+    }
+  });
+
   it.skipIf(process.platform === 'win32')('writes settings with restrictive directory and file permissions', async () => {
     const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime();
     try {

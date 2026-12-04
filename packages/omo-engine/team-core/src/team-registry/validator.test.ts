@@ -10,6 +10,7 @@ import {
   validateDualSupport,
   validateMemberEligibility,
   validateSpec,
+  validateWorkspaceSpec,
 } from "./validator"
 
 const PROMETHEUS_REJECTION_MESSAGE =
@@ -230,5 +231,107 @@ describe("team-registry validator", () => {
 
     // then
     expect(act).toThrow("Member 'lead' prompt must not be empty after trimming whitespace.")
+  })
+
+  test("workspace eligibility accepts a definition the legacy roster rejects", () => {
+    // given
+    const teamSpec: TeamSpec = {
+      version: 1,
+      name: "workspace-research",
+      createdAt: 1,
+      leadAgentId: "lead",
+      members: [
+        {
+          kind: "subagent_type",
+          name: "lead",
+          subagent_type: "oracle",
+          backendType: "in-process",
+          isActive: true,
+        },
+      ],
+    }
+
+    // then: the legacy path still applies the hard reject...
+    expect(() => validateSpec(teamSpec)).toThrow(TeamSpecValidationError)
+    expect(() => validateSpec(teamSpec)).toThrow("Agent 'oracle' is read-only")
+
+    // ...while the workspace policy accepts the same workspace definition.
+    const act = () => validateWorkspaceSpec(teamSpec, {
+      isKnownDefinition: (agentName) => agentName === "oracle",
+    })
+    expect(act).not.toThrow()
+  })
+
+  test("workspace eligibility rejects an unknown definition by name", () => {
+    // given
+    const teamSpec: TeamSpec = {
+      version: 1,
+      name: "workspace-team",
+      createdAt: 1,
+      leadAgentId: "lead",
+      members: [
+        {
+          kind: "subagent_type",
+          name: "lead",
+          subagent_type: "ghost",
+          backendType: "in-process",
+          isActive: true,
+        },
+      ],
+    }
+
+    // when
+    const act = () => validateWorkspaceSpec(teamSpec, {
+      isKnownDefinition: () => false,
+    })
+
+    // then
+    expect(act).toThrow(TeamSpecValidationError)
+    expect(act).toThrow("references unknown agent definition 'ghost'")
+  })
+
+  test("workspace eligibility enforces the configured cap below the legacy limit", () => {
+    // given
+    const teamSpec: TeamSpec = {
+      version: 1,
+      name: "workspace-team",
+      createdAt: 1,
+      leadAgentId: "member-0",
+      members: Array.from({ length: 3 }, (_, index) => ({
+        kind: "subagent_type" as const,
+        name: `member-${index}`,
+        subagent_type: "worked-agent",
+        backendType: "in-process" as const,
+        isActive: true,
+      })),
+    }
+
+    // when
+    const act = () => validateWorkspaceSpec(teamSpec, {
+      isKnownDefinition: (agentName) => agentName === "worked-agent",
+      maxMembers: 2,
+    })
+
+    // then
+    expect(act).toThrow("Team 'workspace-team' exceeds max 2 members.")
+  })
+
+  test("workspace eligibility refuses category members", () => {
+    // given
+    const teamSpec: TeamSpec = {
+      version: 1,
+      name: "workspace-team",
+      createdAt: 1,
+      leadAgentId: "lead",
+      members: [createCategoryMember("lead")],
+    }
+
+    // when
+    const act = () => validateWorkspaceSpec(teamSpec, {
+      isKnownDefinition: () => true,
+    })
+
+    // then
+    expect(act).toThrow("must reference an agent definition, not category 'deep'")
   })
 })

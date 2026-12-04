@@ -4,6 +4,7 @@ import { createHostCapabilities } from "./host-provider.ts"
 import {
   createOperationsFromDescriptor,
   createTaskOperationsFromDescriptor,
+  forgetCapabilityToken,
   readCapabilityDescriptor,
   readCapabilityDescriptorFromEnv,
 } from "./capability-descriptor.ts"
@@ -14,12 +15,31 @@ interface Recorded {
   readonly body: Record<string, string>
 }
 
-const server = (): { url: string; calls: Recorded[]; stop: () => void } => {
+interface CallerClaims {
+  readonly v: number
+  readonly sub: string
+  readonly ops: readonly string[]
+  readonly dir?: string
+  readonly wt?: string
+  readonly iat: number
+  readonly exp: number
+}
+
+const claimsOf = (authorization: string): CallerClaims => {
+  const token = authorization.replace(/^Bearer /, "")
+  const parts = token.split(".")
+  if (parts[0] !== "cap1" || parts.length !== 3) throw new Error(`not a scoped credential: ${parts[0]}`)
+  // SAFETY: claimsOf parses only a token this test just minted; a malformed token has already thrown.
+  return JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as CallerClaims
+}
+
+const server = () => {
   const calls: Recorded[] = []
   const running = Bun.serve({
     port: 0,
     async fetch(request) {
       const url = new URL(request.url)
+      // SAFETY: every fixture request in this test sends the JSON object this server owns.
       const body = (await request.json()) as Record<string, string>
       calls.push({ path: url.pathname, authorization: request.headers.get("authorization") ?? "", body })
       if (url.pathname === "/capability/session") {
@@ -95,11 +115,21 @@ describe("host capability over the injected endpoint", () => {
     const handle = await capabilities.childSessions!.createAndStart({ title: "child", prompt: "do it" }, caller)
     expect(handle).toEqual({ childSessionID: "ses_host_child_0001", parentSessionID: "ses_caller_0001", started: true, capabilityVersion: 1 })
     expect(host.calls[0]?.path).toBe("/capability/session")
-    expect(host.calls[0]?.authorization).toBe("Bearer t0ken")
+    expect(host.calls[0]?.authorization).toMatch(/^Bearer cap1\./)
+    // The caller session and workspace come from the authenticated context,
+    // and the credential is scoped to the one operation being performed.
+    expect(claimsOf(host.calls[0]!.authorization)).toMatchObject({
+      v: 1,
+      sub: caller.sessionID,
+      ops: ["session.create"],
+      dir: caller.directory,
+      wt: caller.worktree,
+    })
     expect(host.calls[0]?.body["parentID"]).toBe("ses_caller_0001")
     expect(host.calls[0]?.body["directory"]).toBe("/workspace")
     expect(host.calls[1]?.path).toBe("/capability/session/start")
     expect(host.calls[1]?.body["sessionID"]).toBe("ses_host_child_0001")
+    expect(claimsOf(host.calls[1]!.authorization)).toMatchObject({ sub: caller.sessionID, ops: ["session.start"] })
   })
 
   it("refuses an agent the host did not authorize before any request", async () => {
@@ -115,6 +145,7 @@ describe("host capability over the injected endpoint", () => {
     expect(handle).toEqual({ taskID: "task_host_0001", parentSessionID: "ses_caller_0001", state: "accepted", capabilityVersion: 1 })
     const call = host.calls[host.calls.length - 1]
     expect(call?.path).toBe("/capability/task")
+    expect(claimsOf(call!.authorization)).toMatchObject({ sub: caller.sessionID, ops: ["task.start"] })
     expect(call?.body["parentSessionID"]).toBe("ses_caller_0001")
   })
 
@@ -124,7 +155,7 @@ describe("host capability over the injected endpoint", () => {
     expect(read).toEqual({ taskID: "task_host_0001", output: { status: "completed", final_response: "READY" } })
     const call = host.calls[host.calls.length - 1]
     expect(call?.path).toBe("/capability/task/output")
-    expect(call?.authorization).toBe("Bearer t0ken")
+    expect(claimsOf(call!.authorization)).toMatchObject({ sub: caller.sessionID, ops: ["task.read"] })
     expect(call?.body["taskID"]).toBe("task_host_0001")
   })
 
@@ -194,5 +225,15 @@ describe("descriptor from the host environment", () => {
     expect(readCapabilityDescriptorFromEnv({ OMO_CAPABILITY_URL: "http://127.0.0.1:1" })).toBeUndefined()
     expect(readCapabilityDescriptorFromEnv({ OMO_CAPABILITY_TOKEN: "t" })).toBeUndefined()
     expect(readCapabilityDescriptorFromEnv({ OMO_CAPABILITY_URL: "ftp://host", OMO_CAPABILITY_TOKEN: "t" })).toBeUndefined()
+  })
+
+  it("removes both capability environment values after the descriptor is captured", () => {
+    const env = {
+      OMO_CAPABILITY_URL: "http://127.0.0.1:57123",
+      OMO_CAPABILITY_TOKEN: "token-value",
+      UNRELATED: "kept",
+    }
+    forgetCapabilityToken(env)
+    expect(env).toEqual({ UNRELATED: "kept" })
   })
 })

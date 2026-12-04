@@ -23,7 +23,6 @@ export interface CustomAgentRecord {
   readonly mode?: string;
   readonly prompt?: string;
   readonly model?: string;
-  readonly tools?: Record<string, boolean>;
 }
 
 export const CORE_AGENT_KEYS = [
@@ -139,17 +138,6 @@ function resolveCategoryPromptAppend(
   return category.prompt_append;
 }
 
-function mergeToolsPolicy(
-  ...sources: Array<Record<string, boolean> | undefined>
-): Record<string, boolean> | undefined {
-  const merged: Record<string, boolean> = {};
-  for (const source of sources) {
-    if (source) Object.assign(merged, source);
-  }
-  if (Object.keys(merged).length === 0) return undefined;
-  return merged;
-}
-
 function buildSkillsAppendix(skills: readonly OmoLoadedSkill[]): string {
   if (skills.length === 0) return "";
   const lines = skills.map((skill) =>
@@ -257,7 +245,6 @@ function buildCoreAgentEntry(
   const promptAppend = [spec.promptAppend, skillsAppendix, categoryAppend, override?.prompt_append]
     .filter((part): part is string => typeof part === "string" && part.length > 0)
     .join("\n\n");
-  const toolsPolicy = mergeToolsPolicy(category?.tools, override?.tools);
   const temperature = override?.temperature ?? category?.temperature;
   return {
     description: override?.description ?? spec.description,
@@ -268,7 +255,6 @@ function buildCoreAgentEntry(
     prompt: override?.prompt
       ?? [buildAgentIdentitySection(spec.key, spec.role), spec.role].join("\n\n"),
     ...(promptAppend ? { promptAppend } : {}),
-    ...(toolsPolicy ? { tools: toolsPolicy } : {}),
   };
 }
 
@@ -322,18 +308,15 @@ export function normalizeCustomAgent(raw: ClaudeCodeAgentConfig): CustomAgentRec
     mode: raw.mode ?? "subagent",
     ...(raw.prompt ? { prompt: raw.prompt } : {}),
     ...(model ? { model } : {}),
-    ...(raw.tools ? { tools: { ...raw.tools } } : {}),
   };
 }
 
 function customRecordToEntry(record: CustomAgentRecord): OmoAgentConfigEntry {
-  const toolsPolicy = mergeToolsPolicy(record.tools);
   return {
     ...(record.description ? { description: record.description } : {}),
     mode: record.mode ?? "subagent",
     ...(record.model ? { model: record.model } : {}),
     ...(record.prompt ? { prompt: record.prompt } : {}),
-    ...(toolsPolicy ? { tools: toolsPolicy } : {}),
   };
 }
 
@@ -384,17 +367,12 @@ function buildPlanEntry(
     const value = overrideValue ?? baseValue;
     if (value !== undefined) inherited[key] = value;
   }
-  const toolsPolicy = mergeToolsPolicy(
-    prometheusEntry?.tools,
-    planOverride?.tools,
-  );
   return {
     description: planOverride?.description ?? "Plan subagent: drafts implementation plans.",
     mode: "subagent",
     ...inherited,
     ...(planOverride?.prompt ? { prompt: planOverride.prompt } : {}),
     ...(planOverride?.prompt_append ? { promptAppend: planOverride.prompt_append } : {}),
-    ...(toolsPolicy ? { tools: toolsPolicy } : {}),
   };
 }
 

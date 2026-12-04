@@ -26,6 +26,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict = {
   "opencodeCompatibility.bundled": "OpenCode is bundled with Alcode. Update Alcode to get OpenCode v2.",
@@ -162,6 +165,9 @@ export const dict = {
   ...pluginsGridI18n.en,
   ...integrationsCatalogI18n['en'],
   ...diffFindI18n['en'],
+  ...agentLibraryI18n.en,
+  ...agentWorkspaceI18n.en,
+  ...manageI18n.en,
   'terminalView.actions.attachSelection': 'Attach selected output',
   'terminalView.actions.copySelection': 'Copy selected output',
   'terminalView.toast.selectionCopied': 'Output copied',

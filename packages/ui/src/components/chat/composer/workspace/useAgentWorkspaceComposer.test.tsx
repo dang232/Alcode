@@ -1,0 +1,173 @@
+import React, { act } from 'react';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+
+import type { AgentWorkspaceComposer } from './useAgentWorkspaceComposer';
+import type { AgentWorkspaceStartInput, AgentWorkspaceStartResult } from '@/lib/agent-workspace/agentWorkspaceStart';
+
+type StartCall = AgentWorkspaceStartInput;
+
+const renderHarness = async (options: {
+  startRun: (input: StartCall) => Promise<AgentWorkspaceStartResult>;
+  loadTeams?: (directory: string) => Promise<{ id: string; name: string; displayName?: string }[]>;
+  initialMessage?: string;
+}) => {
+  const { createRoot } = await import('react-dom/client');
+  const { I18nProvider } = await import('@/lib/i18n');
+  const { useAgentWorkspaceComposer } = await import('./useAgentWorkspaceComposer');
+
+  const latest: { current: AgentWorkspaceComposer | null } = { current: null };
+  const Harness = () => {
+    const [message, setMessage] = React.useState(options.initialMessage ?? '');
+    const workspace = useAgentWorkspaceComposer({
+      enabled: true,
+      draftOpen: true,
+      draftProjectId: 'project',
+      message,
+      setMessage,
+      startRun: options.startRun,
+      ...(options.loadTeams === undefined ? {} : { loadTeams: options.loadTeams }),
+    });
+    latest.current = workspace;
+    return <span data-testid="message">{message}</span>;
+  };
+
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(<I18nProvider><Harness /></I18nProvider>);
+  });
+  return {
+    latest,
+    container,
+    cleanup: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+};
+
+describe('useAgentWorkspaceComposer', () => {
+  let dom: Window;
+
+  beforeEach(() => {
+    dom = new Window({ url: 'http://localhost/' });
+    Object.assign(globalThis, {
+      window: dom,
+      document: dom.document,
+      navigator: dom.navigator,
+      localStorage: dom.localStorage,
+      IS_REACT_ACT_ENVIRONMENT: true,
+    });
+  });
+
+  afterEach(async () => {
+    await dom.happyDOM.close();
+  });
+
+  test('entering the mode creates nothing and Auto starts exactly one run', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const calls: StartCall[] = [];
+    const harness = await renderHarness({
+      startRun: async (input) => {
+        calls.push(input);
+        return { teamRunId: 'run-1', anchorSessionId: 'anchor-1' };
+      },
+      initialMessage: '',
+    });
+
+    expect(harness.latest.current?.isActive).toBe(false);
+    expect(calls).toHaveLength(0);
+
+    await act(async () => {
+      useUIStore.getState().requestAgentWorkspaceComposer('Plan the launch');
+    });
+
+    expect(harness.latest.current?.isActive).toBe(true);
+    expect(harness.latest.current?.canStart).toBe(true);
+    expect(calls).toHaveLength(0);
+
+    await act(async () => {
+      await harness.latest.current?.launch();
+    });
+
+    expect(calls).toEqual([{ directory: '/repo', goal: 'Plan the launch', teamId: null }]);
+    expect(harness.latest.current?.isActive).toBe(false);
+    expect(harness.container.textContent).toBe('');
+    await harness.cleanup();
+  });
+
+  test('a double Start still sends one start request', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const calls: StartCall[] = [];
+    let resolveStart: ((result: AgentWorkspaceStartResult) => void) | null = null;
+    const harness = await renderHarness({
+      startRun: (input) => {
+        calls.push(input);
+        return new Promise<AgentWorkspaceStartResult>((resolve) => { resolveStart = resolve; });
+      },
+      initialMessage: 'Goal',
+    });
+    await act(async () => {
+      useUIStore.getState().requestAgentWorkspaceComposer();
+    });
+
+    await act(async () => {
+      void harness.latest.current?.launch();
+      void harness.latest.current?.launch();
+    });
+    expect(calls).toHaveLength(1);
+
+    await act(async () => {
+      resolveStart?.({ teamRunId: 'run-1' });
+      await Promise.resolve();
+    });
+    expect(calls).toHaveLength(1);
+    await harness.cleanup();
+  });
+
+  test('teams load only after the advanced options open', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const loaded: string[] = [];
+    let resolveTeams: ((teams: { id: string; name: string; displayName?: string }[]) => void) | null = null;
+    const harness = await renderHarness({
+      startRun: async () => ({ teamRunId: 'run-1' }),
+      loadTeams: (directory) => {
+        loaded.push(directory);
+        return new Promise((resolve) => { resolveTeams = resolve; });
+      },
+      initialMessage: 'Goal',
+    });
+    await act(async () => {
+      useUIStore.getState().requestAgentWorkspaceComposer();
+    });
+
+    expect(harness.latest.current?.advancedOpen).toBe(false);
+    expect(loaded).toEqual([]);
+
+    await act(async () => {
+      harness.latest.current?.toggleAdvanced();
+      await Promise.resolve();
+    });
+    expect(harness.latest.current?.advancedOpen).toBe(true);
+    expect(loaded).toEqual(['/repo']);
+    expect(harness.latest.current?.teamsStatus).toBe('loading');
+
+    await act(async () => {
+      resolveTeams?.([{ id: 'software', name: 'software', displayName: 'Software' }]);
+      await Promise.resolve();
+    });
+    expect(harness.latest.current?.teams.map((team) => team.id)).toEqual(['software']);
+    await harness.cleanup();
+  });
+});

@@ -27,6 +27,7 @@
     "type-check": "tsc -b",
     "lint": "oxlint -c ../../oxlint.config.ts --report-unused-disable-directives src",
     "test": "vitest run",
+    "test:agent-workspace:isolation": "node scripts/test-agent-workspace-isolation.mjs",
     "start": "node bin/cli.js serve"
   },
   "dependencies": {

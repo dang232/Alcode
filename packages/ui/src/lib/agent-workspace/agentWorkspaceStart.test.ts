@@ -1,0 +1,83 @@
+import { describe, expect, test } from 'bun:test';
+
+import {
+  AgentWorkspaceRequestError,
+  listAgentWorkspaceTeams,
+  startAgentWorkspaceRun,
+  type AgentWorkspaceRequest,
+} from './agentWorkspaceStart';
+
+const jsonResponse = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+describe('agent workspace start client', () => {
+  test('sends one Auto start request and trims the goal', async () => {
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const request: AgentWorkspaceRequest = async (url, init) => {
+      calls.push({ url, init });
+      return jsonResponse({ teamRunId: 'run-1', anchorSessionId: 'anchor-1', status: 'running' });
+    };
+
+    await startAgentWorkspaceRun(
+      { directory: '/repo', goal: '  Build the launch plan  ', teamId: null },
+      { request },
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain('/api/agent-workspace/runs?directory=%2Frepo');
+    expect(calls[0]?.init?.method).toBe('POST');
+    const body = JSON.parse(String(calls[0]?.init?.body));
+    expect(body).toEqual({
+      directory: '/repo',
+      goal: { objective: 'Build the launch plan' },
+      auto: true,
+    });
+    expect(body.team).toBeUndefined();
+  });
+
+  test('an explicit team overrides Auto', async () => {
+    let body: unknown;
+    const request: AgentWorkspaceRequest = async (_url, init) => {
+      body = JSON.parse(String(init?.body));
+      return jsonResponse({ teamRunId: 'run-2' });
+    };
+
+    await startAgentWorkspaceRun({ directory: '/repo', goal: 'Ship it', teamId: 'team-1' }, { request });
+
+    expect(body).toEqual({
+      directory: '/repo',
+      goal: { objective: 'Ship it' },
+      auto: false,
+      team: { teamId: 'team-1' },
+    });
+  });
+
+  test('a missing route is a named 404 error', async () => {
+    const request: AgentWorkspaceRequest = async () => jsonResponse({ error: 'Not found' }, 404);
+
+    const attempt = startAgentWorkspaceRun({ directory: '/repo', goal: 'Goal', teamId: null }, { request });
+
+    await expect(attempt).rejects.toBeInstanceOf(AgentWorkspaceRequestError);
+    await attempt.catch((error: AgentWorkspaceRequestError) => {
+      expect(error.status).toBe(404);
+    });
+  });
+
+  test('lists team options with stable ids', async () => {
+    const request: AgentWorkspaceRequest = async () => jsonResponse({
+      teams: [
+        { id: 'software', name: 'software', displayName: 'Software' },
+        { id: 'marketing', name: 'marketing' },
+      ],
+    });
+
+    const teams = await listAgentWorkspaceTeams('/repo', { request });
+
+    expect(teams).toEqual([
+      { id: 'software', name: 'software', displayName: 'Software' },
+      { id: 'marketing', name: 'marketing' },
+    ]);
+  });
+});

@@ -480,6 +480,7 @@ ConPTY or Console Window Host behavior.
 - Persistent per-session permission modes are stored under `permissionAutoAccept`, and the mode for new sessions under `permissionDefaultMode`; execution ownership lives in `lib/permission-auto-accept/`.
 - Queued follow-up messages live in `<data-dir>/message-queue.json`, not in settings; execution ownership lives in `lib/message-queue/`.
 - Shared sidebar preferences are stored as validated top-level fields: `sidebarProjectDisplayMode`, `sidebarSessionGroupingMode`, `sidebarListSessionGrouping`, `sidebarProjectSortOrder`, `sidebarShowChatsSection`, `sidebarShowWorkSection`, `sidebarShowPinnedSection`, and `sidebarDetailedZoneRows`. Device-local picker selection and sticky-header state do not enter either settings file.
+- Workspace-level defaults are one profile key, `workspaceSettings`: `{ name (120), description (2000), icon (64), defaultProjectId (200), defaultModel (300), defaultVariant (100), defaultTeam (200), defaultWorkflow (200), maxParallelMembers (integer 1-64), maxTokens/maxCostUsd (finite >= 0), outputDirectory (2000), outputFormat (markdown|json|files), notifications (boolean), mcpServerNames (trimmed, deduped, <= 64 entries) }`. The server mirrors `parseWorkspacePreferences` in `settings-helpers.js`, drops unknown inner keys, and deep-merges a partial write. The value lives in `preferences.json`; `POST /api/agent-workspace/runs` reads it once and resolves the request into an immutable start snapshot, including the workspace model/variant/workflow/output/notification/MCP defaults, while request and selected-team values retain precedence. Run caps and the resolved workspace defaults are then fixed for that run; later settings saves do not rewrite them. See `agent-workspace/DOCUMENTATION.md`.
 - Two files (`settings-files.js`): `settings.json` holds instance facts and any legacy or unknown keys; `preferences.json` beside it holds every key the generated registry snapshot (`settings-registry.json`) marks `profile`, as `{ version: 1, fields: { key: { value, updatedAt, surfaces? } } }`. Keys the snapshot marks `perSurface` are stored per surface kind: `GET`/`PUT /api/config/settings` read the client's kind from the `surface` query parameter (`settingsSurfaceOf`; the legacy `x-alcode-surface` header is still honoured, but a header forces a CORS preflight that cross-origin shells and older instances refuse, so clients must not send one) (`web`, `desktop`, `vscode`, `mobile`; anything else means base), `persistSettings(changes, { surface })` writes a changed per-surface key under `surfaces[surface]` and never touches its base, and `readSettingsFromDisk({ surface })` resolves that kind's value first, the base otherwise. Callers without a surface (migrations, the seed, server-side feature writers) read and write the base. `readSettingsFromDisk()` returns the merged document and seeds `preferences.json` once from an existing `settings.json` (which it leaves intact). An existing `preferences.json` that fails to parse is a failure, not an empty profile: it is never seeded or overwritten, the merged read serves the instance part, and `persistSettings` drops profile keys with a warning until the file is fixed or removed. `writeSettingsToDisk(document)` splits by scope and writes `settings.json` as the instance part plus a copy of the profile's base values (`legacySettingsDocumentOf`): a build from before the split reads only that file, so a rollback keeps the user's preferences, while current builds ignore the copy because `preferences.json` wins in the merge; device keys are dropped from writes. Modules that read one profile key off the disk on a hot path use `readMergedSettingsSync`.
 
 ## Public exports (settings-files.js)
@@ -777,6 +778,20 @@ fails the request.
 `POST` / `PATCH` / `DELETE /api/config/mcp/:name` — body is an `McpEntity`
 (plus `scope` on create). Answers `{ success: true, message, path }`.
 
+### Workspace MCP set
+A Workspace resolves one MCP set from its canonical directory through
+`resolveWorkspaceMcpConfigs` (same composition as `listMcpConfigs`). A worktree
+child lives in a different folder but must not get a per-folder MCP difference,
+so `agent-workspace/tool-environment.js` resolves the child's environment from
+the Workspace directory only. `ensureWorkspaceMcpSetAtLocation` adds any missing
+Workspace server to the child's OpenCode location, refuses a location-only
+extra server instead of deleting a user's config, and reads the set back before
+a session is created. `createSharedEnvironmentSessionClient` is the wrapper the
+canonical session factory receives so creation stays there while the location
+is prepared here. The tool half of the shared environment is the engine's one
+registry (`shared/agent-tool-policy.ts` / `plugin/tool-registry.ts`); it has no
+agent input, so a role or definition cannot narrow it.
+
 `PUT /api/provider` — body accepts either spelling: v2 `{ package, settings,
 headers }` or v1 `{ npm, options }`. The stored entry is always a
 `ProviderEntity` under `providers`. Answers `{ providerId, path, config }`.
@@ -871,6 +886,7 @@ headers }` or v1 `{ npm, options }`. The stored entry is always a
 
 ## Public exports (feature-routes-runtime.js)
 - `createFeatureRoutesRuntime(dependencies)`: creates runtime for main feature route registration orchestration.
+- `registerRoutes` mounts the Agent Library (`agent-workspace/routes.js`) after the existing `/api` auth gate and before the config entity routes. The library store is cached per resolved project directory; the index itself remains global. The workspace team/workflow registries are cached the same way. The first team or workflow request installs all five built-in packs once, sequentially through `software-pack.js`, `marketing-pack.js`, `finance-pack.js`, `research-pack.js` and `business-ops-pack.js`; a failed install is retried and surfaces as that request's error. Each pack owns a versioned team and workflow over existing catalog agent identities, and the combined install test asserts all five pairs coexist at their original snapshot ids. The AI HR lifecycle routes (`lifecycle-routes.js`) mount beside the library on the same auth boundary; the lifecycle service is cached per project directory and composes that project's library, Agent Factory and AI HR service without a second store.
 - Returned API:
   - `registerRoutes(app, routeDependencies)`
   - `hydrateBoundCheckout({ directory, parentDirectory, parentRemoteName })`: resolves the parent repository's current binding authority at call time, then delegates local inspection and any explicit hydration to the runtime's existing Git network-operation service.

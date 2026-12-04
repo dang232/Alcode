@@ -9,7 +9,7 @@
 - `registry.ts` — the settings registry. One `SETTINGS_REGISTRY` table plus two key lists (`LOCAL_DEVICE_KEYS`, `DESKTOP_SHELL_KEYS`) and the derived helpers other modules use: `DesktopSettings` (the document type), `parseSettingsDocument`, `applySettingsToStores`, `AUTO_SAVE_KEYS` / `readAutoSaveSnapshot`, `MIRRORED_KEYS`, `buildSettingsRegistrySnapshot`.
 - `parsers.ts` — value-level boundary parsers (zod schemas wrapped as `SettingsParser<T>`). `undefined` means "reject", never "default".
 - `registry-snapshot.ts` — renders the plain-JSON snapshot for the two consumers that cannot import the UI's TypeScript: the Alcode server (`packages/web/server/lib/opencode/settings-registry.json`) and the VS Code extension host (`packages/vscode/src/settings-registry.json`). Regenerate with `bun run settings-registry:generate`; `registry.test.ts` fails when a checked-in copy is stale.
-- `metadata.ts`, `search.ts` — Settings page metadata and the search index (unchanged by the registry; see `.agents/skills/settings-ui-patterns`).
+- `metadata.ts`, `search.ts` — Settings page metadata, the search index, and the page metadata consumed by the Settings sidebar and mobile page list. The Agent Workspace Manage pages and the Agent Library entry are declared here; the page components live in `components/sections/manage/` and `components/sections/agents/`.
 
 ## Invariants
 
@@ -23,6 +23,16 @@
 - **Device fields never cross the wire.** `updateDesktopSettings` drops `device` keys before the debounce, the server and the VS Code bridge drop them again, and the mirror never held them. Their home is the local store (`useUIStore` persisted slice, `mobileKeyboardMode` browser storage, `desktopSplashColors` in the desktop shell's own store via the window-theme IPC). A server document that still carries device keys from before the split is applied exactly once per runtime as a seed (`alcode.deviceSeeded.v1:<runtimeKey>` in browser storage) and ignored afterwards.
 - **Two files on the instance.** `settings.json` keeps instance facts and legacy keys; `preferences.json` beside it holds every `profile` key as `{ value, updatedAt }` (`version: 1`). The server (`packages/web/server/lib/opencode/settings-files.js`) and the VS Code bridge (`packages/vscode/src/settings-files.ts`) seed `preferences.json` once from an existing `settings.json`, keep a copy of the profile's base values in `settings.json` on every write (a build from before the split reads only that file, so a rollback keeps the user's preferences; current builds ignore the copy because `preferences.json` wins), and never touch a `preferences.json` they cannot parse; clients see one merged document and never address the files. Server modules that read a profile key off the disk (small model, session goal/assist, walkthrough) use `readMergedSettingsSync`.
 - **Markers, not code, carry the special cases.** `adopt: 'bootstrap-only'` (workspace pointers), `derived` (computed by the writer from other fields), `secret` (accepted on write, never returned), `computed` (server-emitted, never persisted), `surfaces` (which surface kinds have the field).
+
+## Manage pages
+
+`metadata.ts` is also the single list of Settings destinations. The Agent Workspace Manage group
+(Teams, Agent Library, AI HR, Workflows, Tools & MCP, Actors & Watcher and Workspace usage) adds
+entries there, in `search.ts`, in the `SettingsView` switch and in the mobile page list. A page with
+no metadata entry is unreachable even when its component exists; a search entry that names a missing
+slug opens nothing. Keep one slug per page and reuse the existing Agents and MCP pages through a
+navigable target instead of adding a second editor or integration surface. See
+`components/sections/DOCUMENTATION.md` for each page's real action and disabled prerequisites.
 
 ## Adding a setting
 

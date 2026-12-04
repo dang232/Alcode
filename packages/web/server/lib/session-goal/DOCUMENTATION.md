@@ -14,6 +14,7 @@ the web server and survives UI disconnects.
   objective,               // inline user text (fallback), <= 5000 chars
   objectiveFile,           // true: objective text lives in a server-side file
   status,                  // active | paused | blocked | budgetLimited | complete
+  strategy,                // solo (default) | workspace; legacy 'double' aliases workspace; recorded, not a second runtime
   tokenBudget,             // optional positive int
   tokensUsed,              // tokensCommitted + current segment (snapshot - baseline)
   tokensBaseline,          // segment start snapshot (pre-goal turn; 0 after compaction)
@@ -35,10 +36,18 @@ target button arms "the next prompt is the objective", and the run-as-goal
 flows (fork-from-answer dialog, plan implement dialog) arm the same way —
 the plan flow additionally supplies an objective OVERRIDE carrying the plan
 content, since "Implement this plan: X" alone gives the audit nothing to
-judge against. Queueing a message consumes the arm too: the goal travels on
-that queued item (`goal` in `../message-queue`) and starts when that item is
-delivered, by the server queue or by a send from the queue row, and a queued
-item without a goal never consumes the composer's arm. The armed send also attaches a synthetic system-reminder
+judge against. Every server creation path writes the same patch under
+`metadata.alcode.goal`: queued and scheduled goals (and the runtime's own
+accounting) go through the one writer in `server/index.js`, and the CLI route
+writes the same shape directly. The pre-rename `metadata.openchamber.goal`
+namespace is never written.
+`strategy` defaults to `solo` for any missing or malformed value, keeping solo
+behavior unchanged; `workspace` is the Agent Workspace path and the legacy
+`double` name is accepted as its alias. Queueing a message consumes the arm
+too: the goal travels on that queued item (`goal` in `../message-queue`) and
+starts when that item is delivered, by the server queue or by a send from the
+queue row, and a queued item without a goal never consumes the composer's arm.
+The armed send also attaches a synthetic system-reminder
 part telling the agent goal mode is active and that each turn should end
 with a factual done/verified/remaining statement for the independent audit.
 Freshness/stale-write protection is by `id`: every runtime write re-reads the

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test"
+import { spawnSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -174,7 +175,7 @@ describe("host context at the real dispatch boundary", () => {
         return new Response("not found", { status: 404 })
       },
     })
-    pendingOptions = { hostCapabilities: { version: 1, url: `http://127.0.0.1:${host.port}`, token: "injected-token" } }
+    pendingOptions = { hostCapabilities: { version: 1, url: `http://127.0.0.1:${host.port}`, token: "injected-token", allowedAgents: ["build"] } }
     try {
       const { delegation } = await dispatchThroughSetup({ sessionID: "ses_dispatch_v2" })
       const context = { agent: "build", sessionID: "ses_dispatch_v2", directory: "/host/project", authenticated: true, aborted: () => false }
@@ -184,7 +185,7 @@ describe("host context at the real dispatch boundary", () => {
       expect(calls).toEqual(["/capability/session", "/capability/session/start"])
       const taskRaw = await delegation.task!.execute({ description: "audit", prompt: "p" } as never, context as never)
       const taskText = typeof taskRaw === "string" ? taskRaw : String((taskRaw as { content?: unknown }).content ?? "")
-      expect(JSON.parse(taskText).taskID).toBe("task_injected_0001")
+      expect(JSON.parse(taskText).taskID).toBe("ses_injected_0001")
     } finally {
       pendingOptions = undefined
       host.stop(true)
@@ -244,5 +245,31 @@ describe("host context at the real dispatch boundary", () => {
     const { bash } = await dispatchThroughSetup()
     const tool = bash as unknown as { execute: (args: never, context: never) => Promise<string> }
     await expect(tool.execute({ command: "echo should-not-run" } as never, { agent: "build" } as never)).rejects.toThrow(/authenticated|UNAUTHENTICATED/i)
+  })
+
+  it("removes the capability bearer before a child process can inherit it", async () => {
+    const previousUrl = process.env.OMO_CAPABILITY_URL
+    const previousToken = process.env.OMO_CAPABILITY_TOKEN
+    const secret = "env-token-that-must-not-reach-a-child"
+    process.env.OMO_CAPABILITY_URL = "http://127.0.0.1:9"
+    process.env.OMO_CAPABILITY_TOKEN = secret
+    pendingOptions = undefined
+    try {
+      await dispatchThroughSetup({ sessionID: "ses_env_scrub" })
+      expect(process.env.OMO_CAPABILITY_TOKEN).toBeUndefined()
+      const probe = spawnSync(
+        process.execPath,
+        ["-e", "process.stdout.write(process.env.OMO_CAPABILITY_TOKEN ?? 'absent')"],
+        { env: process.env, encoding: "utf8" },
+      )
+      expect(probe.status).toBe(0)
+      expect(probe.stdout).toBe("absent")
+      expect(probe.stdout).not.toContain(secret)
+    } finally {
+      if (previousUrl === undefined) delete process.env.OMO_CAPABILITY_URL
+      else process.env.OMO_CAPABILITY_URL = previousUrl
+      if (previousToken === undefined) delete process.env.OMO_CAPABILITY_TOKEN
+      else process.env.OMO_CAPABILITY_TOKEN = previousToken
+    }
   })
 })

@@ -1,0 +1,204 @@
+// Production start seam for the Agent Workspace.
+//
+// The controller already implements the real start; this module owns only the
+// HTTP contract: validate the route body, resolve the project directory, read
+// workspaceSettings once, apply request-over-workspace defaults, create the
+// root session through the canonical workspace session factory, then hand one
+// immutable start request to the controller.
+//
+// It adds no auth check: feature-routes-runtime registers it after the same
+// `/api` guard as the other workspace routes.
+import express from 'express';
+import { z } from 'zod';
+import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
+import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
+import { applyWorkspaceDefaults } from './workspace-defaults.js';
+
+const parseJsonBody = express.json({ limit: '2mb' });
+
+const CapsBodySchema = z.object({
+  maxTokens: z.number().int().positive().optional(),
+  maxCostUsd: z.number().positive().optional(),
+  maxParallelMembers: z.number().int().positive().optional(),
+  maxTasks: z.number().int().positive().optional(),
+  maxRetries: z.number().int().nonnegative().optional(),
+  maxWallClockMinutes: z.number().int().positive().optional(),
+  maxMemberTurns: z.number().int().positive().optional(),
+}).strict();
+
+const LeadBodySchema = z.object({
+  agentName: z.string().min(1),
+  model: z.object({
+    providerID: z.string().min(1),
+    id: z.string().min(1),
+    variant: z.string().min(1).optional(),
+  }).strict(),
+  definition: z.object({
+    snapshotId: z.string().min(1),
+    contentHash: z.string().min(1),
+    content: z.record(z.string(), z.unknown()).optional(),
+  }).strict(),
+  parameters: z.record(z.string(), z.unknown()).optional(),
+  fallbackModel: z.object({
+    providerID: z.string().min(1),
+    id: z.string().min(1),
+    variant: z.string().min(1).optional(),
+  }).strict().optional(),
+}).strict();
+
+const StartBodySchema = z.object({
+  directory: z.string().min(1).optional(),
+  projectId: z.string().min(1).optional(),
+  key: z.string().min(1).max(200).optional(),
+  goal: z.object({
+    id: z.string().min(1).optional(),
+    objective: z.string().trim().min(1).max(20_000),
+  }).strict(),
+  team: z.object({
+    teamId: z.string().min(1),
+    snapshotId: z.string().min(1).optional(),
+  }).strict().optional(),
+  lead: LeadBodySchema.optional(),
+  auto: z.boolean().optional(),
+  caps: CapsBodySchema.optional(),
+  baselineId: z.string().min(1).optional(),
+  integrationCandidateId: z.string().min(1).optional(),
+}).strict();
+
+const STATUS_BY_CODE = Object.freeze({
+  [WORKSPACE_CONTROLLER_ERROR_CODES.invalidRequest]: 422,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.invalidPlan]: 422,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.plannerUnavailable]: 422,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.anchorAlreadyHasRun]: 409,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.anchorUnresolved]: 409,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.runCorrupt]: 500,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.unknownRuntimeStatus]: 500,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.plannerFailed]: 502,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.autoSelectionFailed]: 502,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.startFailed]: 502,
+  [WORKSPACE_SESSION_ERROR_CODES.sessionCreateFailed]: 502,
+  [WORKSPACE_SESSION_ERROR_CODES.sessionReadbackFailed]: 502,
+  [WORKSPACE_SESSION_ERROR_CODES.invalidRequest]: 422,
+});
+
+const errorCode = (error) => (
+  error instanceof Error && typeof error.code === 'string' ? error.code : null
+);
+
+const errorMessage = (error) => (
+  error instanceof Error ? error.message : 'workspace start failed'
+);
+
+const respondWithError = (res, error) => {
+  const code = errorCode(error);
+  const status = code === null ? 500 : (STATUS_BY_CODE[code] ?? 500);
+  if (status >= 500) console.error(`[workspace-start] ${code ?? 'unexpected_error'}: ${errorMessage(error)}`);
+  const payload = { error: status >= 500 ? 'Workspace start failed' : errorMessage(error) };
+  if (code !== null) payload.code = code;
+  return res.status(status).json(payload);
+};
+
+const frozenSnapshot = (value) => JSON.parse(JSON.stringify(value));
+
+const anchorTitle = (goal) => {
+  const objective = typeof goal?.objective === 'string' ? goal.objective.trim() : '';
+  const short = objective.length > 80 ? `${objective.slice(0, 77)}...` : objective;
+  return `workspace: ${short || 'run'}`;
+};
+
+/**
+ * Register the conditional production start route.
+ *
+ * Dependencies (all owned by the coordinator that mounts feature routes):
+ * - readSettings: one persisted-settings read per request.
+ * - resolveWorkspaceDirectory: `{ directory, projectId, settings } -> {directory, projectId}`.
+ * - getController(directory): workspace controller or a named error.
+ * - createAnchorSession({ directory, title }): canonical sessions.js root.
+ */
+export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
+  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession } = dependencies;
+  if (!(readSettings instanceof Function)
+    || !(resolveWorkspaceDirectory instanceof Function)
+    || !(getController instanceof Function)
+    || !(createAnchorSession instanceof Function)) {
+    return;
+  }
+
+  app.post('/api/agent-workspace/runs', parseJsonBody, async (req, res) => {
+    const parsed = StartBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(422).json({
+        error: 'invalid workspace start request',
+        code: WORKSPACE_CONTROLLER_ERROR_CODES.invalidRequest,
+        issues: parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })),
+      });
+    }
+
+    try {
+      // One settings read for both project resolution and defaults. A later
+      // settings save cannot rewrite an already-started run.
+      const settings = await readSettings();
+      const workspaceSettings = settings?.workspaceSettings ?? {};
+
+      const requestedDirectory = parsed.data.directory;
+      const requestedProjectId = parsed.data.projectId;
+      const directoryInput = requestedDirectory !== undefined || requestedProjectId !== undefined
+        ? { directory: requestedDirectory, projectId: requestedProjectId, settings }
+        : { projectId: workspaceSettings.defaultProjectId, settings };
+      const resolvedDirectory = await resolveWorkspaceDirectory(directoryInput);
+      if (resolvedDirectory?.error) {
+        return res.status(422).json({
+          error: resolvedDirectory.error,
+          code: WORKSPACE_CONTROLLER_ERROR_CODES.invalidRequest,
+        });
+      }
+      const directory = resolvedDirectory?.directory;
+      if (typeof directory !== 'string' || directory.length === 0) {
+        return res.status(422).json({
+          error: 'a directory or project is required',
+          code: WORKSPACE_CONTROLLER_ERROR_CODES.invalidRequest,
+        });
+      }
+
+      const { request: resolved, applied } = applyWorkspaceDefaults({
+        request: parsed.data,
+        workspaceSettings,
+      });
+      delete resolved.directory;
+      delete resolved.projectId;
+
+      let anchor;
+      try {
+        anchor = await createAnchorSession({ directory, title: anchorTitle(resolved.goal) });
+      } catch (error) {
+        return respondWithError(res, error);
+      }
+
+      const startSnapshotFields = {
+        anchorSessionId: anchor.sessionID,
+        directory,
+        request: resolved,
+        defaultsApplied: applied,
+      };
+      if (resolvedDirectory?.projectId !== undefined) {
+        startSnapshotFields.projectId = resolvedDirectory.projectId;
+      }
+      const startSnapshot = frozenSnapshot(startSnapshotFields);
+
+      const controller = await getController(directory);
+      const result = await controller.start({
+        ...resolved,
+        anchorSessionId: anchor.sessionID,
+        start: startSnapshot,
+      });
+
+      res.status(result?.existing === true ? 200 : 201).json({
+        teamRunId: result.teamRunId,
+        anchorSessionId: result.anchorSessionId ?? anchor.sessionID,
+        status: result.status,
+      });
+    } catch (error) {
+      return respondWithError(res, error);
+    }
+  });
+};

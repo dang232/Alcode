@@ -9,6 +9,7 @@ import { OMO_NATIVE_AGENT_CONFIG } from '../agents/omo-native-catalog.bundle.js'
 import { readLayeredMcpEntries } from './config-v2.js';
 
 const EXPECTED_NATIVE_AGENT_KEYS = [
+  'ai-hr',
   'sisyphus',
   'hephaestus',
   'prometheus',

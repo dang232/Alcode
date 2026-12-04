@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test"
 import { z } from "zod"
 
 import type { OmoJsonObject, OmoJsonValue, OmoToolContext, OmoToolDefinition } from "../../plugin-types.ts"
-import { createFakeHostClient } from "../../team/fake-host-client.ts"
+import { createFakeHostClient, createFakeMemberStarter } from "../../team/fake-host-client.ts"
 import { TeamRuntimeError } from "../../team/runtime-errors.ts"
 import { UlwUsageError } from "../../ulw/errors.ts"
 import { UlwStore } from "../../ulw/store.ts"
@@ -250,7 +250,7 @@ describe("ulw_dispatch batch", () => {
     const store = testStore()
     activeRun(store)
     const fake = createFakeHostClient()
-    const tool = createUlwDispatchTool({ store, getClient: () => fake.client })
+    const tool = createUlwDispatchTool({ store, getClient: () => fake.client, createAndStartMember: createFakeMemberStarter(fake) })
 
     // when
     // SAFETY: a spawned batch ulw_dispatch answers with one entry per goal, each naming the spawned session.
@@ -321,13 +321,14 @@ describe("ulw_dispatch batch", () => {
         sessionId: "ses_fake_partial",
         status: "running" as const,
         agentType: "general-purpose" as const,
+        messaging: { mode: "host-injection" as const },
       }],
     ])
     const failure = new TeamRuntimeError("member 'g002' failed to start: boom", "member_start_rejected", RUN_ID)
     const tool = createUlwDispatchTool({
       store,
       getClient: () => fake.client,
-      spawnMembers: async () => ({ spawned, failure }),
+      spawnMembers: async () => ({ spawned, failure, messagingGaps: [] }),
     })
 
     // when
