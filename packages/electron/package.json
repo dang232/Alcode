@@ -8,13 +8,14 @@
   "type": "module",
   "main": "./dist-bundle/entry.mjs",
   "opencodeCli": {
-    "version": "2.0.32"
+    "version": "2.4.5"
   },
   "dependencies": {
     "@alcode/web": "workspace:*",
     "electron-context-menu": "^4.1.2",
     "electron-log": "^5.4.3",
     "electron-updater": "^6.8.3",
+    "typebox": "1.3.34",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -75,12 +76,15 @@
       "node_modules/@alcode/web/server/lib/opencode/omo-invoker-worker.ts",
       "node_modules/@alcode/web/server/lib/git/credential-helper.js",
       "node_modules/@alcode/web/server/lib/git/ssh-wrapper.js",
-      "node_modules/@alcode/web/server/lib/git/repository-credential-helper.js"
+      "node_modules/@alcode/web/server/lib/git/repository-credential-helper.js",
+      "node_modules/@alcode/omo-engine/**/*",
+      "dist-bundle/ts-runtime-loader.mjs"
     ],
     "files": [
       "dist-bundle/entry.mjs",
       "dist-bundle/main.mjs",
       "dist-bundle/early-startup.mjs",
+      "dist-bundle/ts-runtime-loader.mjs",
       "preload.mjs",
       "browser-panel-preload.cjs",
       "!**/node_modules/**/*.{ts,mts,cts,tsx,map}",
@@ -93,7 +97,14 @@
       "!node_modules/@alcode/web/{tsconfig.json,tsconfig.tsbuildinfo}",
       "!node_modules/@alcode/web/server/**/*.test.js",
       "!node_modules/node-pty/prebuilds/!(${platform}-${arch}){,/**}",
-      "!**/node_modules/@vscode/ripgrep-*{,/**}"
+      "!**/node_modules/@vscode/ripgrep-*{,/**}",
+      {
+        "from": "../omo-engine",
+        "to": "node_modules/@alcode/omo-engine",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "extraResources": [
       {
