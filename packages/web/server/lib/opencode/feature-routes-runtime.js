@@ -366,30 +366,40 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     const ensureWorkspacePack = () => {
       if (!workspacePackInstall) {
         workspacePackInstall = (async () => {
+          // The workspace provisions its own agents from the pack roles. A
+          // configured workspace default model wins over the model each pack
+          // role inherits from its catalog analogue.
+          const settings = await readSettingsFromDiskMigrated().catch(() => null);
+          const defaultModel = settings?.workspaceSettings?.defaultModel;
           const software = await installSoftwarePack({
             agentLibrary: getAgentLibrary(undefined),
             teamRegistry: teamRegistryFor(undefined),
             workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
           });
           const marketing = await installMarketingPack({
             agentLibrary: getAgentLibrary(undefined),
             teamRegistry: teamRegistryFor(undefined),
             workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
           });
           const finance = await installFinancePack({
             agentLibrary: getAgentLibrary(undefined),
             teamRegistry: teamRegistryFor(undefined),
             workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
           });
           const research = await installResearchPack({
             agentLibrary: getAgentLibrary(undefined),
             teamRegistry: teamRegistryFor(undefined),
             workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
           });
           const businessOps = await installBusinessOpsPack({
             agentLibrary: getAgentLibrary(undefined),
             teamRegistry: teamRegistryFor(undefined),
             workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
           });
           return { software, marketing, finance, research, businessOps };
         })().catch((error) => {
@@ -809,6 +819,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       readSettings: () => readSettingsFromDiskMigrated(),
       resolveWorkspaceDirectory,
       getController: getWorkspaceController,
+      getAgentLibrary,
       createAnchorSession: ({ directory, title }) => createWorkspaceAnchorSession({
         openCodeSessionClient: capabilityClient,
         workspaceDirectory: directory,

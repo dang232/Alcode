@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,7 +24,6 @@ import {
   RESEARCH_TEAM_NAME,
   RESEARCH_WORKFLOW_DISPLAY_NAME,
   RESEARCH_WORKFLOW_NAME,
-  ResearchPackError,
   buildResearchWorkflowInput,
   buildResearchWorkflowStages,
   installResearchPack,
@@ -113,6 +111,16 @@ function fakeAgentLibrary(fixtures) {
     throw error;
   };
   return {
+    listDefinitions() {
+      return [...byName.values()];
+    },
+    createDefinition(input) {
+      const fixture = agentFixture({ id: `def_${input.agentName}`, agentName: input.agentName });
+      byId.set(fixture.definition.id, fixture.definition);
+      byName.set(fixture.definition.agentName, fixture.definition);
+      snapshots.set(`${fixture.definition.id}/${fixture.snapshot.snapshotId}`, fixture.snapshot);
+      return fixture.definition;
+    },
     getDefinition(idOrName) {
       const definition = byId.get(idOrName) ?? byName.get(idOrName);
       if (definition === undefined) notFound('definition_not_found', `definition not found: ${idOrName}`);
@@ -201,13 +209,7 @@ describe('Research pack installation', () => {
       'synthesizer',
       'reviewer',
     ]);
-    expect(team.members.map((member) => member.agentName)).toEqual([
-      'atlas',
-      'sisyphus-junior',
-      'hephaestus',
-      'sisyphus',
-      'momus',
-    ]);
+    expect(team.members.map((member) => member.agentName)).toEqual(RESEARCH_ROLE_DEFINITIONS.map((role) => role.agentName));
     expect(team.qualityPolicy).toEqual({
       requireIndependentReview: true,
       requiredEvidence: [...RESEARCH_REQUIRED_EVIDENCE],
@@ -272,13 +274,7 @@ describe('Research pack installation', () => {
       'synthesizer',
       'reviewer',
     ]);
-    expect(teamRun.spec.members.map((member) => member.subagent_type)).toEqual([
-      'atlas',
-      'sisyphus-junior',
-      'hephaestus',
-      'sisyphus',
-      'momus',
-    ]);
+    expect(teamRun.spec.members.map((member) => member.subagent_type)).toEqual(RESEARCH_ROLE_DEFINITIONS.map((role) => role.agentName));
     expect(teamRun.members.map((member) => member.key)).toEqual([
       'researcher',
       'source-auditor',
@@ -397,29 +393,25 @@ describe('Research pack installation', () => {
     expect(await failureCode(collisionTeams.getTeam('research'))).toBe('team_not_found');
   });
 
-  it('writes nothing when a required built-in agent is missing', async () => {
-    const missingRoot = path.join(root, 'missing-agent');
-    const missingLibrary = fakeAgentLibrary([ATLAS, SISYPHUS_JUNIOR, HEPHAESTUS, SISYPHUS]);
-    const missingTeams = createWorkspaceTeamRegistry({
-      dataDir: missingRoot,
-      agentLibrary: missingLibrary,
-      now: () => NOW,
-    });
-    const missingWorkflows = createWorkspaceWorkflowRegistry({
-      dataDir: missingRoot,
-      agentLibrary: missingLibrary,
-      now: () => NOW,
-    });
-
-    const missing = await installResearchPack({
-      agentLibrary: missingLibrary,
-      teamRegistry: missingTeams,
-      workflowRegistry: missingWorkflows,
-    }).catch((error) => error);
-    expect(missing).toBeInstanceOf(ResearchPackError);
-    expect(missing.code).toBe('research_pack_agent_missing');
-    expect(existsSync(missingWorkflows.indexPath)).toBe(false);
-    expect(existsSync(missingTeams.indexPath)).toBe(false);
+  it('provisions every role agent when the library has none', async () => {
+    const emptyRoot = await mkdtemp(path.join(tmpdir(), 'alcode-research-pack-empty-'));
+    try {
+      const emptyLibrary = fakeAgentLibrary([]);
+      const emptyTeams = createWorkspaceTeamRegistry({ dataDir: emptyRoot, agentLibrary: emptyLibrary, now: () => NOW });
+      const emptyWorkflows = createWorkspaceWorkflowRegistry({ dataDir: emptyRoot, agentLibrary: emptyLibrary, now: () => NOW });
+      const installed = await installResearchPack({
+        agentLibrary: emptyLibrary,
+        teamRegistry: emptyTeams,
+        workflowRegistry: emptyWorkflows,
+      });
+      expect(installed.team.members.map((member) => member.agentName))
+        .toEqual(RESEARCH_ROLE_DEFINITIONS.map((role) => role.agentName));
+      const definitions = await emptyLibrary.listDefinitions();
+      expect(definitions.map((definition) => definition.agentName).sort())
+        .toEqual(RESEARCH_ROLE_DEFINITIONS.map((role) => role.agentName).sort());
+    } finally {
+      await rm(emptyRoot, { recursive: true, force: true });
+    }
   });
 
   it('installs over the real Agent Library built-in definitions', async () => {
@@ -430,7 +422,7 @@ describe('Research pack installation', () => {
       resolveDefaultModel: () => 'test/default',
       agentConfig: {
         getAgentConfig: (agentName) => ({
-          source: 'catalog',
+          source: agentName.startsWith('workspace-') ? 'md' : 'catalog',
           config: { description: `${agentName} built-in`, prompt: `${agentName} instructions` },
         }),
         createAgent: () => undefined,
@@ -448,17 +440,14 @@ describe('Research pack installation', () => {
       workflowRegistry: realWorkflows,
     });
     expect(installed.team.scope).toBe('builtin');
-    expect(installed.team.members.map((member) => member.agentName)).toEqual([
-      'atlas',
-      'sisyphus-junior',
-      'hephaestus',
-      'sisyphus',
-      'momus',
-    ]);
+    expect(installed.team.members.map((member) => member.agentName)).toEqual(RESEARCH_ROLE_DEFINITIONS.map((role) => role.agentName));
 
     const definitions = await agentLibrary.listDefinitions();
-    expect(definitions).toHaveLength(5);
-    expect(definitions.every((definition) => definition.scope === 'builtin')).toBe(true);
+    expect(definitions).toHaveLength(5 + RESEARCH_ROLE_DEFINITIONS.length);
+    const workspaceDefinitions = definitions.filter((definition) => definition.scope !== 'builtin');
+    expect(workspaceDefinitions.map((definition) => definition.agentName).sort())
+      .toEqual(RESEARCH_ROLE_DEFINITIONS.map((role) => role.agentName).sort());
+    expect(workspaceDefinitions.every((definition) => definition.lifecycle === 'active')).toBe(true);
     const teamRun = await realTeams.materializeTeam('research');
     expect(TeamSpecSchema.safeParse(teamRun.spec).success).toBe(true);
   });

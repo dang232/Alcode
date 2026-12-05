@@ -1,17 +1,19 @@
+import { ensureWorkspaceAgents, workspaceAgentName } from './workspace-agents.js';
+
 // Built-in Software team pack.
 //
-// A pack is data over the existing workspace runtime: role definitions bind
-// built-in catalog agent identities to workspace roles, one versioned workflow
+// A pack is data over the existing workspace runtime: role definitions create
+// one workspace agent per role with the prompt for its region of work, one versioned workflow
 // declares the plan -> parallel implement -> integrate -> verify -> review ->
 // deliver graph, and one versioned team pins those roles and the workflow.
 // Nothing here creates a session, task store, scheduler or coding engine; the
 // controller, tasklist, isolation service and native team adapter still own
 // execution.
 //
-// The four required roles (architect, implementer, tester, reviewer) reuse
-// built-in agent identities instead of shipping new prompts as a second agent
-// registry. Role-specific instructions live in the team member prompt, which
-// the existing TeamSpec path already carries to the child session.
+// Every role is a workspace-owned agent: `workspace-agents.js` provisions
+// one agent per role with the prompt for its region of work, so a run never
+// inherits or binds a catalog agent. The role instructions live on the agent
+// itself and travel with the team's pinned snapshot.
 //
 // Installation is idempotent. Both registries append a new version only when
 // the resolved pack content changes, and each version is snapshotted. A user
@@ -34,7 +36,8 @@ const ROLE_PROMPT_LIMIT = 8_000;
 const ROLE_DEFINITIONS = Object.freeze([
   Object.freeze({
     key: 'team-lead',
-    agentName: 'atlas',
+    agentName: workspaceAgentName('software', 'team-lead'),
+    catalogAgent: 'atlas',
     title: 'Team Lead',
     prompt: [
       'You are the visible Team Lead for a Software workspace run.',
@@ -45,7 +48,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'architect',
-    agentName: 'atlas',
+    agentName: workspaceAgentName('software', 'architect'),
+    catalogAgent: 'atlas',
     title: 'Architect',
     prompt: [
       'You are the Software team architect.',
@@ -56,7 +60,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'implementer-api',
-    agentName: 'sisyphus',
+    agentName: workspaceAgentName('software', 'implementer-api'),
+    catalogAgent: 'sisyphus',
     title: 'Backend implementer',
     prompt: [
       'You are the backend implementer for a Software workspace run.',
@@ -67,7 +72,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'implementer-ui',
-    agentName: 'sisyphus',
+    agentName: workspaceAgentName('software', 'implementer-ui'),
+    catalogAgent: 'sisyphus',
     title: 'Frontend implementer',
     prompt: [
       'You are the frontend implementer for a Software workspace run.',
@@ -82,7 +88,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   // dispatch the gate-only omo-native-* agents over the finished candidate.
   Object.freeze({
     key: 'tester',
-    agentName: 'sisyphus-junior',
+    agentName: workspaceAgentName('software', 'tester'),
+    catalogAgent: 'sisyphus-junior',
     title: 'Tester',
     prompt: [
       'You are the independent tester for the integrated Software candidate.',
@@ -93,7 +100,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'reviewer',
-    agentName: 'hephaestus',
+    agentName: workspaceAgentName('software', 'reviewer'),
+    catalogAgent: 'hephaestus',
     title: 'Reviewer',
     prompt: [
       'You are the independent reviewer for the integrated Software candidate.',
@@ -336,7 +344,8 @@ function buildTeamInput(definitionsByAgentName, workflow) {
  * @param {object} options.teamRegistry workspace team registry exposing `installBuiltinTeam`.
  * @param {object} options.workflowRegistry workspace workflow registry exposing `installBuiltinWorkflow`.
  */
-export async function installSoftwarePack({ agentLibrary, teamRegistry, workflowRegistry } = {}) {
+
+export async function installSoftwarePack({ agentLibrary, teamRegistry, workflowRegistry, defaultModel } = {}) {
   if (agentLibrary === undefined || agentLibrary === null || !(agentLibrary.getDefinition instanceof Function)) {
     throw new SoftwarePackError('the Software pack requires the Agent Library', 'software_pack_invalid_dependency');
   }
@@ -361,6 +370,13 @@ export async function installSoftwarePack({ agentLibrary, teamRegistry, workflow
     );
   }
 
+  await ensureWorkspaceAgents({
+    agentLibrary,
+    roles: ROLE_DEFINITIONS,
+    pack: 'software',
+    packDisplayName: SOFTWARE_TEAM_DISPLAY_NAME,
+    defaultModel,
+  });
   const definitionsByAgentName = await resolveRoleDefinitions(agentLibrary);
   const workflow = await workflowRegistry.installBuiltinWorkflow(buildSoftwareWorkflowInput());
   const team = await teamRegistry.installBuiltinTeam(buildTeamInput(definitionsByAgentName, workflow));

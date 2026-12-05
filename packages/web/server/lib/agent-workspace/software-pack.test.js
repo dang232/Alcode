@@ -30,7 +30,6 @@ import {
   SOFTWARE_TEAM_NAME,
   SOFTWARE_WORKFLOW_DISPLAY_NAME,
   SOFTWARE_WORKFLOW_NAME,
-  SoftwarePackError,
   buildSoftwareWorkflowInput,
   buildSoftwareWorkflowStages,
   installSoftwarePack,
@@ -109,6 +108,16 @@ function fakeAgentLibrary(fixtures) {
     throw error;
   };
   return {
+    listDefinitions() {
+      return [...byName.values()];
+    },
+    createDefinition(input) {
+      const fixture = agentFixture({ id: `def_${input.agentName}`, agentName: input.agentName });
+      byId.set(fixture.definition.id, fixture.definition);
+      byName.set(fixture.definition.agentName, fixture.definition);
+      snapshots.set(`${fixture.definition.id}/${fixture.snapshot.snapshotId}`, fixture.snapshot);
+      return fixture.definition;
+    },
     getDefinition(idOrName) {
       const definition = byId.get(idOrName) ?? byName.get(idOrName);
       if (definition === undefined) notFound('definition_not_found', `definition not found: ${idOrName}`);
@@ -196,15 +205,9 @@ describe('Software pack installation', () => {
       'tester',
       'reviewer',
     ]);
-    expect(team.members.map((member) => member.agentName)).toEqual([
-      'atlas',
-      'atlas',
-      'sisyphus',
-      'sisyphus',
-      'sisyphus-junior',
-      'hephaestus',
-    ]);
-    expect(team.members[2].agentDefinitionId).toBe(team.members[3].agentDefinitionId);
+    expect(team.members.map((member) => member.agentName)).toEqual(SOFTWARE_ROLE_DEFINITIONS.map((role) => role.agentName));
+    expect(team.members[2].agentDefinitionId).not.toBe(team.members[3].agentDefinitionId);
+    expect(team.members[2].agentName).not.toBe(team.members[3].agentName);
     expect(team.members[2].key).not.toBe(team.members[3].key);
     expect(team.qualityPolicy).toEqual({
       requireIndependentReview: true,
@@ -259,15 +262,8 @@ describe('Software pack installation', () => {
       'tester',
       'reviewer',
     ]);
-    expect(teamRun.spec.members.map((member) => member.subagent_type)).toEqual([
-      'atlas',
-      'atlas',
-      'sisyphus',
-      'sisyphus',
-      'sisyphus-junior',
-      'hephaestus',
-    ]);
-    expect(teamRun.lead).toMatchObject({ key: 'team-lead', agentName: 'atlas' });
+    expect(teamRun.spec.members.map((member) => member.subagent_type)).toEqual(SOFTWARE_ROLE_DEFINITIONS.map((role) => role.agentName));
+    expect(teamRun.lead).toMatchObject({ key: 'team-lead', agentName: SOFTWARE_ROLE_DEFINITIONS[0].agentName });
     expect(teamRun.members.map((member) => member.key)).toEqual([
       'architect',
       'implementer-api',
@@ -361,7 +357,7 @@ describe('Software pack installation', () => {
     expect(workflowClone.stages).toEqual(first.workflow.stages);
   });
 
-  it('refuses to overwrite a user record and writes nothing when a built-in agent is missing', async () => {
+  it('refuses to overwrite a user record and provisions the role agents the library lacks', async () => {
     const userTeam = await teamRegistry.createTeam({
       name: 'software',
       displayName: 'My software team',
@@ -378,7 +374,7 @@ describe('Software pack installation', () => {
 
     const missingRoot = await mkdtemp(path.join(tmpdir(), 'alcode-software-pack-missing-'));
     try {
-      const missingLibrary = fakeAgentLibrary([ATLAS, SISYPHUS]);
+      const missingLibrary = fakeAgentLibrary([]);
       const missingTeams = createWorkspaceTeamRegistry({
         dataDir: missingRoot,
         agentLibrary: missingLibrary,
@@ -390,15 +386,16 @@ describe('Software pack installation', () => {
         now: () => NOW,
       });
 
-      const missing = await installSoftwarePack({
+      const installed = await installSoftwarePack({
         agentLibrary: missingLibrary,
         teamRegistry: missingTeams,
         workflowRegistry: missingWorkflows,
-      }).catch((error) => error);
-      expect(missing).toBeInstanceOf(SoftwarePackError);
-      expect(missing.code).toBe('software_pack_agent_missing');
-      expect(existsSync(missingWorkflows.indexPath)).toBe(false);
-      expect(existsSync(missingTeams.indexPath)).toBe(false);
+      });
+      expect(installed.team.members.map((member) => member.agentName))
+        .toEqual(SOFTWARE_ROLE_DEFINITIONS.map((role) => role.agentName));
+      const definitions = await missingLibrary.listDefinitions();
+      expect(definitions.map((definition) => definition.agentName).sort())
+        .toEqual(SOFTWARE_ROLE_DEFINITIONS.map((role) => role.agentName).sort());
     } finally {
       await rm(missingRoot, { recursive: true, force: true });
     }
@@ -418,7 +415,7 @@ describe('Software pack installation', () => {
       resolveDefaultModel: () => 'test/default',
       agentConfig: {
         getAgentConfig: (agentName) => ({
-          source: 'catalog',
+          source: agentName.startsWith('workspace-') ? 'md' : 'catalog',
           config: { description: `${agentName} built-in`, prompt: `${agentName} instructions` },
         }),
         createAgent: () => undefined,
@@ -436,18 +433,14 @@ describe('Software pack installation', () => {
       workflowRegistry: realWorkflows,
     });
     expect(installed.team.scope).toBe('builtin');
-    expect(installed.team.members.map((member) => member.agentName)).toEqual([
-      'atlas',
-      'atlas',
-      'sisyphus',
-      'sisyphus',
-      'sisyphus-junior',
-      'hephaestus',
-    ]);
+    expect(installed.team.members.map((member) => member.agentName)).toEqual(SOFTWARE_ROLE_DEFINITIONS.map((role) => role.agentName));
 
     const definitions = await agentLibrary.listDefinitions();
-    expect(definitions).toHaveLength(4);
-    expect(definitions.every((definition) => definition.scope === 'builtin')).toBe(true);
+    expect(definitions).toHaveLength(4 + SOFTWARE_ROLE_DEFINITIONS.length);
+    const workspaceDefinitions = definitions.filter((definition) => definition.scope !== 'builtin');
+    expect(workspaceDefinitions.map((definition) => definition.agentName).sort())
+      .toEqual(SOFTWARE_ROLE_DEFINITIONS.map((role) => role.agentName).sort());
+    expect(workspaceDefinitions.every((definition) => definition.lifecycle === 'active')).toBe(true);
     const teamRun = await realTeams.materializeTeam('software');
     expect(TeamSpecSchema.safeParse(teamRun.spec).success).toBe(true);
   });

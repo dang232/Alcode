@@ -1,17 +1,19 @@
+import { ensureWorkspaceAgents, workspaceAgentName } from './workspace-agents.js';
+
 // Built-in Business Operations team pack.
 //
-// A pack is data over the existing workspace runtime: role definitions bind
-// built-in catalog agent identities to workspace roles, one versioned workflow
+// A pack is data over the existing workspace runtime: role definitions create
+// one workspace agent per role with the prompt for its region of work, one versioned workflow
 // declares the map current -> propose -> assess -> plan graph, and one
 // versioned team pins those roles and the workflow. Nothing here creates a
 // session, task store, scheduler, artifact store or process engine; the
 // controller, tasklist, task-16 artifact store and native team adapter still
 // own execution.
 //
-// The three specialist roles (process mapper, analyst, implementation planner)
-// reuse built-in agent identities instead of shipping new prompts as a second
-// agent registry. Role-specific instructions live in the team member prompt,
-// which the existing TeamSpec path already carries to the child session.
+// Every role is a workspace-owned agent: `workspace-agents.js` provisions
+// one agent per role with the prompt for its region of work, so a run never
+// inherits or binds a catalog agent. The role instructions live on the agent
+// itself and travel with the team's pinned snapshot.
 //
 // Installation is idempotent. Both registries append a new version only when
 // the resolved pack content changes, and each version is snapshotted. A user
@@ -35,7 +37,8 @@ const ROLE_PROMPT_LIMIT = 8_000;
 const ROLE_DEFINITIONS = Object.freeze([
   Object.freeze({
     key: 'team-lead',
-    agentName: 'atlas',
+    agentName: workspaceAgentName('business-ops', 'team-lead'),
+    catalogAgent: 'atlas',
     title: 'Team Lead',
     prompt: [
       'You are the visible Team Lead for a Business Operations workspace run.',
@@ -47,7 +50,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'process-mapper',
-    agentName: 'prometheus',
+    agentName: workspaceAgentName('business-ops', 'process-mapper'),
+    catalogAgent: 'prometheus',
     title: 'Process mapper',
     prompt: [
       'You are the Business Operations process mapper.',
@@ -59,7 +63,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'analyst',
-    agentName: 'oracle',
+    agentName: workspaceAgentName('business-ops', 'analyst'),
+    catalogAgent: 'oracle',
     title: 'Analyst',
     prompt: [
       'You are the Business Operations analyst.',
@@ -72,7 +77,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'implementation-planner',
-    agentName: 'hephaestus',
+    agentName: workspaceAgentName('business-ops', 'implementation-planner'),
+    catalogAgent: 'hephaestus',
     title: 'Implementation planner',
     prompt: [
       'You are the Business Operations implementation planner.',
@@ -320,7 +326,8 @@ function buildTeamInput(definitionsByAgentName, workflow) {
  * @param {object} options.teamRegistry workspace team registry exposing `installBuiltinTeam`.
  * @param {object} options.workflowRegistry workspace workflow registry exposing `installBuiltinWorkflow`.
  */
-export async function installBusinessOpsPack({ agentLibrary, teamRegistry, workflowRegistry } = {}) {
+
+export async function installBusinessOpsPack({ agentLibrary, teamRegistry, workflowRegistry, defaultModel } = {}) {
   if (agentLibrary === undefined || agentLibrary === null || !(agentLibrary.getDefinition instanceof Function)) {
     throw new BusinessOpsPackError(
       'the Business Operations pack requires the Agent Library',
@@ -348,6 +355,13 @@ export async function installBusinessOpsPack({ agentLibrary, teamRegistry, workf
     );
   }
 
+  await ensureWorkspaceAgents({
+    agentLibrary,
+    roles: ROLE_DEFINITIONS,
+    pack: 'business-ops',
+    packDisplayName: BUSINESS_OPS_TEAM_DISPLAY_NAME,
+    defaultModel,
+  });
   const definitionsByAgentName = await resolveRoleDefinitions(agentLibrary);
   const workflow = await workflowRegistry.installBuiltinWorkflow(buildBusinessOpsWorkflowInput());
   const team = await teamRegistry.installBuiltinTeam(buildTeamInput(definitionsByAgentName, workflow));

@@ -10,6 +10,12 @@ This folder owns the server-side Agent Workspace contracts and the Agent Library
   candidates. The UI mirror is `packages/ui/src/lib/agentWorkspaceContracts.ts`.
 - `snapshots.js` — the append-only snapshot file store. One file is one
   `AgentDefinitionSnapshot`; the task-8 schema is the persisted shape.
+- `workspace-agents.js` — the workspace's own agent roster. Each built-in pack
+  role becomes a first-class Agent Library definition with the prompt for its
+  region of work (`workspace-<pack>-<role>`), created once and never
+  overwritten. No catalog agent is bound to a workspace run or to a ULW run;
+  the roster is the set a person edits manually or the AI HR lifecycle
+  extends, and `ensureWorkspaceAgents` is the only provisioning path.
 - `library.js` — the current-definition index and lifecycle/version operations
   (create, edit, duplicate, override a built-in, disable/enable/archive,
   rollback, delete). It owns the version transition; the prompt and model stay

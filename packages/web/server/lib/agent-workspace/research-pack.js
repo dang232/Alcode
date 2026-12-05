@@ -1,19 +1,18 @@
+import { ensureWorkspaceAgents, workspaceAgentName } from './workspace-agents.js';
+
 // Built-in Research team pack.
 //
-// A pack is data over the existing workspace runtime: role definitions bind
-// built-in catalog agent identities to workspace roles, one versioned workflow
+// A pack is data over the existing workspace runtime: role definitions create
+// one workspace agent per role with the prompt for its region of work, one versioned workflow
 // declares the collect -> assess -> synthesize -> review graph, and one
 // versioned team pins those roles and the workflow. Nothing here creates a
 // session, task store, scheduler or second content store; the controller,
 // tasklist, artifact store and native team adapter still own execution.
 //
-// The three specialist roles (researcher, source-auditor, synthesizer) plus the
-// lead and reviewer reuse built-in agent identities instead of shipping new
-// prompts as a second agent registry. Role-specific instructions live in the
-// team member prompt, which the existing TeamSpec path already carries to the
-// child session. The agents were chosen from identities that can write files in
-// a workspace run; the reviewer is a separate member instance from the
-// synthesizer.
+// Every role is a workspace-owned agent: `workspace-agents.js` provisions
+// one agent per role with the prompt for its region of work, so a run never
+// inherits or binds a catalog agent. The role instructions live on the agent
+// itself and travel with the team's pinned snapshot.
 //
 // Installation is idempotent. Both registries append a new version only when
 // the resolved pack content changes, and each version is snapshotted. A user
@@ -36,7 +35,8 @@ const ROLE_PROMPT_LIMIT = 8_000;
 const ROLE_DEFINITIONS = Object.freeze([
   Object.freeze({
     key: 'team-lead',
-    agentName: 'atlas',
+    agentName: workspaceAgentName('research', 'team-lead'),
+    catalogAgent: 'atlas',
     title: 'Team Lead',
     prompt: [
       'You are the visible Team Lead for a Research workspace run.',
@@ -47,7 +47,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'researcher',
-    agentName: 'sisyphus-junior',
+    agentName: workspaceAgentName('research', 'researcher'),
+    catalogAgent: 'sisyphus-junior',
     title: 'Researcher',
     prompt: [
       'You are the Research team researcher.',
@@ -58,7 +59,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'source-auditor',
-    agentName: 'hephaestus',
+    agentName: workspaceAgentName('research', 'source-auditor'),
+    catalogAgent: 'hephaestus',
     title: 'Source auditor',
     prompt: [
       'You are the Research team source auditor.',
@@ -69,7 +71,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'synthesizer',
-    agentName: 'sisyphus',
+    agentName: workspaceAgentName('research', 'synthesizer'),
+    catalogAgent: 'sisyphus',
     title: 'Synthesizer',
     prompt: [
       'You are the Research team synthesizer.',
@@ -80,7 +83,8 @@ const ROLE_DEFINITIONS = Object.freeze([
   }),
   Object.freeze({
     key: 'reviewer',
-    agentName: 'momus',
+    agentName: workspaceAgentName('research', 'reviewer'),
+    catalogAgent: 'momus',
     title: 'Reviewer',
     prompt: [
       'You are the independent Research reviewer.',
@@ -326,7 +330,8 @@ function buildTeamInput(definitionsByAgentName, workflow) {
  * @param {object} options.teamRegistry workspace team registry exposing `installBuiltinTeam`.
  * @param {object} options.workflowRegistry workspace workflow registry exposing `installBuiltinWorkflow`.
  */
-export async function installResearchPack({ agentLibrary, teamRegistry, workflowRegistry } = {}) {
+
+export async function installResearchPack({ agentLibrary, teamRegistry, workflowRegistry, defaultModel } = {}) {
   if (agentLibrary === undefined || agentLibrary === null || !(agentLibrary.getDefinition instanceof Function)) {
     throw new ResearchPackError('the Research pack requires the Agent Library', 'research_pack_invalid_dependency');
   }
@@ -351,6 +356,13 @@ export async function installResearchPack({ agentLibrary, teamRegistry, workflow
     );
   }
 
+  await ensureWorkspaceAgents({
+    agentLibrary,
+    roles: ROLE_DEFINITIONS,
+    pack: 'research',
+    packDisplayName: RESEARCH_TEAM_DISPLAY_NAME,
+    defaultModel,
+  });
   const definitionsByAgentName = await resolveRoleDefinitions(agentLibrary);
   const workflow = await workflowRegistry.installBuiltinWorkflow(buildResearchWorkflowInput());
   const team = await teamRegistry.installBuiltinTeam(buildTeamInput(definitionsByAgentName, workflow));

@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -32,7 +31,6 @@ import {
   MARKETING_TEAM_NAME,
   MARKETING_WORKFLOW_DISPLAY_NAME,
   MARKETING_WORKFLOW_NAME,
-  MarketingPackError,
   buildMarketingWorkflowInput,
   buildMarketingWorkflowStages,
   installMarketingPack,
@@ -117,6 +115,16 @@ function fakeAgentLibrary(fixtures) {
     throw error;
   };
   return {
+    listDefinitions() {
+      return [...byName.values()];
+    },
+    createDefinition(input) {
+      const fixture = agentFixture({ id: `def_${input.agentName}`, agentName: input.agentName });
+      byId.set(fixture.definition.id, fixture.definition);
+      byName.set(fixture.definition.agentName, fixture.definition);
+      snapshots.set(`${fixture.definition.id}/${fixture.snapshot.snapshotId}`, fixture.snapshot);
+      return fixture.definition;
+    },
     getDefinition(idOrName) {
       const definition = byId.get(idOrName) ?? byName.get(idOrName);
       if (definition === undefined) notFound('definition_not_found', `definition not found: ${idOrName}`);
@@ -220,13 +228,7 @@ describe('Marketing pack installation', () => {
       'designer-content-producer',
       'reviewer',
     ]);
-    expect(team.members.map((member) => member.agentName)).toEqual([
-      'atlas',
-      'prometheus',
-      'sisyphus-junior',
-      'multimodal-looker',
-      'momus',
-    ]);
+    expect(team.members.map((member) => member.agentName)).toEqual(MARKETING_ROLE_DEFINITIONS.map((role) => role.agentName));
     expect(team.qualityPolicy).toEqual({
       requireIndependentReview: true,
       requiredEvidence: [...MARKETING_REQUIRED_EVIDENCE],
@@ -296,13 +298,7 @@ describe('Marketing pack installation', () => {
       'designer-content-producer',
       'reviewer',
     ]);
-    expect(teamRun.spec.members.map((member) => member.subagent_type)).toEqual([
-      'atlas',
-      'prometheus',
-      'sisyphus-junior',
-      'multimodal-looker',
-      'momus',
-    ]);
+    expect(teamRun.spec.members.map((member) => member.subagent_type)).toEqual(MARKETING_ROLE_DEFINITIONS.map((role) => role.agentName));
     expect(teamRun.members.map((member) => member.key)).toEqual([
       'strategist',
       'copywriter',
@@ -424,29 +420,25 @@ describe('Marketing pack installation', () => {
     expect(await failureCode(collisionTeams.getTeam('marketing'))).toBe('team_not_found');
   });
 
-  it('writes nothing when a required built-in agent is missing', async () => {
-    const missingRoot = path.join(root, 'missing-agent');
-    const missingLibrary = fakeAgentLibrary([ATLAS, PROMETHEUS, SISYPHUS_JUNIOR, MULTIMODAL_LOOKER]);
-    const missingTeams = createWorkspaceTeamRegistry({
-      dataDir: missingRoot,
-      agentLibrary: missingLibrary,
-      now: () => NOW,
-    });
-    const missingWorkflows = createWorkspaceWorkflowRegistry({
-      dataDir: missingRoot,
-      agentLibrary: missingLibrary,
-      now: () => NOW,
-    });
-
-    const missing = await installMarketingPack({
-      agentLibrary: missingLibrary,
-      teamRegistry: missingTeams,
-      workflowRegistry: missingWorkflows,
-    }).catch((error) => error);
-    expect(missing).toBeInstanceOf(MarketingPackError);
-    expect(missing.code).toBe('marketing_pack_agent_missing');
-    expect(existsSync(missingWorkflows.indexPath)).toBe(false);
-    expect(existsSync(missingTeams.indexPath)).toBe(false);
+  it('provisions every role agent when the library has none', async () => {
+    const emptyRoot = await mkdtemp(path.join(tmpdir(), 'alcode-marketing-pack-empty-'));
+    try {
+      const emptyLibrary = fakeAgentLibrary([]);
+      const emptyTeams = createWorkspaceTeamRegistry({ dataDir: emptyRoot, agentLibrary: emptyLibrary, now: () => NOW });
+      const emptyWorkflows = createWorkspaceWorkflowRegistry({ dataDir: emptyRoot, agentLibrary: emptyLibrary, now: () => NOW });
+      const installed = await installMarketingPack({
+        agentLibrary: emptyLibrary,
+        teamRegistry: emptyTeams,
+        workflowRegistry: emptyWorkflows,
+      });
+      expect(installed.team.members.map((member) => member.agentName))
+        .toEqual(MARKETING_ROLE_DEFINITIONS.map((role) => role.agentName));
+      const definitions = await emptyLibrary.listDefinitions();
+      expect(definitions.map((definition) => definition.agentName).sort())
+        .toEqual(MARKETING_ROLE_DEFINITIONS.map((role) => role.agentName).sort());
+    } finally {
+      await rm(emptyRoot, { recursive: true, force: true });
+    }
   });
 
   it('installs beside the Software pack without replacing it', async () => {
@@ -498,7 +490,7 @@ describe('Marketing pack installation', () => {
       resolveDefaultModel: () => 'test/default',
       agentConfig: {
         getAgentConfig: (agentName) => ({
-          source: 'catalog',
+          source: agentName.startsWith('workspace-') ? 'md' : 'catalog',
           config: { description: `${agentName} built-in`, prompt: `${agentName} instructions` },
         }),
         createAgent: () => undefined,
@@ -516,17 +508,14 @@ describe('Marketing pack installation', () => {
       workflowRegistry: realWorkflows,
     });
     expect(installed.team.scope).toBe('builtin');
-    expect(installed.team.members.map((member) => member.agentName)).toEqual([
-      'atlas',
-      'prometheus',
-      'sisyphus-junior',
-      'multimodal-looker',
-      'momus',
-    ]);
+    expect(installed.team.members.map((member) => member.agentName)).toEqual(MARKETING_ROLE_DEFINITIONS.map((role) => role.agentName));
 
     const definitions = await agentLibrary.listDefinitions();
-    expect(definitions).toHaveLength(5);
-    expect(definitions.every((definition) => definition.scope === 'builtin')).toBe(true);
+    expect(definitions).toHaveLength(5 + MARKETING_ROLE_DEFINITIONS.length);
+    const workspaceDefinitions = definitions.filter((definition) => definition.scope !== 'builtin');
+    expect(workspaceDefinitions.map((definition) => definition.agentName).sort())
+      .toEqual(MARKETING_ROLE_DEFINITIONS.map((role) => role.agentName).sort());
+    expect(workspaceDefinitions.every((definition) => definition.lifecycle === 'active')).toBe(true);
     const teamRun = await realTeams.materializeTeam('marketing');
     expect(TeamSpecSchema.safeParse(teamRun.spec).success).toBe(true);
   });
