@@ -1,6 +1,6 @@
 import './lib/alcode-env-compat.js';
 import { installOpenCodeV2, supportsOpenCodeV2Install } from './lib/opencode/v2-install.js';
-import { describeOpenCodeCompatibility, readOpenCodeCliVersion, readExternalOpenCodeVersion } from './lib/opencode/compatibility.js';
+import { describeManagedOpenCodeCompatibility, describeOpenCodeCompatibility, readOpenCodeCliVersion, readExternalOpenCodeVersion, readOpenCodeInfo } from './lib/opencode/compatibility.js';
 import 'reflect-metadata';
 import express from 'express';
 import compression from 'compression';
@@ -1721,6 +1721,18 @@ configureOpenCodeCredentials(openCodeCredentialSource({
 // A new worktree runs the start command OpenCode keeps on the project record.
 configureProjectStartCommandSource(openCodeProjectStartCommandSource({ buildOpenCodeUrl, getOpenCodeAuthHeaders }));
 
+// Version of the managed engine that is already serving requests, if it is
+// up. Null while it is still starting or unreachable, so callers fall back
+// to the CLI probe instead of reading a failure as an old version.
+const readRunningOpenCodeVersion = async () => {
+  const response = await fetch(buildOpenCodeUrl('/api/info', ''), {
+    headers: { Accept: 'application/json', ...getOpenCodeAuthHeaders() },
+    signal: AbortSignal.timeout(5000),
+  });
+  const info = await readOpenCodeInfo(response);
+  return info ? info.version : null;
+};
+
 const getOpenCodeCompatibility = async () => {
   if (isExternalOpenCode || ENV_SKIP_OPENCODE_START) {
     const base = ENV_CONFIGURED_OPENCODE_HOST?.origin || openCodeBaseUrl || `http://127.0.0.1:${openCodePort || ENV_EFFECTIVE_PORT}`;
@@ -1729,10 +1741,25 @@ const getOpenCodeCompatibility = async () => {
   }
   const binary = ensureOpencodeCliEnv();
   const installation = isBundledOpenCodeCliPath(binary) ? 'bundled' : 'managed';
-  const version = await readOpenCodeCliVersion(resolveManagedOpenCodeLaunchSpec(binary)).catch(() => null);
   // A CLI pinned by the administrator is theirs to replace, never ours.
   const pinnedByPolicy = Boolean(readEnterprisePolicy().opencodeBinary);
-  return describeOpenCodeCompatibility(version, installation, supportsOpenCodeV2Install() && !pinnedByPolicy, binary || null);
+  const canInstall = supportsOpenCodeV2Install() && !pinnedByPolicy;
+  // The PATH-resolved CLI is not always the engine Alcode runs: a stale shim
+  // (an old npm global) shadows the managed install the launcher actually
+  // starts. Ask the running engine first; the CLI probe only covers startup.
+  const engineVersion = await readRunningOpenCodeVersion().catch(() => null);
+  if (engineVersion !== null) {
+    const launchedBinary = lastOpenCodeLaunchDiagnostics?.binary
+      || lastOpenCodeLaunchDiagnostics?.sourceBinary
+      || null;
+    return describeManagedOpenCodeCompatibility({
+      engineVersion, cliVersion: null, installation, canInstall, binary, launchBinary: launchedBinary,
+    });
+  }
+  const version = await readOpenCodeCliVersion(resolveManagedOpenCodeLaunchSpec(binary)).catch(() => null);
+  return describeManagedOpenCodeCompatibility({
+    engineVersion: null, cliVersion: version, installation, canInstall, binary, launchBinary: null,
+  });
 };
 
 const getOpenCodeUpgradeCapability = () => {

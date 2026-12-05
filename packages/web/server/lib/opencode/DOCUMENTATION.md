@@ -273,9 +273,14 @@ limit, and the VS Code bridge does not apply its usual 30-second request timeout
 
 ### Migrating an installed v1 CLI
 
-`GET /api/opencode/compatibility` reads the local CLI version without starting
-its server, or probes an external server's JSON version contract (`/api/info`,
-then v1's `/global/health` even when the first probe fails or hangs). When
+`GET /api/opencode/compatibility` answers from the running managed engine
+first (`/api/info`): the PATH-resolved CLI is not always the engine Alcode
+runs, and a stale shim (an old npm global) would otherwise gate the whole
+app while a working engine is already up. The CLI probe only covers the
+engine still starting, and an unreachable engine falls back to it. The
+reported binary is the launched one when the engine answers. External
+servers keep the JSON version contract (`/api/info`, then v1's
+`/global/health` even when the first probe fails or hangs). When
 `OPENCODE_HOST`/`OPENCODE_PORT` points at a server that identifies as v1 or a
 2.x below the minimum, startup attaches to it as external and not ready rather
 than spawning a managed instance, so this check reports its version. A confirmed
@@ -421,6 +426,10 @@ ConPTY or Console Window Host behavior.
 ## Public exports (env-runtime.js)
 - `createOpenCodeEnvRuntime(dependencies)`: creates runtime that owns OpenCode CLI environment and binary discovery state.
 - OpenCode CLI resolution order is persisted settings, environment overrides, bundled Desktop CLI when available, PATH, known install locations, then platform shell discovery. A path pinned by the administrator (`opencodeBinary` in the machine policy file, `../enterprise-mode.js`) comes before all of them and has no fallback: `applyOpencodeBinaryFromSettings()` and `ensureOpencodeCliEnv()` resolve only that path (source `policy`), an unusable pin fails strict start with `OPENCODE_BINARY_INVALID`, and a removed pin hands resolution back to the order above. While pinned, the install-v2 and upgrade capabilities report unsupported (`reason: 'policy'`) and upgrade status never announces a newer version.
+- When the automatic pick is below the supported minimum, `ensureOpencodeCliEnv()` falls back to the managed install (`~/.opencode/bin`) when that binary exists at a supported version (source `managed-fallback`). A stale PATH shim (an old npm global) no longer bricks the app while the managed v2 the launcher prefers is already on disk. Explicit, pinned and bundled selections never take this path: they stay exactly as chosen and keep failing loudly when unusable.
+### Why the managed fallback lives in the resolver and not in the gate
+
+The boot gate (`GET /api/opencode/compatibility`) used to name the PATH shim while the launcher preferred the managed install, so the verdict disagreed with the engine Alcode actually runs. Fixing only the gate would still leave startup failing on the same stale pick. The resolver is the one funnel launch, gate and health flows share, so one version-aware rule there fixes all three without touching their call sites.
 - Automatic bundled resolution under `ALCODE_RUNTIME=desktop` stays in runtime state and is returned to the managed launch function, including on OpenCode restart. It does not populate `process.env.OPENCODE_BINARY`: AppImage updater relaunch inherits that environment and would mistake the previous bundle path for an explicit override. Explicit settings/env selections and non-desktop or non-bundled resolution retain their existing environment behavior. This prevents future inheritance; it does not reinterpret overrides already inherited from older releases.
 - The login-shell snapshot (`$SHELL -lic 'echo __ALCODE_ENV__; env -0'`, parsed from after the last marker line so text an rc file prints to stdout never fuses with the first variable) is taken synchronously at import time, so it blocks whatever process embeds the server for as long as the user's shell startup files take. An embedding host that already probed the shell hands its result over before importing the server through `login-shell-env.js` (`provideLoginShellEnvSnapshot(snapshot | null)`); the runtime then uses that and never probes, `null` included. Desktop does this on macOS and Linux; on Windows the server keeps its own registry-based snapshot. The handoff is a module slot, never an environment variable: the snapshot is the user's whole shell environment and `process.env` reaches every child.
 - Returned API:

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeOpenCodeCompatibility, readOpenCodeCliVersion, readExternalOpenCodeVersion, readOpenCodeInfo, requireOpenCodeV2, UnsupportedOpenCodeVersionError } from './compatibility.js';
+import { describeManagedOpenCodeCompatibility, describeOpenCodeCompatibility, readOpenCodeCliVersion, readExternalOpenCodeVersion, readOpenCodeInfo, requireOpenCodeV2, UnsupportedOpenCodeVersionError } from './compatibility.js';
 
 const cli = (output, code = 0) => ({ binary: process.execPath, args: ['-e', `console.log(${JSON.stringify(output)}); process.exit(${code})`, '--'] });
 
@@ -71,5 +71,60 @@ describe('OpenCode compatibility', () => {
     for (const version of [null, '2.0.20', '3.0.0']) {
       expect(describeOpenCodeCompatibility(version, 'managed', true).canInstall).toBe(false);
     }
+  });
+
+  it('reports the running engine version and its binary when the engine answers', () => {
+    expect(describeManagedOpenCodeCompatibility({
+      engineVersion: '2.4.4',
+      cliVersion: '1.19.0',
+      installation: 'managed',
+      canInstall: false,
+      binary: 'C:\\Users\\qa\\AppData\\Roaming\\npm\\opencode.CMD',
+      launchBinary: 'C:\\Users\\qa\\.opencode\\bin\\opencode.exe',
+    })).toEqual({
+      state: 'compatible',
+      version: '2.4.4',
+      installation: 'managed',
+      binary: 'C:\\Users\\qa\\.opencode\\bin\\opencode.exe',
+      minimumVersion: '2.0.20',
+      canInstall: false,
+    });
+  });
+
+  it('reports the running engine even when it is too old for the gate', () => {
+    expect(describeManagedOpenCodeCompatibility({
+      engineVersion: '2.0.19',
+      cliVersion: '2.4.4',
+      installation: 'managed',
+      canInstall: false,
+      binary: 'C:\\Users\\qa\\AppData\\Roaming\\npm\\opencode.CMD',
+      launchBinary: 'C:\\Users\\qa\\.opencode\\bin\\opencode.exe',
+    })).toMatchObject({ state: 'incompatible', version: '2.0.19' });
+  });
+
+  it('falls back to the CLI probe while the engine is still starting', () => {
+    expect(describeManagedOpenCodeCompatibility({
+      engineVersion: null,
+      cliVersion: '1.19.0',
+      installation: 'managed',
+      canInstall: true,
+      binary: 'C:\\Users\\qa\\AppData\\Roaming\\npm\\opencode.CMD',
+      launchBinary: null,
+    })).toMatchObject({
+      state: 'incompatible',
+      version: '1.19.0',
+      binary: 'C:\\Users\\qa\\AppData\\Roaming\\npm\\opencode.CMD',
+    });
+  });
+
+  it('reports unavailable when neither the engine nor the CLI answers', () => {
+    expect(describeManagedOpenCodeCompatibility({
+      engineVersion: null,
+      cliVersion: null,
+      installation: 'managed',
+      canInstall: false,
+      binary: 'C:\\Users\\qa\\AppData\\Roaming\\npm\\opencode.CMD',
+      launchBinary: null,
+    })).toMatchObject({ state: 'unavailable', version: null });
   });
 });
