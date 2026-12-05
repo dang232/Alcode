@@ -44,6 +44,7 @@ import {
   type SpawnMembersInput,
   type SpawnMembersResult,
   type TeamHostClient,
+  type TeamMemberStarter,
 } from "../../team/spawn-members.ts"
 import type { TeamBounds } from "../../team/runtime.ts"
 import { invalidInputError, runNotActiveError, runNotFoundError } from "../../ulw/errors.ts"
@@ -70,9 +71,15 @@ const MAX_BATCH_SPAWNS = 8
 
 const MS_PER_MINUTE = 60_000
 
+/** The pool must never fall back to a direct session.create; a missing host seam is a refusal. */
+const missingMemberStarter: TeamMemberStarter = async () => {
+  throw new Error("this runtime injects no canonical workspace member starter; pass workerSessionId per goal instead")
+}
+
 export type UlwDispatchDeps = {
   readonly store?: UlwStore
   readonly spawnMembers?: (input: SpawnMembersInput) => Promise<SpawnMembersResult>
+  readonly createAndStartMember?: TeamMemberStarter
   readonly getClient?: () => TeamHostClient | undefined
   readonly bounds?: UlwDispatchPoolBounds
   readonly now?: () => number
@@ -188,6 +195,7 @@ async function rollbackSpawnedWorkers(
 export function createUlwDispatchTool(deps: UlwDispatchDeps = {}): OmoToolDefinition {
   const store = deps.store ?? getUlwStore()
   const spawnMembers = deps.spawnMembers ?? spawnTeamMembers
+  const createAndStartMember = deps.createAndStartMember ?? missingMemberStarter
   const bounds: UlwDispatchPoolBounds = { ...DEFAULT_POOL_BOUNDS, ...deps.bounds }
   const now = deps.now ?? Date.now
   return {
@@ -282,6 +290,7 @@ export function createUlwDispatchTool(deps: UlwDispatchDeps = {}): OmoToolDefini
           parentSessionId: context.sessionID,
           directory: context.directory,
           client,
+          createAndStartMember,
           maxParallel: parsed.data.maxParallel ?? bounds.maxParallelMembers,
           deadlineAt: now() + bounds.maxWallClockMinutes * MS_PER_MINUTE,
           now,

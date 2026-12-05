@@ -23,6 +23,7 @@
  */
 
 import type { ContextPartMetadata } from "@/lib/messages/contextParts"
+import { runtimeFetch } from "@/lib/runtime-fetch"
 import { opencodeClient, type SkillMentions } from "@/lib/opencode/client"
 import { optimisticSend } from "@/sync/session-actions"
 
@@ -34,6 +35,30 @@ export const ULW_RUN_METADATA_KEY = 'ulwRunId'
 
 /** Fallback brief when a resume names its target and carries no goal text. */
 export const ULW_RESUME_EMPTY_BRIEF = 'Continue the run.'
+
+/** The dedicated ULW run agent the server provisions and names. */
+export const ULW_LEAD_AGENT = 'workspace-ulw-lead'
+
+/**
+ * A ULW / mass-ulw run does not follow the chat's current agent. The server
+ * owns the run-lead agent and its prompt; ask it which one to run as. An
+ * unavailable answer falls back to the caller's agent so an older server keeps
+ * working.
+ */
+const resolveUlwRunAgent = async (directory?: string | null): Promise<string | null> => {
+  try {
+    const response = await runtimeFetch('/api/agent-workspace/ulw-agent', {
+      directory: directory ?? null,
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    const payload = await response.json().catch(() => null)
+    const agentName = payload && typeof payload.agentName === 'string' ? payload.agentName.trim() : ''
+    return agentName.length > 0 ? agentName : null
+  } catch {
+    return null
+  }
+}
 
 export type UlwRunIntent = {
   /** Raw arguments after the trigger, exactly as the slash route parsed them. */
@@ -160,6 +185,11 @@ export type UlwNativeRunInput = {
   ready?: Promise<void>
   /** Idempotency key for duplicate-submit protection: concurrent calls share one run. */
   idempotencyKey?: string
+  /**
+   * Which agent the run session starts as. Defaults to the server's ULW run
+   * lead; an explicit `@agent` mention or an injected resolver wins.
+   */
+  resolveRunAgent?: (directory?: string | null) => Promise<string | null>
 }
 
 const pendingUlwRuns = new Map<string, Promise<UlwNativeRunResult>>();
@@ -219,6 +249,9 @@ const startUlwNativeRunInner = async (input: UlwNativeRunInput): Promise<UlwNati
     runId = input.sessionId
   } else {
     runId = mintUlwRunId()
+    const runAgent = input.agentMentionName
+      ? input.agent
+      : ((await (input.resolveRunAgent ?? resolveUlwRunAgent)(input.directory)) ?? input.agent)
     let created: { id: string } | null
     try {
       created = await opencodeClient.createSession(
@@ -226,7 +259,7 @@ const startUlwNativeRunInner = async (input: UlwNativeRunInput): Promise<UlwNati
           title: buildUlwRunTitle(brief),
           metadata: { alcode: { [ULW_RUN_METADATA_KEY]: runId } },
           model: { providerID: input.providerID, id: input.modelID, variant: input.variant },
-          agent: input.agent,
+          agent: runAgent,
         },
         input.directory,
       )

@@ -19,6 +19,7 @@ import {
   findMessageIndex,
   insertMessageChronologically,
 } from "./message-ordering"
+import { applyWorkspaceEvent } from "./workspace-state"
 
 type DedupeMetadata = {
   __dedupeNextDeltaFields?: string[]
@@ -747,7 +748,7 @@ export function applyDirectoryEvent(
     }
 
     default:
-      return false
+      return applyWorkspaceEvent(draft, event)
   }
 }
 

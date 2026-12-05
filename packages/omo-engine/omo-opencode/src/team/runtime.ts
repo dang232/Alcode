@@ -18,15 +18,31 @@ import { findTeamMember } from "./shutdown-helpers.ts"
 import {
   spawnTeamMembers,
   type SpawnedMember,
+  type SpawnedMemberMessaging,
   type SpawnMembersInput,
   type TeamHostClient,
+  type TeamMemberMessagingGap,
   type TeamMemberModel,
+  type TeamMemberStarter,
 } from "./spawn-members.ts"
 
 export type TeamBounds = {
   readonly maxMembers: number
   readonly maxParallelMembers: number
   readonly maxWallClockMinutes: number
+  readonly maxTokensPerRun?: number
+  readonly maxCostUsdPerRun?: number
+  readonly maxTurnsPerRun?: number
+  readonly maxToolCallsPerRun?: number
+  readonly maxRetriesPerRun?: number
+  readonly maxWorktreesPerRun?: number
+  readonly maxTokensPerAgent?: number
+  readonly maxCostUsdPerAgent?: number
+  readonly maxTurnsPerAgent?: number
+  readonly maxToolCallsPerAgent?: number
+  readonly maxRetriesPerAgent?: number
+  readonly maxMinutesPerAgent?: number
+  readonly maxWorktreesPerAgent?: number
 }
 
 const DEFAULT_BOUNDS: TeamBounds = {
@@ -38,7 +54,7 @@ const DEFAULT_BOUNDS: TeamBounds = {
 const MS_PER_MINUTE = 60_000
 
 function toTeamCoreConfig(bounds: TeamBounds, teamsBaseDir: string): TeamModeConfig {
-  return {
+  const config: TeamModeConfig = {
     enabled: true,
     tmux_visualization: false,
     max_members: bounds.maxMembers,
@@ -51,11 +67,45 @@ function toTeamCoreConfig(bounds: TeamBounds, teamsBaseDir: string): TeamModeCon
     recipient_unread_max_bytes: 262144,
     mailbox_poll_interval_ms: 3000,
   }
+  if (bounds.maxTokensPerRun !== undefined) config.max_tokens_per_run = bounds.maxTokensPerRun
+  if (bounds.maxCostUsdPerRun !== undefined) config.max_cost_usd_per_run = bounds.maxCostUsdPerRun
+  if (bounds.maxTurnsPerRun !== undefined) config.max_turns_per_run = bounds.maxTurnsPerRun
+  if (bounds.maxToolCallsPerRun !== undefined) config.max_tool_calls_per_run = bounds.maxToolCallsPerRun
+  if (bounds.maxRetriesPerRun !== undefined) config.max_retries_per_run = bounds.maxRetriesPerRun
+  if (bounds.maxWorktreesPerRun !== undefined) config.max_worktrees_per_run = bounds.maxWorktreesPerRun
+  if (bounds.maxTokensPerAgent !== undefined) config.max_tokens_per_agent = bounds.maxTokensPerAgent
+  if (bounds.maxCostUsdPerAgent !== undefined) config.max_cost_usd_per_agent = bounds.maxCostUsdPerAgent
+  if (bounds.maxTurnsPerAgent !== undefined) config.max_turns_per_agent = bounds.maxTurnsPerAgent
+  if (bounds.maxToolCallsPerAgent !== undefined) config.max_tool_calls_per_agent = bounds.maxToolCallsPerAgent
+  if (bounds.maxRetriesPerAgent !== undefined) config.max_retries_per_agent = bounds.maxRetriesPerAgent
+  if (bounds.maxMinutesPerAgent !== undefined) config.max_minutes_per_agent = bounds.maxMinutesPerAgent
+  if (bounds.maxWorktreesPerAgent !== undefined) config.max_worktrees_per_agent = bounds.maxWorktreesPerAgent
+  return config
 }
 
 /** Runtime-state root for every native team run: `<stateDir>/teams`. */
 function teamStorageBaseDir(stateDir: string): string {
   return join(stateDir, "teams")
+}
+
+export type TeamRuntimeConfig = {
+  readonly bounds: TeamBounds
+  readonly baseDir: string
+  readonly config: TeamModeConfig
+}
+
+/**
+ * The one resolver for the runtime root, resolved bounds and team-core config.
+ * The workspace controller seeds a run with this config and then hands the
+ * same bounds to `createTeam`, so planning and spawning cannot disagree.
+ */
+export function resolveTeamRuntimeConfig(
+  stateDir: string,
+  bounds?: Partial<TeamBounds>,
+): TeamRuntimeConfig {
+  const resolvedBounds: TeamBounds = { ...DEFAULT_BOUNDS, ...bounds }
+  const baseDir = teamStorageBaseDir(stateDir)
+  return { bounds: resolvedBounds, baseDir, config: toTeamCoreConfig(resolvedBounds, baseDir) }
 }
 
 type CreatedTeamMember = {
@@ -67,6 +117,7 @@ type CreatedTeamMember = {
     readonly subagentType: string
   }
   readonly model?: TeamMemberModel
+  readonly messaging: SpawnedMemberMessaging
 }
 
 export type CreateTeamDeps = {
@@ -77,7 +128,11 @@ export type CreateTeamDeps = {
   readonly directory: string
   readonly stateDir: string
   readonly client: TeamHostClient
+  /** Backed by the canonical workspace session factory; the runtime never creates a child itself. */
+  readonly createAndStartMember: TeamMemberStarter
   readonly bounds?: Partial<TeamBounds>
+  /** A run already seeded by the workspace controller in `creating`; the adapter must not create a second one. */
+  readonly runtimeState?: RuntimeState
   readonly models?: Readonly<Record<string, TeamMemberModel>>
   readonly planGate?: SpawnMembersInput["planGate"]
   readonly now?: () => number
@@ -91,6 +146,8 @@ export type CreateTeamResult = {
   readonly members: readonly CreatedTeamMember[]
   /** Non-fatal plan-mirror notes; the team-core state file stays authoritative. */
   readonly planMirrorWarnings: readonly string[]
+  /** Members that started without the member extension, named rather than silently downgraded. */
+  readonly messagingGaps: readonly TeamMemberMessagingGap[]
 }
 
 export type DeleteTeamDeps = {
@@ -118,7 +175,7 @@ export type DeleteTeamResult = {
  * lead sentinel; no member is ever elected lead.
  */
 export async function createTeam(deps: CreateTeamDeps): Promise<CreateTeamResult> {
-  const bounds: TeamBounds = { ...DEFAULT_BOUNDS, ...deps.bounds }
+  const { bounds, baseDir, config } = resolveTeamRuntimeConfig(deps.stateDir, deps.bounds)
   if (deps.spec.members.length > bounds.maxMembers) {
     throw new TeamRuntimeError(
       `team '${deps.spec.name}' declares ${deps.spec.members.length} members, exceeding max_members ${bounds.maxMembers}`,
@@ -128,16 +185,17 @@ export async function createTeam(deps: CreateTeamDeps): Promise<CreateTeamResult
   }
   validateTeamMembers(deps.spec, deps.ports)
 
-  const baseDir = teamStorageBaseDir(deps.stateDir)
   await ensureBaseDirs(baseDir)
-  const config = toTeamCoreConfig(bounds, baseDir)
   const now = deps.now ?? Date.now
-  const runtimeState = await createRuntimeState(
+  const runtimeState = deps.runtimeState ?? await createRuntimeState(
     deps.spec,
     deps.parentSessionId,
     deps.source === "project" ? "project" : "user",
     config,
   )
+  if (deps.runtimeState !== undefined) {
+    assertReusableRuntimeState(deps.spec, deps.runtimeState, deps.parentSessionId)
+  }
   const teamRunId = runtimeState.teamRunId
 
   const result = await spawnTeamMembers({
@@ -145,10 +203,11 @@ export async function createTeam(deps: CreateTeamDeps): Promise<CreateTeamResult
     teamRunId,
     parentSessionId: deps.parentSessionId,
     directory: deps.directory,
-    client: deps.client,
+    createAndStartMember: deps.createAndStartMember,
     maxParallel: bounds.maxParallelMembers,
     deadlineAt: now() + bounds.maxWallClockMinutes * MS_PER_MINUTE,
     now,
+    teamConfig: config,
     ...(deps.models !== undefined ? { models: deps.models } : {}),
     ...(deps.planGate !== undefined ? { planGate: deps.planGate } : {}),
   })
@@ -180,7 +239,46 @@ export async function createTeam(deps: CreateTeamDeps): Promise<CreateTeamResult
   )
 
   const planMirrorWarnings = mirrorMemberPlanState(deps, teamRunId, result.spawned)
-  return { runtimeState: activated, members: toCreatedMembers(deps.spec, result.spawned), planMirrorWarnings }
+  return {
+    runtimeState: activated,
+    members: toCreatedMembers(deps.spec, result.spawned),
+    planMirrorWarnings,
+    messagingGaps: result.messagingGaps,
+  }
+}
+
+/** A caller-seeded run must be the same `creating` run the adapter is about to spawn. */
+function assertReusableRuntimeState(spec: TeamSpec, runtimeState: RuntimeState, parentSessionId: string): void {
+  if (runtimeState.status !== "creating") {
+    throw new TeamRuntimeError(
+      `team run '${runtimeState.teamRunId}' cannot be reused from status '${runtimeState.status}'`,
+      "invalid_runtime_state",
+      runtimeState.teamRunId,
+    )
+  }
+  if (runtimeState.teamName !== spec.name) {
+    throw new TeamRuntimeError(
+      `team run '${runtimeState.teamRunId}' belongs to '${runtimeState.teamName}', not '${spec.name}'`,
+      "invalid_runtime_state",
+      runtimeState.teamRunId,
+    )
+  }
+  if (runtimeState.leadSessionId !== undefined && runtimeState.leadSessionId !== parentSessionId) {
+    throw new TeamRuntimeError(
+      `team run '${runtimeState.teamRunId}' is anchored to a different lead session`,
+      "invalid_runtime_state",
+      runtimeState.teamRunId,
+    )
+  }
+  const stateMembers = runtimeState.members.map((member) => member.name).sort().join("\n")
+  const specMembers = spec.members.map((member) => member.name).sort().join("\n")
+  if (stateMembers !== specMembers) {
+    throw new TeamRuntimeError(
+      `team run '${runtimeState.teamRunId}' has a different member roster than the spec`,
+      "invalid_runtime_state",
+      runtimeState.teamRunId,
+    )
+  }
 }
 
 function toCreatedMembers(spec: TeamSpec, spawned: ReadonlyMap<string, SpawnedMember>): CreatedTeamMember[] {
@@ -195,6 +293,7 @@ function toCreatedMembers(spec: TeamSpec, spawned: ReadonlyMap<string, SpawnedMe
         ? { kind: "category" as const, category: member.category }
         : { kind: "subagent_type" as const, subagentType: member.subagent_type },
       ...(outcome.model !== undefined ? { model: outcome.model } : {}),
+      messaging: outcome.messaging,
     }]
   })
 }
@@ -279,8 +378,7 @@ export function deleteTeam(deps: DeleteTeamDeps): Promise<DeleteTeamResult> {
 }
 
 async function performDeleteTeam(deps: DeleteTeamDeps): Promise<DeleteTeamResult> {
-  const baseDir = teamStorageBaseDir(deps.stateDir)
-  const config = toTeamCoreConfig({ ...DEFAULT_BOUNDS }, baseDir)
+  const { baseDir, config } = resolveTeamRuntimeConfig(deps.stateDir)
 
   let state: RuntimeState | null
   try {

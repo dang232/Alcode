@@ -20,7 +20,7 @@ const companions = [
 const platformBinary = `${typescriptPlatformLib()}/${typescriptBinaryName()}`;
 
 const completeApp = () => [
-  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'preload.mjs', 'browser-panel-preload.cjs', 'package.json'],
+  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'dist-bundle/ts-runtime-loader.mjs', 'preload.mjs', 'browser-panel-preload.cjs', 'package.json'],
   `${web}/package.json`,
   `${web}/server/index.js`,
 ].map((filePath) => ({ path: filePath, unpacked: false }))

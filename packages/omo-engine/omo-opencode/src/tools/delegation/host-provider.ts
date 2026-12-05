@@ -51,10 +51,10 @@ export interface OmoStartSessionResult {
 }
 
 export interface OmoDelegationRuntime {
-  readonly createSession?: (input: OmoCreateSessionInput) => Promise<OmoCreateSessionResult>
-  readonly startSession?: (input: OmoStartSessionInput) => Promise<OmoStartSessionResult>
+  readonly createSession?: (input: OmoCreateSessionInput, caller?: OmoAuthenticatedCaller) => Promise<OmoCreateSessionResult>
+  readonly startSession?: (input: OmoStartSessionInput, caller?: OmoAuthenticatedCaller) => Promise<OmoStartSessionResult>
   /** Reads a delegated child's own messages, so the parent can report what it actually said. */
-  readonly readSession?: (input: { readonly sessionID: string; readonly directory: string }) => Promise<{
+  readonly readSession?: (input: { readonly sessionID: string; readonly directory: string }, caller?: OmoAuthenticatedCaller) => Promise<{
     readonly kind: "status" | "missing"
     readonly messages?: readonly { readonly role: string; readonly text: string }[]
     readonly tools?: readonly {
@@ -82,9 +82,9 @@ export interface OmoDelegationRuntimeDraft {
 
 /** The narrow operation set a V2 host may expose; never the SDK client. */
 export interface OmoDelegationOperations {
-  readonly createSession: (input: OmoCreateSessionInput) => Promise<OmoCreateSessionResult>
-  readonly startSession: (input: OmoStartSessionInput) => Promise<OmoStartSessionResult>
-  readonly readSession?: (input: { readonly sessionID: string; readonly directory: string }) => Promise<{
+  readonly createSession: (input: OmoCreateSessionInput, caller?: OmoAuthenticatedCaller) => Promise<OmoCreateSessionResult>
+  readonly startSession: (input: OmoStartSessionInput, caller?: OmoAuthenticatedCaller) => Promise<OmoStartSessionResult>
+  readonly readSession?: (input: { readonly sessionID: string; readonly directory: string }, caller?: OmoAuthenticatedCaller) => Promise<{
     readonly kind: "status" | "missing"
     readonly messages?: readonly { readonly role: string; readonly text: string }[]
     readonly tools?: readonly {
@@ -101,12 +101,12 @@ export interface OmoDelegationOperations {
 
 /** The canonical `senpi-task` manager satisfies this; the plugin never builds one. */
 export interface OmoTaskManagerSeam {
-  readonly start: (request: OmoTaskRequest & { readonly parentSessionID: string }) => Promise<{
+  readonly start: (request: OmoTaskRequest & { readonly parentSessionID: string }, caller?: OmoAuthenticatedCaller) => Promise<{
     readonly taskID: string
     readonly state: OmoTaskHandle["state"]
   }>
   /** Present only when the host can read a task back; absent leaves the tool refusing by name. */
-  readonly readOutput?: (request: { readonly taskID: string; readonly parentSessionID: string }) => Promise<{
+  readonly readOutput?: (request: { readonly taskID: string; readonly parentSessionID: string }, caller?: OmoAuthenticatedCaller) => Promise<{
     readonly taskID: string
     readonly output: unknown
   }>
@@ -158,7 +158,7 @@ export const createChildSessions = (runtime: OmoDelegationRuntime): ChildSession
       throw delegationError("CAPABILITY_UNAVAILABLE", "this host exposes no session operations")
     }
     requireAgent(runtime.allowedAgents, request.agent)
-    const created = await createSession({ parentID: caller.sessionID, title: request.title, directory: caller.directory })
+    const created = await createSession({ parentID: caller.sessionID, title: request.title, directory: caller.directory }, caller)
     if (created.error !== undefined) {
       throw delegationError("SESSION_CREATE_FAILED", created.error)
     }
@@ -171,7 +171,7 @@ export const createChildSessions = (runtime: OmoDelegationRuntime): ChildSession
     }
     const start: StartSessionDraft = { sessionID: childSessionID, prompt: request.prompt, directory: caller.directory }
     if (request.agent !== undefined) start.agent = request.agent
-    const started = await startSession(start)
+    const started = await startSession(start, caller)
     if (started.outcome === "refused") {
       throw delegationError(
         "PROMPT_SUBMIT_FAILED",
@@ -190,7 +190,7 @@ export const createChildSessions = (runtime: OmoDelegationRuntime): ChildSession
   const readSeam = runtime.readSession
   if (readSeam !== undefined) {
     draft.readOutput = async (request, caller) => {
-      const read = await readSeam({ sessionID: request.childSessionID, directory: caller.directory })
+      const read = await readSeam({ sessionID: request.childSessionID, directory: caller.directory }, caller)
       return { ...read, sessionID: request.childSessionID }
     }
   }
@@ -205,7 +205,7 @@ const createTasks = (manager: OmoTaskManagerSeam): OmoHostTasks => {
     if (!z.function().safeParse(manager.start).success) {
       throw delegationError("CAPABILITY_UNAVAILABLE", "this host's task seam exposes no start operation")
     }
-    const started = await manager.start({ ...request, parentSessionID: caller.sessionID })
+    const started = await manager.start({ ...request, parentSessionID: caller.sessionID }, caller)
     if (started.taskID.length === 0) {
       throw delegationError("INTERNAL", "the canonical task manager returned no task identity")
     }
@@ -218,7 +218,7 @@ const createTasks = (manager: OmoTaskManagerSeam): OmoHostTasks => {
   },
   }
   if (readSeam !== undefined) {
-    tasks.readOutput = async (request, caller) => readSeam({ taskID: request.taskID, parentSessionID: caller.sessionID })
+    tasks.readOutput = async (request, caller) => readSeam({ taskID: request.taskID, parentSessionID: caller.sessionID }, caller)
   }
   return tasks
 }

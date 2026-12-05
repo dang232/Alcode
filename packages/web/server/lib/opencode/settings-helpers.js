@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { createRequire } from 'node:module';
 
+import { isPlainObject } from '../shared/guards.js';
+
 import { isAgentMemoryFeatureAvailable } from '../agent-memory/feature-flag.js';
 import { isPermissionMode } from '../permission-auto-accept/modes.js';
 import { idleStopSchema } from '../spaces/idle-stop.js';
@@ -188,6 +190,45 @@ export const createSettingsHelpers = (dependencies) => {
       return 'steer';
     }
     return 'queue';
+  };
+
+  const WORKSPACE_TEXT_SCHEMAS = {
+    name: z.string().trim().transform((value) => value.slice(0, 120)),
+    description: z.string().trim().transform((value) => value.slice(0, 2000)),
+    icon: z.string().trim().transform((value) => value.slice(0, 64)),
+    defaultProjectId: z.string().trim().transform((value) => value.slice(0, 200)),
+    defaultModel: z.string().trim().transform((value) => value.slice(0, 300)),
+    defaultVariant: z.string().trim().transform((value) => value.slice(0, 100)),
+    defaultTeam: z.string().trim().transform((value) => value.slice(0, 200)),
+    defaultWorkflow: z.string().trim().transform((value) => value.slice(0, 200)),
+    outputDirectory: z.string().trim().transform((value) => value.slice(0, 2000)),
+  };
+  const WORKSPACE_OUTPUT_FORMAT_SCHEMA = z.enum(['markdown', 'json', 'files']);
+  const WORKSPACE_INTEGER_SCHEMA = z.number().int().min(1).max(64);
+  const WORKSPACE_NUMBER_SCHEMA = z.number().refine(Number.isFinite).min(0).max(Number.MAX_SAFE_INTEGER);
+  const WORKSPACE_MCP_SCHEMA = z.array(z.string().trim()).transform((entries) => [...new Set(entries.filter(Boolean))].slice(0, 64));
+  const WORKSPACE_BOOLEAN_SCHEMA = z.boolean();
+
+  const sanitizeWorkspaceSettings = (value) => {
+    if (!isPlainObject(value)) return undefined;
+    const result = {};
+    for (const [key, schema] of Object.entries(WORKSPACE_TEXT_SCHEMAS)) {
+      const parsed = schema.safeParse(value[key]);
+      if (parsed.success) result[key] = parsed.data;
+    }
+    const parallel = WORKSPACE_INTEGER_SCHEMA.safeParse(value.maxParallelMembers);
+    if (parallel.success) result.maxParallelMembers = parallel.data;
+    for (const key of ['maxTokens', 'maxCostUsd']) {
+      const parsed = WORKSPACE_NUMBER_SCHEMA.safeParse(value[key]);
+      if (parsed.success) result[key] = parsed.data;
+    }
+    const format = WORKSPACE_OUTPUT_FORMAT_SCHEMA.safeParse(value.outputFormat);
+    if (format.success) result.outputFormat = format.data;
+    const notifications = WORKSPACE_BOOLEAN_SCHEMA.safeParse(value.notifications);
+    if (notifications.success) result.notifications = notifications.data;
+    const mcp = WORKSPACE_MCP_SCHEMA.safeParse(value.mcpServerNames);
+    if (mcp.success) result.mcpServerNames = mcp.data;
+    return Object.keys(result).length > 0 ? result : undefined;
   };
 
   const sanitizeSettingsUpdate = (payload) => {
@@ -1127,6 +1168,13 @@ export const createSettingsHelpers = (dependencies) => {
       }
     }
 
+    if (candidate.workspaceSettings !== undefined) {
+      const workspaceSettings = sanitizeWorkspaceSettings(candidate.workspaceSettings);
+      if (workspaceSettings) {
+        result.workspaceSettings = workspaceSettings;
+      }
+    }
+
     // The registry is the last word on what a client may persist: a key the
     // code above still names but the registry no longer lists is dropped here,
     // so the two cannot drift apart silently (settings-helpers.test.js checks
@@ -1156,6 +1204,19 @@ export const createSettingsHelpers = (dependencies) => {
         )
       ),
     };
+
+    if (
+      changes.workspaceSettings
+      && typeof changes.workspaceSettings === 'object'
+      && !Array.isArray(changes.workspaceSettings)
+    ) {
+      const currentWorkspaceSettings = current.workspaceSettings
+        && typeof current.workspaceSettings === 'object'
+        && !Array.isArray(current.workspaceSettings)
+        ? current.workspaceSettings
+        : {};
+      next.workspaceSettings = { ...currentWorkspaceSettings, ...changes.workspaceSettings };
+    }
 
     return next;
   };

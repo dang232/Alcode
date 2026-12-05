@@ -11,6 +11,8 @@ runner rather than defining a second one.
 `approval-store.ts` owns the durable records. `approval-service.ts` is the only writer reachable by a person.
 `resolution.ts` turns a workspace into an approved catalogue. `ordinary-capture.ts` executes and records.
 `worker-tool-factory.ts` builds the child-facing tool. `verify-tool.ts` is that tool's surface.
+`evidence-store.ts` owns the content-sensitive `workspaceRevision` every approval and evidence record is
+bound to.
 
 ## Invariants
 
@@ -28,6 +30,16 @@ runner rather than defining a second one.
    anything written afterwards is ignored for that run.
 6. **Only `approved` authorizes.** Rejected and revoked records are visible decisions and are filtered out of
    the approval set.
+7. **A revision covers content, not status text.** `workspaceRevision(root)` hashes HEAD plus the bytes of every
+   tracked staged/unstaged difference and every untracked non-ignored path, with a versioned length-prefixed
+   encoding (`alcode-workspace-revision-v2`). Editing an already-dirty file or an already-listed untracked file
+   changes the revision; staging the same bytes does not. Binary bytes are hashed as-is, symlinks by their
+   target, submodule dirt is excluded, and ignored files are excluded. A non-Git root fails closed; an unborn
+   HEAD uses the deterministic `unborn+v2-<digest>` sentinel. `artifactRevision` binds non-code deliverables by
+   SHA-256 content.
+8. **The workspace mirror stays byte-identical.** `packages/web/server/lib/agent-workspace/revision.js` mirrors
+   this contract for the server because the web package must not depend on the engine. Its test compares both
+   implementations on a mixed fixture and an unborn branch; a contract change updates both.
 
 ## Decisions
 
@@ -50,6 +62,13 @@ delete any host file that user can, including the authority key; measured in
 is that no project-controlled artefact and no self-authenticating record can authorize a command. Closing the
 same-identity case requires OS-level isolation of the child (a separate user, a container, or a sandboxed
 filesystem), which this repository provides for cloned workspaces, not for shared ones.
+
+### Why the revision enumerates status and hashes worktree content
+`git diff --binary HEAD` plus `git ls-files --others` changes the digest when an untracked file is staged: the
+same bytes move from the untracked list into a `new file` diff representation. That is the `git add` false
+positive the status-only revision exposed. Normalizing each status letter to its worktree state (`A/M/D/T/U`)
+and hashing the worktree content makes staging invisible while still covering every executable byte. Rejected:
+trusting `git status --porcelain` text, which hashes paths and state letters rather than content.
 
 ### Why a missing key with no records is empty rather than an error
 "No workspace has ever recorded an approval" is a normal state whose honest answer is `approval_required`. A

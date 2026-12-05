@@ -17,6 +17,7 @@ const APP_FILES = [
   'dist-bundle/entry.mjs',
   'dist-bundle/main.mjs',
   'dist-bundle/early-startup.mjs',
+  'dist-bundle/ts-runtime-loader.mjs',
   'preload.mjs',
   // The browser panel session's preload, loaded from the app path.
   'browser-panel-preload.cjs',

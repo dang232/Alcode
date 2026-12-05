@@ -26,6 +26,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict = {
   'opencodeCompatibility.bundled': 'يأتي OpenCode مضمّنًا مع Alcode. حدّث Alcode للحصول على OpenCode v2.',
@@ -3920,6 +3923,9 @@ export const dict = {
   ...pluginsGridI18n.ar,
   ...integrationsCatalogI18n['ar'],
   ...diffFindI18n['ar'],
+  ...agentLibraryI18n.ar,
+  ...agentWorkspaceI18n.ar,
+  ...manageI18n.ar,
   'settings.usage.page.state.claudeSignedOutTitle': 'لم يتم تسجيل الدخول إلى Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'شغّل هذا الأمر في الطرفية:',
   'settings.openchamber.visual.field.confirmFileTreeMove': 'التأكيد قبل نقل الملفات',

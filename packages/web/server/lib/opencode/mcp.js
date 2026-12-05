@@ -109,6 +109,22 @@ function listMcpConfigs(workingDirectory) {
 }
 
 /**
+ * Resolve the one MCP set for a Workspace context.
+ *
+ * A Workspace has one canonical directory. A worktree child may live in a
+ * different folder, but its MCP set must be the Workspace's set, so callers
+ * pass the workspace directory here and never the worktree directory. Reading
+ * the workspace root is enough: parent and global layers are included by the
+ * normal composition, while a worktree-only folder file is intentionally not.
+ */
+function resolveWorkspaceMcpConfigs(workspaceDirectory) {
+  if (!workspaceDirectory) {
+    throw new Error('workspaceDirectory is required to resolve the Workspace MCP set');
+  }
+  return listMcpConfigs(workspaceDirectory);
+}
+
+/**
  * Get a single MCP server config by name
  */
 function getMcpConfig(name, workingDirectory) {
@@ -188,6 +204,7 @@ function deleteMcpConfig(name, workingDirectory) {
 
 export {
   listMcpConfigs,
+  resolveWorkspaceMcpConfigs,
   getMcpConfig,
   createMcpConfig,
   updateMcpConfig,

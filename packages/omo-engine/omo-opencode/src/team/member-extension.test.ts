@@ -5,6 +5,7 @@ import {
   MEMBER_TASK_ID_ENV,
   MEMBER_TEAM_CONFIG_ENV,
   MemberExtensionConfigError,
+  buildMemberExtensionEnv,
   formatMemberIdentity,
   isTeamMemberProcess,
   parseMemberExtensionEnv,
@@ -36,6 +37,23 @@ describe("member extension identity", () => {
     })
   })
 
+  test("#given a member #when its extension env is built #then it parses back to the same identity", () => {
+    // given
+    const teamRunId = "11111111-1111-1111-1111-111111111111"
+    const teamConfig = '{"members":["alpha"]}'
+
+    // when
+    const env = buildMemberExtensionEnv({ teamRunId, memberName: "alpha", taskId: "alpha", teamConfig })
+
+    // then
+    expect(env).toEqual({
+      [MEMBER_IDENTITY_ENV]: `${teamRunId}::alpha`,
+      [MEMBER_TASK_ID_ENV]: "alpha",
+      [MEMBER_TEAM_CONFIG_ENV]: teamConfig,
+    })
+    expect(parseMemberExtensionEnv(env)).toEqual({ teamRunId, memberName: "alpha", taskId: "alpha", teamConfig })
+  })
+
   test("#given a malformed identity #when parsed #then a typed error is thrown", () => {
     // given
     const env = {
@@ -45,13 +63,14 @@ describe("member extension identity", () => {
     }
 
     // when
-    const parse = (): unknown => parseMemberExtensionEnv(env)
+    const parse = () => parseMemberExtensionEnv(env)
 
     // then
     expect(parse).toThrow(MemberExtensionConfigError)
     try {
       parse()
     } catch (error) {
+      // SAFETY: the preceding expect proves this exact call throws the member extension error.
       expect((error as MemberExtensionConfigError).code).toBe("malformed_identity")
     }
   })

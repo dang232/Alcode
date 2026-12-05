@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
 import request from 'supertest';
@@ -41,6 +42,13 @@ const pluginDirectoryFor = (dataDir) => path.join(dataDir, 'agent-tool', 'alcode
 const prepareManagedEnv = async (runtime, options) => {
   const pluginDirectory = await runtime.materializePlugin(options);
   return { pluginDirectory, ...runtime.createChildEnv() };
+};
+
+/** The plugin's per-call, session-bound credential, as the host verifies it. */
+const signCaller = (secret, sessionID, { issuedAt = Date.now(), expiresAt = issuedAt + 60_000 } = {}) => {
+  const payload = Buffer.from(JSON.stringify({ v: 1, sub: sessionID, iat: issuedAt, exp: expiresAt }), 'utf8').toString('base64url');
+  const signature = crypto.createHmac('sha256', secret).update(`agt1.${payload}`).digest('base64url');
+  return `agt1.${payload}.${signature}`;
 };
 
 /** Loads the generated plugin and returns the tools it registers, by name. */
@@ -166,7 +174,6 @@ describe('managed agent tool runtime', () => {
       showPlan,
     });
     const prepared = await prepareManagedEnv(runtime, { includeControl: false, includeWeb: false, includeMemory: false, includeKnowledge: true });
-    const tools = await loadTools(dataDir, 'persistent-knowledge');
     const app = express();
     runtime.registerRoutes(app, express);
     const server = await new Promise((resolve) => {
@@ -176,6 +183,9 @@ describe('managed agent tool runtime', () => {
     const originalToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
     process.env.ALCODE_AGENT_TOOL_URL = `http://127.0.0.1:${server.address().port}/api/alcode/agent-tool`;
     process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
+    const agentToolUrl = process.env.ALCODE_AGENT_TOOL_URL;
+    // The plugin captures the token at load and removes it from the environment.
+    const tools = await loadTools(dataDir, 'persistent-knowledge');
     const call = async (action, parameters = {}) => JSON.parse((await tools.openchamber_knowledge.execute(
       { action, parameters }, { sessionID: 'ses_caller', progress: async () => {} },
     )).content);
@@ -228,8 +238,13 @@ describe('managed agent tool runtime', () => {
       expect((await call('show', { kind: 'plan', id: planId })).ok).toBe(false);
       expect(await projectContextRuntime.readContext(owner)).toMatchObject({ notes: [], plans: [], todos: [{ text: 'UI item' }] });
       expect(onChanged.mock.calls.every(([projectId]) => projectId === owner)).toBe(true);
+      process.env.ALCODE_AGENT_TOOL_URL = agentToolUrl;
       process.env.ALCODE_AGENT_TOOL_TOKEN = 'wrong-token';
-      expect((await call('list')).ok).toBe(false);
+      const wrongTools = await loadTools(dataDir, 'persistent-knowledge-wrong');
+      const wrongCall = async (action, parameters = {}) => JSON.parse((await wrongTools.openchamber_knowledge.execute(
+        { action, parameters }, { sessionID: 'ses_caller', progress: async () => {} },
+      )).content);
+      expect((await wrongCall('list')).ok).toBe(false);
     } finally {
       if (originalUrl === undefined) delete process.env.ALCODE_AGENT_TOOL_URL;
       else process.env.ALCODE_AGENT_TOOL_URL = originalUrl;
@@ -391,14 +406,15 @@ describe('managed agent tool runtime', () => {
   it('accepts inputs passed beside the action, not only inside parameters', async () => {
     const { runtime, dataDir } = await createRuntime();
     const prepared = await prepareManagedEnv(runtime);
-    const tool = await loadTools(dataDir, 'flat');
-
-    const sent = [];
     const originalFetch = globalThis.fetch;
     const originalUrl = process.env.ALCODE_AGENT_TOOL_URL;
     const originalToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
     process.env.ALCODE_AGENT_TOOL_URL = prepared.ALCODE_AGENT_TOOL_URL;
     process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
+    // The plugin captures the token at load and removes it from the environment.
+    const tool = await loadTools(dataDir, 'flat');
+
+    const sent = [];
     globalThis.fetch = async (_endpoint, init) => {
       sent.push(JSON.parse(init.body));
       return new Response(JSON.stringify({ schemaVersion: 1, ok: true, action: 'browser.open', data: {} }));
@@ -438,6 +454,12 @@ describe('managed agent tool runtime', () => {
   it('runs the one action of a single-action tool, reviving a call stuffed into the action as JSON', async () => {
     const { runtime, dataDir } = await createRuntime();
     const prepared = await prepareManagedEnv(runtime, { includeControl: true, includeRender: true });
+    const originalFetch = globalThis.fetch;
+    const originalUrl = process.env.ALCODE_AGENT_TOOL_URL;
+    const originalToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
+    process.env.ALCODE_AGENT_TOOL_URL = prepared.ALCODE_AGENT_TOOL_URL;
+    process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
+    // The plugin captures the token at load and removes it from the environment.
     const tools = await loadTools(dataDir, 'single-action');
 
     // Nothing to choose: the schema takes any string and does not require one.
@@ -448,11 +470,6 @@ describe('managed agent tool runtime', () => {
     expect(tools.alcode.input.required).toEqual(['action']);
 
     const sent = [];
-    const originalFetch = globalThis.fetch;
-    const originalUrl = process.env.ALCODE_AGENT_TOOL_URL;
-    const originalToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
-    process.env.ALCODE_AGENT_TOOL_URL = prepared.ALCODE_AGENT_TOOL_URL;
-    process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
     globalThis.fetch = async (_endpoint, init) => {
       sent.push(JSON.parse(init.body));
       return new Response(JSON.stringify({ schemaVersion: 1, ok: true, action: 'render.page', data: {} }));
@@ -480,14 +497,15 @@ describe('managed agent tool runtime', () => {
   it('normalizes the two string boolean spellings a model sends, and nothing else', async () => {
     const { runtime, dataDir } = await createRuntime();
     const prepared = await prepareManagedEnv(runtime, { includeKnowledge: true });
-    const tools = await loadTools(dataDir, 'boolean-strings');
-
-    const sent = [];
     const originalFetch = globalThis.fetch;
     const originalUrl = process.env.ALCODE_AGENT_TOOL_URL;
     const originalToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
     process.env.ALCODE_AGENT_TOOL_URL = prepared.ALCODE_AGENT_TOOL_URL;
     process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
+    // The plugin captures the token at load and removes it from the environment.
+    const tools = await loadTools(dataDir, 'boolean-strings');
+
+    const sent = [];
     globalThis.fetch = async (_endpoint, init) => {
       sent.push(JSON.parse(init.body));
       return new Response(JSON.stringify({ schemaVersion: 1, ok: true, action: 'session.list', data: {} }));
@@ -660,7 +678,6 @@ describe('managed agent tool runtime', () => {
     });
     const prepared = await prepareManagedEnv(runtime, { includeControl: false, includeWeb: false, includeMemory: false, includeRender: true });
     const hooks = {};
-    const tools = await loadTools(dataDir, 'render-answer', hooks);
     const app = express();
     runtime.registerRoutes(app, express);
     const server = await new Promise((resolve) => {
@@ -670,6 +687,8 @@ describe('managed agent tool runtime', () => {
     const originalToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
     process.env.ALCODE_AGENT_TOOL_URL = `http://127.0.0.1:${server.address().port}/api/alcode/agent-tool`;
     process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
+    // The plugin captures the token at load and removes it from the environment.
+    const tools = await loadTools(dataDir, 'render-answer', hooks);
     const ask = (id, awaitAnswer = true) => tools.openchamber_render.execute(
       { action: 'render.page', parameters: { html: '<p>Pick</p>', title: 'Pick a layout', awaitAnswer } },
       { sessionID: 'ses_caller', id, signal: new AbortController().signal, progress: async () => {} },
@@ -931,11 +950,13 @@ describe('managed agent tool runtime', () => {
     const pending = request(app)
       .post('/api/alcode/agent-tool')
       .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
+      .set('x-alcode-agent-tool-caller', signCaller(env.ALCODE_AGENT_TOOL_TOKEN, 'ses_cancel'))
       .send({ input: { action: 'projects.list' }, sessionID: 'ses_cancel' })
       .then((response) => response);
     const other = request(app)
       .post('/api/alcode/agent-tool')
       .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
+      .set('x-alcode-agent-tool-caller', signCaller(env.ALCODE_AGENT_TOOL_TOKEN, 'ses_other'))
       .send({ input: { action: 'projects.list' }, sessionID: 'ses_other' })
       .then((response) => response);
     // Let both requests reach the service before cancelling one session.
@@ -950,23 +971,157 @@ describe('managed agent tool runtime', () => {
     await other;
   });
 
-  it('requires the per-child token on the loopback route', async () => {
-    const { runtime } = await createRuntime();
+  it('requires the per-child token and a caller credential bound to the request session', async () => {
+    const { runtime, executeAction } = await createRuntime();
     const env = await prepareManagedEnv(runtime);
     const app = express();
     runtime.registerRoutes(app, express);
+    const caller = signCaller(env.ALCODE_AGENT_TOOL_TOKEN, 'ses_caller');
 
     await request(app)
       .post('/api/alcode/agent-tool')
       .send({ input: { action: 'projects.list' } })
       .expect(401);
 
+    // The process token alone is not a caller identity.
+    await request(app)
+      .post('/api/alcode/agent-tool')
+      .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
+      .send({ input: { action: 'projects.list' }, sessionID: 'ses_caller' })
+      .expect(401);
+
+    // A credential for one session cannot act for another, even with a valid token.
+    const foreign = await request(app)
+      .post('/api/alcode/agent-tool')
+      .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
+      .set('x-alcode-agent-tool-caller', caller)
+      .send({ input: { action: 'projects.list' }, sessionID: 'ses_foreign' })
+      .expect(403);
+    expect(foreign.body).toEqual({ error: 'CALLER_SESSION_MISMATCH' });
+
+    // The same credential is accepted for the session it proves.
     const response = await request(app)
       .post('/api/alcode/agent-tool')
       .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
-      .send({ input: { action: 'projects.list' } })
+      .set('x-alcode-agent-tool-caller', caller)
+      .send({ input: { action: 'projects.list' }, sessionID: 'ses_caller' })
       .expect(200);
     expect(response.body).toEqual(expect.objectContaining({ ok: true, action: 'projects.list' }));
+
+    // A body-supplied context session cannot override the proven caller.
+    await request(app)
+      .post('/api/alcode/agent-tool')
+      .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
+      .set('x-alcode-agent-tool-caller', caller)
+      .send({ input: { action: 'projects.list' }, sessionID: 'ses_caller', contextSessionId: 'ses_foreign' })
+      .expect(403);
+
+    // An expired caller credential fails before the action runs.
+    await request(app)
+      .post('/api/alcode/agent-tool')
+      .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
+      .set('x-alcode-agent-tool-caller', signCaller(env.ALCODE_AGENT_TOOL_TOKEN, 'ses_caller', { issuedAt: Date.now() - 120_000, expiresAt: Date.now() - 1_000 }))
+      .send({ input: { action: 'projects.list' }, sessionID: 'ses_caller' })
+      .expect(401);
+
+    // The positive control ran once; no refused credential reached the action.
+    expect(executeAction.mock.calls.map((call) => call[3]?.contextSessionId)).toEqual(['ses_caller']);
+  });
+
+  it('removes the agent-tool secret from the environment before a subprocess can inherit it', async () => {
+    const { runtime, dataDir } = await createRuntime();
+    const env = await prepareManagedEnv(runtime);
+    const pluginPath = path.join(pluginDirectoryFor(dataDir), 'index.js');
+    const childPath = path.join(dataDir, 'env-inheritance-probe.mjs');
+    await fs.writeFile(childPath, `
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+await import(pathToFileURL(process.env.PROBE_PLUGIN).href);
+const afterLoad = {
+  url: process.env.ALCODE_AGENT_TOOL_URL ?? null,
+  token: process.env.ALCODE_AGENT_TOOL_TOKEN ?? null,
+};
+const child = spawn(process.execPath, ['-e', 'process.stdout.write(JSON.stringify({ token: process.env.ALCODE_AGENT_TOOL_TOKEN ?? null }))'], {
+  env: process.env,
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let out = '';
+let err = '';
+child.stdout.setEncoding('utf8');
+child.stderr.setEncoding('utf8');
+child.stdout.on('data', (chunk) => { out += chunk; });
+child.stderr.on('data', (chunk) => { err += chunk; });
+child.on('close', (code) => {
+  process.stdout.write(JSON.stringify({ afterLoad, subprocess: { code, out, err } }));
+});
+`);
+
+    const output = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [childPath], {
+        env: {
+          ...process.env,
+          ...env,
+          PROBE_PLUGIN: pluginPath,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+        reject(new Error('the environment probe did not finish within 30s'));
+      }, 30_000);
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => { stdout += chunk; });
+      child.stderr.on('data', (chunk) => { stderr += chunk; });
+      child.on('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (code !== 0) reject(new Error(`the environment probe exited ${code}: ${stderr}`));
+        else resolve(JSON.parse(stdout));
+      });
+    });
+
+    expect(output.afterLoad).toEqual({ url: null, token: null });
+    expect(output.subprocess.code).toBe(0);
+    expect(JSON.parse(output.subprocess.out)).toEqual({ token: null });
+  });
+
+  it('keeps the callback credentials across a plugin reload after the environment copy was removed', async () => {
+    const { runtime, dataDir } = await createRuntime();
+    const env = await prepareManagedEnv(runtime, { includeControl: true, includeWeb: false, includeMemory: false });
+    const app = express();
+    runtime.registerRoutes(app, express);
+    const server = await new Promise((resolve) => {
+      const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+    });
+    const previousUrl = process.env.ALCODE_AGENT_TOOL_URL;
+    const previousToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
+    process.env.ALCODE_AGENT_TOOL_URL = `http://127.0.0.1:${server.address().port}/api/alcode/agent-tool`;
+    process.env.ALCODE_AGENT_TOOL_TOKEN = env.ALCODE_AGENT_TOOL_TOKEN;
+    const context = { sessionID: 'ses_reload', progress: async () => {} };
+
+    try {
+      // The first load consumes and removes the environment copy.
+      const first = await loadTools(dataDir, 'reload-first');
+      expect(JSON.parse((await first.alcode.execute({ action: 'projects.list' }, context)).content).ok).toBe(true);
+      // OpenCode re-imports the plugin on a managed-tool toggle; the in-memory
+      // credentials have to survive that reload, without a second env read.
+      const second = await loadTools(dataDir, 'reload-second');
+      expect(process.env.ALCODE_AGENT_TOOL_TOKEN).toBeUndefined();
+      expect(JSON.parse((await second.alcode.execute({ action: 'projects.list' }, context)).content).ok).toBe(true);
+    } finally {
+      if (previousUrl === undefined) delete process.env.ALCODE_AGENT_TOOL_URL;
+      else process.env.ALCODE_AGENT_TOOL_URL = previousUrl;
+      if (previousToken === undefined) delete process.env.ALCODE_AGENT_TOOL_TOKEN;
+      else process.env.ALCODE_AGENT_TOOL_TOKEN = previousToken;
+      await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
   });
 
   it.each([
@@ -1004,7 +1159,8 @@ describe('managed agent tool runtime', () => {
     await request(app)
       .post('/api/alcode/agent-tool')
       .set('authorization', `Bearer ${env.ALCODE_AGENT_TOOL_TOKEN}`)
-      .send({ input: { action: 'projects.list' } })
+      .set('x-alcode-agent-tool-caller', signCaller(env.ALCODE_AGENT_TOOL_TOKEN, 'ses_probe'))
+      .send({ input: { action: 'projects.list' }, sessionID: 'ses_probe' })
       .expect(status);
   });
 
@@ -1087,7 +1243,6 @@ describe('session.link parameter normalization', () => {
     const executeAction = vi.fn(async () => ({ linked: true }));
     const { runtime, dataDir } = await createRuntime({ executeAction });
     const prepared = await prepareManagedEnv(runtime, { includeControl: true, includeWeb: false, includeMemory: false });
-    const tools = await loadTools(dataDir, 'link-normalization');
     const app = express();
     runtime.registerRoutes(app, express);
     const server = await new Promise((resolve) => {
@@ -1097,6 +1252,8 @@ describe('session.link parameter normalization', () => {
     const previousToken = process.env.ALCODE_AGENT_TOOL_TOKEN;
     process.env.ALCODE_AGENT_TOOL_URL = `http://127.0.0.1:${server.address().port}/api/alcode/agent-tool`;
     process.env.ALCODE_AGENT_TOOL_TOKEN = prepared.ALCODE_AGENT_TOOL_TOKEN;
+    // The plugin captures the token at load and removes it from the environment.
+    const tools = await loadTools(dataDir, 'link-normalization');
     const call = (action, input = {}) => tools.alcode.execute(
       { action, ...input },
       { sessionID: 'ses_caller', progress: async () => {} },

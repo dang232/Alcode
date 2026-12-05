@@ -123,8 +123,10 @@ all tools are on, and the flattened calls already work through
    points at loopback, except when the listener is bound to one concrete
    address (`--host <ip>`): that socket does not answer on loopback, so the URL
    uses the bound address instead.
-4. The plugin calls `POST /api/alcode/agent-tool` with its typed input and
-   the session id OpenCode gives the tool; Alcode resolves the session's
+4. The plugin calls `POST /api/alcode/agent-tool` with its typed input, the
+   session id OpenCode gives the tool, and a short-lived caller credential
+   signed with the per-child token and bound to that session id; Alcode
+   verifies both before reading the action. Alcode resolves the session's
    directory on its own side.
 5. The route delegates the fixed action allowlist directly to the shared
    Alcode control service. The CLI uses the same service through its
@@ -274,6 +276,20 @@ past the 2048-character cut.
   and shares it.
 - The token is never persisted, logged, returned to the UI, or written into
   the materialized plugin.
+- The plugin reads the token at module load and deletes
+  `ALCODE_AGENT_TOOL_TOKEN` and `ALCODE_AGENT_TOOL_URL` from its process
+  environment before any tool or MCP subprocess runs. OpenCode spawns local
+  MCP servers with the child's environment, so a token left there would be
+  inherited by a process the agent can drive.
+- The bearer token is a process secret, not a caller identity. Every callback
+  also carries an `x-alcode-agent-tool-caller` credential: an HMAC-SHA256
+  claim (prefix `agt1`, two-minute maximum lifetime) signed with the same
+  token and bound to `context.sessionID`. The host refuses a missing,
+  expired, mis-signed or foreign credential with 401, and a valid credential
+  whose proven session differs from the body's `sessionID` or
+  `contextSessionId` with 403 `CALLER_SESSION_MISMATCH`, before any action
+  runs. The route passes the proven session as the only context session; no
+  body field can override it.
 - The plugin adds the callback host to `NO_PROXY`/`no_proxy` inside the managed
   child when it loads. Without that, an `HTTP_PROXY` in the child's environment
   would receive a non-loopback callback, token included, because `fetch` has no

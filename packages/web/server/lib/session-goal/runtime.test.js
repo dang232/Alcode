@@ -158,7 +158,9 @@ describe('session goal tick on v2 messages', () => {
     expect(generate.mock.calls[0][0].prompt).toContain('Done with step one.');
     // Tokens were accounted from the v2 record: input + cache.read + output.
     const written = seam.persistSessionGoal.mock.calls.at(-1)[2];
-    expect(written).toMatchObject({ turnsUsed: 1, tokensUsed: 170, evaluationProviderID: 'anthropic', evaluationModelID: 'claude-haiku-5' });
+    // A goal created before the strategy field existed stays solo; accounting
+    // must preserve the declaration rather than drop or remap it.
+    expect(written).toMatchObject({ turnsUsed: 1, tokensUsed: 170, strategy: 'solo', evaluationProviderID: 'anthropic', evaluationModelID: 'claude-haiku-5' });
     // The continuation is one plain prompt: the session keeps its own model
     // and agent, nothing is re-selected.
     const continuation = calls.filter((call) => call.method === 'POST').map((call) => [call.path, call.body]);

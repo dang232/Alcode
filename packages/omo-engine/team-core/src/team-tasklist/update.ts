@@ -1,6 +1,6 @@
 import type { TeamModeConfig } from "../config"
-import { getTaskFilePath, resolveBaseDir } from "../team-registry"
-import { atomicWrite } from "../team-state-store/locks"
+import { getTaskClaimLockPath, getTaskFilePath, resolveBaseDir } from "../team-registry"
+import { atomicWrite, withLock } from "../team-state-store/locks"
 import { TaskSchema } from "../types"
 import type { Task } from "../types"
 import { claimTask } from "./claim"
@@ -69,4 +69,36 @@ export async function updateTaskStatus(
   )
 
   return updatedTask
+}
+
+/**
+ * Merge supervision metadata into one task without changing its lifecycle
+ * status. Used when a task can no longer make progress (for example its owner
+ * session was lost past the retry policy): the disposition is recorded in the
+ * task file so task views do not keep showing it as in-progress work. The
+ * write takes the same claim lock as a claim/reassign, so it cannot race one.
+ */
+export async function annotateTask(
+  teamRunId: string,
+  taskId: string,
+  metadata: NonNullable<Task["metadata"]>,
+  config: TeamModeConfig,
+): Promise<Task> {
+  const baseDirectory = resolveBaseDir(config)
+  const claimLockPath = getTaskClaimLockPath(baseDirectory, teamRunId, taskId)
+
+  return withLock(claimLockPath, async () => {
+    const task = await getTask(teamRunId, taskId, config)
+    const updatedTask = TaskSchema.parse({
+      ...task,
+      metadata: { ...task.metadata, ...metadata },
+      updatedAt: Date.now(),
+    })
+
+    await atomicWrite(
+      getTaskFilePath(baseDirectory, teamRunId, taskId),
+      `${JSON.stringify(updatedTask, null, 2)}\n`,
+    )
+    return updatedTask
+  }, { ownerTag: `annotate-task:${teamRunId}` })
 }

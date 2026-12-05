@@ -348,6 +348,277 @@ const wireEventSchema = z.object({
   location: z.object({ directory: z.string() }).partial().optional(),
 })
 
+// --- Agent Workspace events ------------------------------------------------
+//
+// One family, `alcode:workspace.<kind>.updated`. The workspace event builder
+// on the server owns the shapes; these schemas only reject a payload that is
+// not one of them, so a malformed or future kind is dropped rather than
+// reaching a reducer.
+
+const workspaceRunStatusSchema = z.enum([
+  "planning", "running", "paused", "blocked", "completed", "failed", "cancelled",
+])
+const workspaceActorKindSchema = z.enum([
+  "team-lead", "ai-hr", "specialist", "qa-review", "controller", "factory", "watcher",
+])
+const workspaceActorStatusSchema = z.enum([
+  "idle", "running", "waiting", "completed", "failed", "cancelled",
+])
+const workspaceTaskStatusSchema = z.enum([
+  "pending", "claimed", "in_progress", "running", "queued", "blocked", "completed", "deleted",
+])
+
+const workspaceRunRowSchema = z.object({
+  teamRunId: z.string().min(1),
+  status: workspaceRunStatusSchema,
+  runtimeStatus: z.string().min(1),
+  goalId: z.string().optional(),
+  updatedAt: z.number(),
+  directory: z.string().optional(),
+})
+
+const workspaceActorRowSchema = z.object({
+  version: z.literal(1),
+  actorId: z.string().min(1),
+  teamRunId: z.string().min(1),
+  kind: workspaceActorKindSchema,
+  name: z.string().min(1),
+  status: workspaceActorStatusSchema,
+  instanceId: z.string().min(1).optional(),
+  sessionId: z.string().min(1).optional(),
+  definitionSnapshotId: z.string().min(1).optional(),
+  definitionSnapshotHash: z.string().min(1).optional(),
+  updatedAt: z.number(),
+})
+
+const workspaceTaskCapSchema = z.object({
+  maxParallelMembers: z.number(),
+  active: z.number(),
+  availableSlots: z.number(),
+  capReached: z.boolean(),
+})
+
+const workspaceTaskStateListsSchema = z.object({
+  running: z.array(z.string()),
+  queued: z.array(z.string()),
+  blocked: z.array(z.string()),
+  completed: z.array(z.string()),
+  deleted: z.array(z.string()),
+})
+
+const workspaceModelSchema = z.object({
+  providerID: z.string().min(1),
+  modelID: z.string().min(1),
+  variant: z.string().min(1).optional(),
+})
+
+const workspaceAgentRowSchema = z.object({
+  instanceKey: z.string().min(1),
+  name: z.string().min(1),
+  kind: workspaceActorKindSchema,
+  status: workspaceActorStatusSchema,
+  model: workspaceModelSchema,
+  sessionId: z.string().min(1).optional(),
+  definitionSnapshotId: z.string().min(1).optional(),
+  definitionSnapshotHash: z.string().min(1).optional(),
+  updatedAt: z.number(),
+})
+
+const workspaceCancelSchema = z.object({
+  state: z.enum(["cancelling", "cancelled"]),
+  requestedAt: z.number(),
+  settled: z.boolean(),
+  settledAt: z.number().optional(),
+  cancelledSessionIds: z.array(z.string()),
+  retainedWorktrees: z.array(z.string()),
+  failures: z.array(z.object({
+    name: z.string(),
+    sessionId: z.string().optional(),
+    message: z.string(),
+  })),
+})
+
+const workspaceAdmissionSchema = z.object({
+  paused: z.boolean(),
+  blocked: z.boolean(),
+  reason: z.string().nullable().optional(),
+  claimedTaskIds: z.array(z.string()),
+})
+
+const workspaceRestoredSchema = z.object({
+  agentSnapshotIds: z.array(z.string()),
+  baselineId: z.string().nullable(),
+  integrationCandidateId: z.string().nullable(),
+})
+
+const workspaceWatcherRowSchema = z.object({
+  teamRunId: z.string().min(1),
+  paused: z.boolean(),
+  runtimeStatus: z.string().min(1),
+  cancel: workspaceCancelSchema.nullable(),
+  stuckTaskIds: z.array(z.string()),
+  failedTaskIds: z.array(z.string()),
+  retriedTaskIds: z.array(z.string()),
+  admission: workspaceAdmissionSchema.nullable().optional(),
+  restored: workspaceRestoredSchema.optional(),
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
+  at: z.number(),
+  directory: z.string().optional(),
+})
+
+const workspaceBaselineRowSchema = z.object({
+  teamRunId: z.string().min(1),
+  baselineId: z.string().min(1),
+  mode: z.enum(["snapshot-current-work", "clean-repository"]).optional(),
+  contentRevision: z.string().optional(),
+  baseCommit: z.string().optional(),
+  dirty: z.boolean().optional(),
+  status: z.enum(["ready", "failed"]),
+  workerCount: z.number(),
+  updatedAt: z.number(),
+  directory: z.string().optional(),
+})
+
+const workspaceIntegrationRowSchema = z.object({
+  teamRunId: z.string().min(1),
+  candidateId: z.string().min(1),
+  contentHash: z.string().min(1),
+  status: z.enum(["pending", "integrating", "ready", "blocked", "failed"]),
+  revision: z.string(),
+  baselineId: z.string().min(1),
+  branch: z.string().optional(),
+  patches: z.array(z.object({
+    taskId: z.string(),
+    instanceId: z.string(),
+    order: z.number(),
+    status: z.enum(["pending", "applied", "conflict", "skipped"]),
+    contentHash: z.string().optional(),
+  })),
+  conflicts: z.array(z.object({
+    taskId: z.string(),
+    paths: z.array(z.string()),
+    followUpTaskId: z.string().optional(),
+  })),
+  followUpTaskIds: z.array(z.string()),
+  updatedAt: z.number(),
+  directory: z.string().optional(),
+})
+
+const workspaceArtifactRowSchema = z.object({
+  artifactId: z.string().min(1),
+  teamRunId: z.string().min(1),
+  taskId: z.string().min(1),
+  versionNumber: z.number(),
+  contentHash: z.string().min(1),
+  mediaType: z.string(),
+  byteSize: z.number(),
+  filename: z.string().min(1),
+  createdAt: z.number(),
+})
+
+const workspaceCheckRowSchema = z.object({
+  evidenceId: z.string().min(1),
+  teamRunId: z.string().min(1),
+  taskId: z.string().optional(),
+  instanceId: z.string().optional(),
+  kind: z.enum(["test", "build", "typecheck", "lint", "review", "finance", "artifact", "gate", "manual"]),
+  status: z.enum(["pending", "pass", "fail", "blocked"]),
+  summary: z.string(),
+  createdAt: z.number(),
+})
+
+const workspaceApprovalRowSchema = z.object({
+  id: z.string().min(1),
+  teamRunId: z.string().min(1),
+  action: z.string().min(1),
+  status: z.enum(["pending", "approved", "rejected"]),
+  requestedAt: z.number(),
+  decidedAt: z.number().optional(),
+  reason: z.string().optional(),
+  target: z.string().optional(),
+  candidateId: z.string().optional(),
+  revision: z.string().optional(),
+  fingerprint: z.string().optional(),
+  requestedBy: z.string().optional(),
+  expiresAt: z.number().optional(),
+})
+
+const workspaceTaskPropertiesSchema = z.object({
+  teamRunId: z.string().min(1),
+  updatedAt: z.number(),
+  task: z.object({
+    taskId: z.string().min(1),
+    subject: z.string(),
+    status: workspaceTaskStatusSchema,
+    owner: z.string().optional(),
+    updatedAt: z.number(),
+  }).optional(),
+  cap: workspaceTaskCapSchema.optional(),
+  taskStates: workspaceTaskStateListsSchema.optional(),
+  directory: z.string().optional(),
+})
+
+const workspaceEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("alcode:workspace.run.updated"), properties: workspaceRunRowSchema }),
+  z.object({ type: z.literal("alcode:workspace.task.updated"), properties: workspaceTaskPropertiesSchema }),
+  z.object({ type: z.literal("alcode:workspace.agent.updated"), properties: z.object({
+    teamRunId: z.string().min(1),
+    agent: workspaceAgentRowSchema,
+    directory: z.string().optional(),
+  }) }),
+  z.object({ type: z.literal("alcode:workspace.actor.updated"), properties: z.object({
+    teamRunId: z.string().min(1),
+    actor: workspaceActorRowSchema,
+    directory: z.string().optional(),
+  }) }),
+  z.object({ type: z.literal("alcode:workspace.watcher.updated"), properties: workspaceWatcherRowSchema }),
+  z.object({ type: z.literal("alcode:workspace.baseline.updated"), properties: workspaceBaselineRowSchema }),
+  z.object({ type: z.literal("alcode:workspace.integration.updated"), properties: workspaceIntegrationRowSchema }),
+  z.object({ type: z.literal("alcode:workspace.artifact.updated"), properties: z.object({
+    teamRunId: z.string().min(1),
+    artifact: workspaceArtifactRowSchema,
+    directory: z.string().optional(),
+  }) }),
+  z.object({ type: z.literal("alcode:workspace.check.updated"), properties: z.object({
+    teamRunId: z.string().min(1),
+    check: workspaceCheckRowSchema,
+    directory: z.string().optional(),
+  }) }),
+  z.object({ type: z.literal("alcode:workspace.approval.updated"), properties: z.object({
+    teamRunId: z.string().min(1),
+    approval: workspaceApprovalRowSchema,
+    directory: z.string().optional(),
+  }) }),
+])
+
+type WorkspaceEventPayload = z.infer<typeof workspaceEventSchema>
+type WorkspaceEventTranslation = { directory?: string; event: SyncEvent }
+
+function mapWorkspaceEvent(data: WorkspaceEventPayload): WorkspaceEventTranslation {
+  switch (data.type) {
+    case "alcode:workspace.run.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.run.updated", properties: data.properties } }
+    case "alcode:workspace.task.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.task.updated", properties: data.properties } }
+    case "alcode:workspace.agent.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.agent.updated", properties: { teamRunId: data.properties.teamRunId, agent: data.properties.agent } } }
+    case "alcode:workspace.actor.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.actor.updated", properties: { teamRunId: data.properties.teamRunId, actor: data.properties.actor } } }
+    case "alcode:workspace.watcher.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.watcher.updated", properties: data.properties } }
+    case "alcode:workspace.baseline.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.baseline.updated", properties: data.properties } }
+    case "alcode:workspace.integration.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.integration.updated", properties: data.properties } }
+    case "alcode:workspace.artifact.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.artifact.updated", properties: { teamRunId: data.properties.teamRunId, artifact: data.properties.artifact } } }
+    case "alcode:workspace.check.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.check.updated", properties: { teamRunId: data.properties.teamRunId, check: data.properties.check } } }
+    case "alcode:workspace.approval.updated":
+      return { directory: data.properties.directory, event: { type: "workspace.approval.updated", properties: { teamRunId: data.properties.teamRunId, approval: data.properties.approval } } }
+  }
+}
+
 // Only the discriminator is read before dispatch: a streamed reply delivers
 // one payload per delta, and trying every OpenChamber schema in turn cost
 // eleven zod parses per delta, nine of them certain to fail.
@@ -448,7 +719,16 @@ function translateOpenchamberEvent(type: string, payload: unknown): SyncEvent | 
  * the directory the server bridge attached, used when the event itself does
  * not name a location.
  */
-function translateWirePayload(payload: unknown, frameDirectory: string | undefined): Array<{ directory: string; event: SyncEvent }> {
+function translateWirePayload(payload: unknown, frameDirectory: string | undefined, knownType?: string): Array<{ directory: string; event: SyncEvent }> {
+  if (knownType?.startsWith("alcode:workspace.")) {
+    const parsed = workspaceEventSchema.safeParse(payload)
+    if (!parsed.success) return []
+    const workspace = mapWorkspaceEvent(parsed.data)
+    const directory = workspace.directory && workspace.directory.length > 0
+      ? workspace.directory
+      : frameDirectory ?? GLOBAL_EVENT_DIRECTORY
+    return [{ directory, event: workspace.event }]
+  }
   const bridged = translateAlcodeStatus(payload) ?? translateAlcodeArchived(payload) ?? translateAlcodeNative(payload)
   if (bridged) return [{ directory: frameDirectory ?? GLOBAL_EVENT_DIRECTORY, event: bridged }]
   if (!wireEventSchema.safeParse(payload).success) return []
@@ -478,7 +758,7 @@ export function classifyStreamPayload(payload: unknown, frameDirectory: string |
   const typed = payloadTypeSchema.safeParse(payload)
   if (!typed.success) return NO_EVENTS
   const { type } = typed.data
-  if (!type.startsWith(OPENCHAMBER_TYPE_PREFIX)) return { kind: "events", events: translateWirePayload(payload, frameDirectory) }
+  if (!type.startsWith(OPENCHAMBER_TYPE_PREFIX)) return { kind: "events", events: translateWirePayload(payload, frameDirectory, type) }
 
   switch (type) {
     case "openchamber:space-stream": {
@@ -502,7 +782,7 @@ export function classifyStreamPayload(payload: unknown, frameDirectory: string |
   if (bridged) return { kind: "events", events: [{ directory: frameDirectory ?? GLOBAL_EVENT_DIRECTORY, event: bridged }] }
   // An OpenChamber type this client does not know may still be a wire event
   // shape; the wire translator ignores types it does not handle.
-  return { kind: "events", events: translateWirePayload(payload, frameDirectory) }
+  return { kind: "events", events: translateWirePayload(payload, frameDirectory, type) }
 }
 
 function buildGlobalEventWsUrl(lastEventId?: string): string {

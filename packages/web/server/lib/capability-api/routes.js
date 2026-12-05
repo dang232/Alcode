@@ -11,6 +11,9 @@
 import express from 'express';
 
 import { asNonEmptyString, isPlainObject } from '../shared/guards.js';
+import { createWorkspaceSession, WORKSPACE_SESSION_ERROR_CODES } from '../agent-workspace/sessions.js';
+import { createCapabilityAuthenticator, identityForOperation } from './authorization.js';
+import { CAPABILITY_OPERATIONS } from './credentials.js';
 
 const OUTCOMES = new Set(['accepted', 'refused', 'unknown']);
 const STATES = new Set(['accepted', 'running', 'completed', 'failed', 'cancelled', 'unknown']);
@@ -34,13 +37,37 @@ const bodyOf = (request) => (isPlainObject(request.body) ? request.body : {});
 
 const fail = (response, status, error, message) => response.status(status).json({ error, message });
 
-const allowed = async (authorize, input) => {
-  if (authorize === undefined) return false;
+const authorizeDecision = async (authorize, input) => {
+  if (authorize === undefined) return { permitted: false };
   try {
-    return (await authorize(input)) === true;
+    // An injected authorizer may still answer a plain boolean; the owning
+    // authorizer also exposes the named reason so a refusal can say why.
+    const decision = await (authorize.detailed ?? authorize)(input);
+    if (decision === true) return { permitted: true };
+    if (isPlainObject(decision)) {
+      const result = { permitted: decision.allowed === true };
+      const code = asNonEmptyString(decision.code);
+      if (code !== null) result.code = code;
+      return result;
+    }
+    return { permitted: false };
   } catch {
-    return false;
+    return { permitted: false };
   }
+};
+
+const forbid = (response, decision, message) => {
+  if (decision.code === 'worktree_parent_unresolved') {
+    response.status(403).json({
+      error: 'WORKTREE_PARENT_UNRESOLVED',
+      code: 'worktree_parent_unresolved',
+      message: 'The child parent could not be resolved from the worktree or its anchor workspace.',
+    });
+    return;
+  }
+  const refusal = { error: 'FORBIDDEN', message };
+  if (decision.code !== undefined) refusal.reason = decision.code;
+  response.status(403).json(refusal);
 };
 
 const agentAllowed = (allowedAgents, agent) => {
@@ -49,22 +76,83 @@ const agentAllowed = (allowedAgents, agent) => {
   return allowedAgents.includes(agent);
 };
 
-export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, readSession, runMonitor, authorize, allowedAgents, boundParent, hostState, ensureHostLive, resolveDefaultModel, waitReady } = {}) => {
+/** Map the canonical factory's named failure onto the capability surface. */
+const failWorkspaceSession = (response, error) => {
+  const details = isPlainObject(error?.details) ? error.details : {};
+  switch (error?.code) {
+    case WORKSPACE_SESSION_ERROR_CODES.worktreeParentUnresolved:
+      response.status(403).json({
+        error: 'WORKTREE_PARENT_UNRESOLVED',
+        code: 'worktree_parent_unresolved',
+        message: 'The child parent could not be resolved from the worktree or its anchor workspace.',
+      });
+      return;
+    case WORKSPACE_SESSION_ERROR_CODES.sessionReadbackFailed:
+      fail(response, 502, 'SESSION_READBACK_FAILED', 'The child session was created but its applied agent and model could not be read back.');
+      return;
+    case WORKSPACE_SESSION_ERROR_CODES.parentAttributionMismatch:
+      fail(response, 502, 'PARENT_ATTRIBUTION_MISMATCH', `The engine created the child under ${details.appliedParent}, not ${details.parentSessionID}.`);
+      return;
+    case WORKSPACE_SESSION_ERROR_CODES.agentNotApplied:
+      fail(response, 502, 'AGENT_NOT_APPLIED', `The engine did not apply ${details.requestedAgent}.`);
+      return;
+    case WORKSPACE_SESSION_ERROR_CODES.modelNotApplied:
+      fail(response, 502, 'MODEL_NOT_APPLIED', 'The engine did not apply the requested model.');
+      return;
+    default:
+      fail(response, 502, 'SESSION_CREATE_FAILED', 'The engine rejected the session request.');
+  }
+};
+
+const MAX_COMMAND_LENGTH = 8192;
+
+/** One watch runs one shell command; NUL and oversized payloads are not commands. */
+const commandProblem = (command) => {
+  if (command.includes('\u0000')) return 'the command contains a NUL character';
+  if (command.length > MAX_COMMAND_LENGTH) return 'the command is too long';
+  return null;
+};
+
+export const createCapabilityRouter = ({ token, now, createClient, taskStarter, taskOutput, readSession, runMonitor, authorize, allowedAgents, boundParent, hostState, ensureHostLive, resolveDefaultModel, waitReady } = {}) => {
   // The supervisor's bound session is the only parent the host can actually run a task under.
   const boundParentOf = () => (typeof boundParent === 'function' ? boundParent() : boundParent);
   const router = express.Router();
+  // One authenticator per router: a credential is validated here, before any
+  // route body is read and before any injected operation can run. `token` is
+  // required; an unconfigured router refuses every request instead of trusting
+  // bearer presence.
+  const authenticate = createCapabilityAuthenticator({ token, boundParent, now });
 
-  router.use(express.json({ limit: '1mb' }));
-
-  router.use((request, response, next) => {
-    const token = bearerOf(request.get('authorization'));
-    if (!token) {
+  router.use(async (request, response, next) => {
+    const presented = bearerOf(request.get('authorization'));
+    if (!presented) {
       fail(response, 401, 'UNAUTHORIZED', 'A bearer token is required.');
       return;
     }
-    request.capabilityToken = token;
+    const authenticated = await authenticate(presented);
+    if (!authenticated.ok) {
+      response.setHeader('WWW-Authenticate', 'Bearer');
+      fail(response, 401, 'UNAUTHORIZED', 'A valid capability credential is required.');
+      return;
+    }
+    request.capabilityToken = presented;
+    request.capabilityIdentity = authenticated.identity;
     next();
   });
+
+  // Parse a body only after the credential is proven.
+  router.use(express.json({ limit: '1mb' }));
+
+  // The identity record is built only from the validated credential. Body
+  // fields may name an operation target (a parent or session id) but never the
+  // caller, run, expiry or operation the credential proves.
+  const operationIdentity = (request, operation) => identityForOperation(request.capabilityIdentity, operation);
+
+  const authorizeOperation = async (request, { operation, parentID, sessionID, directory }) => {
+    const identity = operationIdentity(request, operation);
+    request.capabilityOperationIdentity = identity;
+    return authorizeDecision(authorize, { token: request.capabilityToken, identity, operation, parentID, sessionID, directory });
+  };
 
   router.post('/session', async (request, response) => {
     const body = bodyOf(request);
@@ -75,23 +163,48 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       fail(response, 400, 'INVALID_ARGUMENT', 'parentID, title and directory are required strings.');
       return;
     }
-    if (!(await allowed(authorize, { token: request.capabilityToken, parentID, directory }))) {
-      fail(response, 403, 'FORBIDDEN', 'This token may not create a child under that parent session.');
+    const requestedAgent = body.agent === undefined ? undefined : asNonEmptyString(body.agent);
+    if (body.agent !== undefined && requestedAgent === null) {
+      fail(response, 400, 'INVALID_ARGUMENT', 'agent must be a non-empty string when supplied.');
+      return;
+    }
+    // A definition is a policy decision before it is a create argument: a
+    // caller may not spawn an agent this host did not allow, explicitly or by
+    // inheritance from the parent.
+    if (!agentAllowed(allowedAgents, requestedAgent)) {
+      fail(response, 403, 'AGENT_NOT_ALLOWED', `${requestedAgent} is not in this host's allowlist.`);
+      return;
+    }
+    const decision = await authorizeOperation(request, {
+      operation: CAPABILITY_OPERATIONS.sessionCreate,
+      parentID,
+      directory,
+    });
+    if (!decision.permitted) {
+      forbid(response, decision, 'This token may not create a child under that parent session.');
       return;
     }
     if (createClient === undefined) {
       fail(response, 503, 'SESSION_CAPABILITY_UNAVAILABLE', 'This server exposes no session client.');
       return;
     }
-    const client = await createClient({ directory });
+    // A worktree child is created in the worktree but its parent lives in the
+    // anchor workspace. Read inheritance through the anchor so a worktree
+    // create does not silently drop the parent's agent and model.
+    const identity = request.capabilityIdentity;
+    const anchor = identity?.kind === 'scoped'
+      ? (asNonEmptyString(identity.directory) ?? asNonEmptyString(identity.worktree))
+      : null;
+    const inWorktree = anchor !== null && anchor !== directory;
     // The child must run in the parent's environment, not the engine's default (which lands it in plan mode with
     // the default tool catalog). The parent record is authority: copy its agent and model onto the create, and
     // never invent one when the parent cannot be read.
-    let inheritedAgent = asNonEmptyString(body.agent) ?? undefined;
+    let inheritedAgent = requestedAgent ?? undefined;
     let inheritedModel = isPlainObject(body.model) ? body.model : undefined;
     if (inheritedAgent === undefined || inheritedModel === undefined) {
       try {
-        const parent = await client.session.get({ sessionID: parentID });
+        const parentClient = await createClient({ directory: inWorktree ? anchor : directory });
+        const parent = await parentClient.session.get({ sessionID: parentID });
         if (inheritedAgent === undefined) inheritedAgent = asNonEmptyString(parent?.agent) ?? undefined;
         if (inheritedModel === undefined && isPlainObject(parent?.model)) inheritedModel = parent.model;
       } catch {
@@ -99,26 +212,33 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
         inheritedModel = inheritedModel ?? undefined;
       }
     }
-    // The v2 client throws on a refused create instead of returning an { error } envelope.
+    if (!agentAllowed(allowedAgents, inheritedAgent)) {
+      fail(response, 403, 'AGENT_NOT_ALLOWED', `${inheritedAgent} is not in this host's allowlist.`);
+      return;
+    }
+    // The workspace session factory is the only child-creation seam: it
+    // creates, reads the session record back and refuses a definition the
+    // engine did not apply before any prompt can be dispatched.
+    const sessionInput = {
+      openCodeSessionClient: createClient,
+      workspaceDirectory: inWorktree ? anchor : directory,
+      parent: { sessionID: parentID },
+      title,
+    };
+    if (inWorktree) sessionInput.worktreeDirectory = directory;
+    if (inheritedAgent !== undefined) sessionInput.agent = inheritedAgent;
+    if (inheritedModel !== undefined) sessionInput.model = inheritedModel;
     let created;
     try {
-      created = await client.session.create({
-        location: { directory },
-        parentID,
-        title,
-        ...(inheritedAgent === undefined ? {} : { agent: inheritedAgent }),
-        ...(inheritedModel === undefined ? {} : { model: inheritedModel }),
-      });
-    } catch {
-      fail(response, 502, 'SESSION_CREATE_FAILED', 'The engine rejected the session request.');
+      created = await createWorkspaceSession(sessionInput);
+    } catch (error) {
+      failWorkspaceSession(response, error);
       return;
     }
-    const sessionID = asNonEmptyString(created?.id);
-    if (!sessionID) {
-      fail(response, 502, 'SESSION_CREATE_FAILED', 'The engine returned no session identity.');
-      return;
-    }
-    response.status(200).json({ sessionID, parentID });
+    const createdSession = { sessionID: created.sessionID, parentID: created.parentID };
+    if (created.selectionAgent !== null) createdSession.agent = created.selectionAgent;
+    if (created.selectionModel !== null) createdSession.model = created.selectionModel;
+    response.status(200).json(createdSession);
   });
 
   // One watch, one wake: the caller names a command (and an optional line filter) and the server posts the matching
@@ -131,6 +251,40 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       fail(response, 400, 'INVALID_ARGUMENT', 'sessionID and command are required strings.');
       return;
     }
+    // The command runs only after the credential proves the caller may watch
+    // this session. A scoped credential also supplies the workspace when the
+    // body omits it, so the spawn cannot fall back to the server's cwd.
+    const directory = asNonEmptyString(body.directory)
+      ?? asNonEmptyString(request.capabilityIdentity?.directory)
+      ?? asNonEmptyString(request.capabilityIdentity?.worktree)
+      ?? undefined;
+    if (directory === undefined) {
+      fail(response, 400, 'INVALID_ARGUMENT', 'directory is required so the command cannot run in the server cwd.');
+      return;
+    }
+    const problem = commandProblem(command);
+    if (problem !== null) {
+      fail(response, 400, 'INVALID_COMMAND', problem);
+      return;
+    }
+    const filter = asNonEmptyString(body.filter) ?? undefined;
+    if (filter !== undefined) {
+      try {
+        new RegExp(filter);
+      } catch {
+        fail(response, 400, 'INVALID_ARGUMENT', 'filter must be a valid regular expression.');
+        return;
+      }
+    }
+    const decision = await authorizeOperation(request, {
+      operation: CAPABILITY_OPERATIONS.sessionMonitor,
+      sessionID,
+      directory,
+    });
+    if (!decision.permitted) {
+      forbid(response, decision, 'This token may not watch that session.');
+      return;
+    }
     if (runMonitor === undefined) {
       fail(response, 503, 'MONITOR_UNAVAILABLE', 'This server exposes no monitor runner.');
       return;
@@ -139,9 +293,10 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       const accepted = await runMonitor({
         sessionID,
         command,
-        filter: asNonEmptyString(body.filter) ?? undefined,
+        filter,
         timeoutMs: typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined,
-        directory: asNonEmptyString(body.directory) ?? undefined,
+        directory,
+        identity: request.capabilityOperationIdentity,
       });
       response.status(202).json({ accepted: accepted?.accepted === true });
     } catch (error) {
@@ -159,16 +314,29 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       fail(response, 400, 'INVALID_ARGUMENT', 'sessionID is required.');
       return;
     }
-    const directory = asNonEmptyString(body.directory) ?? undefined;
-    // Reads are scoped by session existence, not by parent: the bearer middleware already refused a caller without the
-    // capability token, and a session id the workspace does not hold answers kind:"missing" instead of posing as an
-    // authorization decision (which is what a 403 here used to do). Creation stays parent-scoped above.
+    const directory = asNonEmptyString(body.directory)
+      ?? asNonEmptyString(request.capabilityIdentity?.directory)
+      ?? asNonEmptyString(request.capabilityIdentity?.worktree)
+      ?? undefined;
+    // The credential must prove this caller may read a session before any
+    // transcript or tool output is fetched. That proof is per operation: the
+    // caller's own session and its own children are readable, a sibling or an
+    // unrelated run is not, and the parent transcript needs an explicit allow.
+    const decision = await authorizeOperation(request, {
+      operation: CAPABILITY_OPERATIONS.sessionRead,
+      sessionID,
+      directory,
+    });
+    if (!decision.permitted) {
+      forbid(response, decision, 'This token may not read that session.');
+      return;
+    }
     if (readSession === undefined) {
       fail(response, 503, 'SESSION_CAPABILITY_UNAVAILABLE', 'This server exposes no session reader.');
       return;
     }
     try {
-      const read = await readSession({ sessionID, directory });
+      const read = await readSession({ sessionID, directory, identity: request.capabilityOperationIdentity });
       if (read.kind === 'missing') {
         response.status(200).json({ kind: 'missing', sessionID, reason: read.reason ?? 'No such session.' });
         return;
@@ -182,14 +350,15 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       const terminal = assistant.filter((message) => message.finish === 'stop');
       const finalResponse = (terminal.at(-1) ?? assistant.at(-1))?.text.trim();
       const tools = Array.isArray(read.tools) ? read.tools : [];
-      response.status(200).json({
+      const readResult = {
         kind: 'status',
         sessionID,
         status: read.status ?? (finalResponse === undefined ? 'running' : 'completed'),
         messages,
         tools,
-        ...(finalResponse === undefined ? {} : { final_response: finalResponse }),
-      });
+      };
+      if (finalResponse !== undefined) readResult.final_response = finalResponse;
+      response.status(200).json(readResult);
     } catch (error) {
       fail(response, 502, 'SESSION_READ_FAILED', asNonEmptyString(error?.message) ?? 'the engine refused the read');
     }
@@ -209,8 +378,13 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       fail(response, 403, 'AGENT_NOT_ALLOWED', `${agent} is not in this host's allowlist.`);
       return;
     }
-    if (!(await allowed(authorize, { token: request.capabilityToken, sessionID, directory }))) {
-      fail(response, 403, 'FORBIDDEN', 'This token may not start that session.');
+    const decision = await authorizeOperation(request, {
+      operation: CAPABILITY_OPERATIONS.sessionStart,
+      sessionID,
+      directory,
+    });
+    if (!decision.permitted) {
+      forbid(response, decision, 'This token may not start that session.');
       return;
     }
     if (createClient === undefined) {
@@ -238,6 +412,30 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
     const body = bodyOf(request);
     const description = asNonEmptyString(body.description);
     const prompt = asNonEmptyString(body.prompt);
+    // A scoped credential can be checked for operation, workspace and recipient
+    // without the engine. Do it before any host lifecycle work, so a credential
+    // for another operation, workspace or parent cannot wake or relaunch the
+    // task host. The legacy shared secret keeps the existing wait-first path:
+    // while the host starts, its session lookup would refuse a caller that is
+    // not at fault.
+    if (request.capabilityIdentity?.kind === 'scoped') {
+      const claimedRunID = asNonEmptyString(body.runID) ?? asNonEmptyString(body.runId);
+      if (claimedRunID !== null && claimedRunID !== request.capabilityIdentity.runID) {
+        fail(response, 403, 'RUN_MISMATCH', 'The task run id must come from the host, not the request.');
+        return;
+      }
+      const earlyDirectory = asNonEmptyString(body.directory) ?? undefined;
+      const earlyParentID = asNonEmptyString(body.parentSessionID) ?? boundParentOf() ?? undefined;
+      const early = await authorizeOperation(request, {
+        operation: CAPABILITY_OPERATIONS.taskStart,
+        parentID: earlyParentID,
+        directory: earlyDirectory,
+      });
+      if (!early.permitted) {
+        forbid(response, early, 'This credential may not start a task in that workspace or under that parent.');
+        return;
+      }
+    }
     // The host this gateway owns is the gateway's to wait for. A plugin caller cannot interpret a bare 503, so a
     // transient (starting, rebinding, listener lost) is absorbed here instead of being returned as a refusal.
     const deferralStartedAt = Date.now();
@@ -262,6 +460,16 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       return;
     }
     const directory = asNonEmptyString(body.directory) ?? undefined;
+    // The resolved recipient is either the trusted bound host or the body's
+    // parent. A scoped caller may only address itself or that bound host.
+    if (request.capabilityIdentity?.kind === 'scoped') {
+      const caller = asNonEmptyString(request.capabilityIdentity.callerSessionID);
+      const bound = boundParentOf();
+      if (parentSessionID !== caller && (bound === null || parentSessionID !== bound)) {
+        fail(response, 403, 'FORBIDDEN', 'This token may not start a task under that parent session.');
+        return;
+      }
+    }
     const requestedAgent = body.agent === undefined ? undefined : asNonEmptyString(body.agent) ?? undefined
     if (!agentAllowed(allowedAgents, requestedAgent)) {
       fail(response, 403, 'AGENT_NOT_ALLOWED', `${requestedAgent} is not in this host's allowlist.`)
@@ -286,7 +494,12 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       response.status(503).json({ error: 'TASK_MANAGER_UNAVAILABLE', reason: 'host-unreachable', message: 'The task host stopped answering and could not be restarted.' });
       return;
     }
-    if (!(await allowed(authorize, { token: request.capabilityToken, parentID: parentSessionID, directory }))) {
+    const startDecision = await authorizeOperation(request, {
+      operation: CAPABILITY_OPERATIONS.taskStart,
+      parentID: parentSessionID,
+      directory,
+    });
+    if (!startDecision.permitted) {
       // The caller only sees a bare 403 (the plugin discards the body), so the server records WHICH check refused.
       // No secret is printed: only whether a token was presented and which parent was resolved.
       console.warn('[capability] refused task start', {
@@ -294,7 +507,7 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
         resolvedParent: parentSessionID,
         boundParent: asNonEmptyString(boundParentOf()) ?? null,
       });
-      fail(response, 403, 'FORBIDDEN', 'This token may not start a task under that parent session.');
+      forbid(response, startDecision, 'This token may not start a task under that parent session.');
       return;
     }
     if (taskStarter === undefined) {
@@ -306,8 +519,15 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       // that omits every one of them means "the product's default", so the gateway supplies the configured model.
       const targeted = ['category', 'subagent_type', 'model'].some((key) => asNonEmptyString(body[key]) != null);
       const fallbackModel = targeted ? undefined : await resolveDefaultModel?.();
+      // Identity fields are host-derived. Never forward a body-supplied caller
+      // or run id to the task host.
+      const forwardable = { ...body, parentSessionID };
+      delete forwardable.callerSessionID;
+      delete forwardable.identity;
+      delete forwardable.runID;
+      delete forwardable.runId;
       const started = await taskStarter(
-        fallbackModel === undefined ? { ...body, parentSessionID } : { ...body, parentSessionID, model: fallbackModel },
+        fallbackModel === undefined ? forwardable : { ...forwardable, model: fallbackModel },
       );
       const taskID = asNonEmptyString(started?.taskID);
       const state = asNonEmptyString(started?.state);
@@ -338,8 +558,12 @@ export const createCapabilityRouter = ({ createClient, taskStarter, taskOutput, 
       fail(response, 400, 'INVALID_ARGUMENT', 'taskID and parentSessionID are required strings.');
       return;
     }
-    if (!(await allowed(authorize, { token: request.capabilityToken, parentID: parentSessionID }))) {
-      fail(response, 403, 'FORBIDDEN', 'This token may not read a task under that parent session.');
+    const readDecision = await authorizeOperation(request, {
+      operation: CAPABILITY_OPERATIONS.taskRead,
+      parentID: parentSessionID,
+    });
+    if (!readDecision.permitted) {
+      forbid(response, readDecision, 'This token may not read a task under that parent session.');
       return;
     }
     if (taskOutput === undefined) {

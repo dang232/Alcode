@@ -81,3 +81,34 @@ export function formatMemberIdentity(teamRunId: string, memberName: string): str
   return `${teamRunId}::${memberName}`
 }
 
+export type MemberExtensionEnvironmentInput = {
+  readonly teamRunId: string
+  readonly memberName: string
+  /** The member's backing task id; native child sessions have no task id, so the member name is used. */
+  readonly taskId: string
+  /** JSON of the team-core config plus the run's member roster. */
+  readonly teamConfig: string
+}
+
+export type MemberExtensionEnvironment = {
+  readonly OMO_TEAM_MEMBER: string
+  readonly OMO_TEAM_MEMBER_TASK_ID: string
+  readonly OMO_TEAM_CONFIG: string
+}
+
+/**
+ * The exact member-side extension environment. The spawn path supplies it to
+ * the starter; a starter that cannot apply per-session environment (native
+ * OpenCode children share one process env) reports that gap instead of
+ * pretending the member extension is active.
+ */
+export function buildMemberExtensionEnv(
+  input: MemberExtensionEnvironmentInput,
+): MemberExtensionEnvironment {
+  return {
+    [MEMBER_IDENTITY_ENV]: formatMemberIdentity(input.teamRunId, input.memberName),
+    [MEMBER_TASK_ID_ENV]: input.taskId,
+    [MEMBER_TEAM_CONFIG_ENV]: input.teamConfig,
+  }
+}
+

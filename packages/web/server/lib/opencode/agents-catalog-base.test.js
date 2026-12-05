@@ -35,13 +35,13 @@ describe('native agent editor base', () => {
     }
   });
 
-  it('keeps restriction denies in the seeded base', () => {
-    const oracle = getAgentConfig('oracle', root);
-    expect(oracle.source).toBe('catalog');
-    const effects = (oracle.config.permissions ?? []).map((rule) => `${rule.action}:${rule.effect}`);
-    expect(effects).toContain('call_omo_agent:deny');
-    expect(effects).toContain('edit:deny');
-    expect(effects).toContain('subagent:deny');
+  it('seeds no per-agent tool or permission restriction', () => {
+    for (const name of Object.keys(OMO_NATIVE_AGENT_CONFIG)) {
+      const entry = getAgentConfig(name, root);
+      expect(entry.source).toBe('catalog');
+      // One shared Workspace environment: role/name never narrows tools.
+      expect(entry.config.permissions ?? []).toEqual([]);
+    }
   });
 
   it('leaves unknown and category names unseeded', () => {

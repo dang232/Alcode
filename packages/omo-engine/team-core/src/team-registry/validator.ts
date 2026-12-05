@@ -24,10 +24,15 @@ export class TeamSpecValidationError extends Error {
   }
 }
 
-export function validateSpec(spec: TeamSpec): void {
-  if (spec.members.length > MAX_TEAM_MEMBERS) {
+type SpecValidationOptions = {
+  readonly maxMembers: number
+  readonly validateMember: (member: Member) => void
+}
+
+function validateSpecStructure(spec: TeamSpec, options: SpecValidationOptions): void {
+  if (spec.members.length > options.maxMembers) {
     throw new TeamSpecValidationError(
-      `Team '${spec.name}' exceeds max 8 members.`,
+      `Team '${spec.name}' exceeds max ${options.maxMembers} members.`,
       "TEAM_MEMBER_LIMIT_EXCEEDED",
       "members",
     )
@@ -47,8 +52,7 @@ export function validateSpec(spec: TeamSpec): void {
     }
 
     seenMemberNames.add(member.name)
-    validateMemberEligibility(member)
-    validateDualSupport(member)
+    options.validateMember(member)
 
     if (member.name === spec.leadAgentId) {
       leadMatchCount += 1
@@ -62,8 +66,59 @@ export function validateSpec(spec: TeamSpec): void {
       "leadAgentId",
     )
   }
+}
+
+/**
+ * Legacy team-mode validation: the AGENT_ELIGIBILITY_REGISTRY hard rejects
+ * stay exactly as they were. Workspace callers use `validateWorkspaceSpec`.
+ */
+export function validateSpec(spec: TeamSpec): void {
+  validateSpecStructure(spec, {
+    maxMembers: MAX_TEAM_MEMBERS,
+    validateMember: (member) => {
+      validateMemberEligibility(member)
+      validateDualSupport(member)
+    },
+  })
 
   validateHyperplanComposition(spec)
+}
+
+/**
+ * Workspace-scoped eligibility: a member is any definition the workspace
+ * registry resolves, not the legacy harness roster. The member limit is the
+ * team's configured cap and never exceeds the legacy 8.
+ */
+export type WorkspaceEligibilityPolicy = {
+  readonly isKnownDefinition: (agentName: string) => boolean
+  readonly maxMembers?: number
+}
+
+export function validateWorkspaceSpec(spec: TeamSpec, policy: WorkspaceEligibilityPolicy): void {
+  validateSpecStructure(spec, {
+    maxMembers: policy.maxMembers ?? MAX_TEAM_MEMBERS,
+    validateMember: (member) => {
+      if (member.kind !== "subagent_type") {
+        throw new TeamSpecValidationError(
+          `Workspace team '${spec.name}' member '${member.name}' must reference an agent definition, not category '${member.category}'.`,
+          "WORKSPACE_CATEGORY_MEMBER_UNSUPPORTED",
+          "kind",
+          member.name,
+        )
+      }
+
+      validateDualSupport(member)
+
+      if (!policy.isKnownDefinition(member.subagent_type)) {
+        throw new TeamSpecValidationError(
+          `Workspace team '${spec.name}' member '${member.name}' references unknown agent definition '${member.subagent_type}'.`,
+          "WORKSPACE_UNKNOWN_DEFINITION",
+          "subagent_type",
+          member.name,
+        )
+      }
+    },
+  })
 }
 
 function validateHyperplanComposition(spec: TeamSpec): void {

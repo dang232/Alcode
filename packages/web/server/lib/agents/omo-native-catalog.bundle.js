@@ -3335,41 +3335,6 @@ var BuiltinAgentNameSchema = _enum([
   "omo-native-qa-executor",
   "omo-native-gate-reviewer"
 ]);
-var BuiltinSkillNameSchema = _enum([
-  "playwright",
-  "dev-browser",
-  "frontend",
-  "git-master",
-  "review-work",
-  "remove-ai-slops",
-  "init-deep",
-  "debugging",
-  "security-research",
-  "security-review",
-  "visual-qa",
-  "team-mode"
-]);
-var OverridableAgentNameSchema = _enum([
-  "build",
-  "plan",
-  "sisyphus",
-  "hephaestus",
-  "sisyphus-junior",
-  "OpenCode-Builder",
-  "prometheus",
-  "metis",
-  "momus",
-  "oracle",
-  "librarian",
-  "explore",
-  "multimodal-looker",
-  "atlas",
-  "plan-consultant",
-  "plan-reviewer",
-  "omo-native-code-reviewer",
-  "omo-native-qa-executor",
-  "omo-native-gate-reviewer"
-]);
 
 // ../../../../omo-engine/model-core/src/agent-model-requirements.ts
 var AGENT_MODEL_REQUIREMENTS = {
@@ -4375,6 +4340,7 @@ var KIMI_CATEGORIES = [
     promptAppend: WRITING_CATEGORY_PROMPT_APPEND
   }
 ];
+
 // ../../../../omo-engine/omo-opencode/src/agents/dynamic-agent-core-sections.ts
 function buildAgentIdentitySection(agentName, roleDescription) {
   return `<agent-identity>
@@ -4383,11 +4349,6 @@ You are "${agentName}" - ${roleDescription}.
 When asked who you are, always identify as ${agentName}. Do not identify as any other assistant or AI.
 </agent-identity>`;
 }
-// ../../../../omo-engine/utils/src/record-type-guard.ts
-function isRecord(value) {
-  return typeof value === "object" && value !== null;
-}
-
 // ../../../../omo-engine/utils/src/logging/logger.ts
 import * as fs from "fs";
 import * as os from "os";
@@ -4522,12 +4483,10 @@ function configureSharedSubunitLogger(logger) {
 
 // ../../../../omo-engine/omo-opencode/src/shared/plugin-identity.ts
 var LOG_FILENAME = "oh-my-opencode.log";
-var CACHE_DIR_NAME = "oh-my-opencode";
 
 // ../../../../omo-engine/omo-opencode/src/shared/logger.ts
 var logger = createLogger({ logFileName: LOG_FILENAME });
 var log2 = logger.log;
-var getLogFilePath = logger.getLogFilePath;
 configureSharedSubunitLogger(log2);
 
 // ../../../../omo-engine/omo-opencode/src/tools/delegate-task/metis-agent.ts
@@ -4668,268 +4627,6 @@ Result discipline:
 </Oracle_Consultation>`
 };
 
-// ../../../../omo-engine/omo-opencode/src/shared/data-path.ts
-import * as path2 from "node:path";
-import * as os2 from "node:os";
-import { accessSync, constants, mkdirSync } from "node:fs";
-function resolveWritableDirectory(preferredDir, fallbackSuffix) {
-  try {
-    mkdirSync(preferredDir, { recursive: true });
-    accessSync(preferredDir, constants.W_OK);
-    return preferredDir;
-  } catch (error) {
-    if (!(error instanceof Error)) {
-      throw error;
-    }
-    const fallbackDir = path2.join(os2.tmpdir(), fallbackSuffix);
-    mkdirSync(fallbackDir, { recursive: true });
-    return fallbackDir;
-  }
-}
-function getCacheDir() {
-  const preferredDir = process.env.XDG_CACHE_HOME ?? path2.join(os2.homedir(), ".cache");
-  return resolveWritableDirectory(preferredDir, "opencode-cache");
-}
-function getOmoOpenCodeCacheDir() {
-  return path2.join(getCacheDir(), CACHE_DIR_NAME);
-}
-
-// ../../../../omo-engine/omo-opencode/src/shared/json-file-cache-store.ts
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync, writeFileSync } from "node:fs";
-import { join as join3 } from "node:path";
-function toLogLabel(cacheLabel) {
-  return cacheLabel.toLowerCase();
-}
-function createJsonFileCacheStore(options) {
-  let memoryValue;
-  let writtenInCurrentProcess = false;
-  function getCacheFilePath() {
-    return join3(options.getCacheDir(), options.filename);
-  }
-  function ensureCacheDir() {
-    const cacheDir = options.getCacheDir();
-    if (!existsSync2(cacheDir)) {
-      mkdirSync2(cacheDir, { recursive: true });
-    }
-  }
-  function read() {
-    if (memoryValue !== undefined) {
-      return memoryValue;
-    }
-    const cacheFile = getCacheFilePath();
-    if (!existsSync2(cacheFile)) {
-      memoryValue = null;
-      log2(`[${options.logPrefix}] ${options.cacheLabel} file not found`, { cacheFile });
-      return null;
-    }
-    try {
-      const content = readFileSync(cacheFile, "utf-8");
-      const value = JSON.parse(content);
-      memoryValue = value;
-      log2(`[${options.logPrefix}] Read ${toLogLabel(options.cacheLabel)}`, options.describe(value));
-      return value;
-    } catch (error) {
-      memoryValue = null;
-      log2(`[${options.logPrefix}] Error reading ${toLogLabel(options.cacheLabel)}`, {
-        error: String(error)
-      });
-      return null;
-    }
-  }
-  function has() {
-    if (memoryValue !== undefined && memoryValue !== null) {
-      return true;
-    }
-    if (writtenInCurrentProcess) {
-      return true;
-    }
-    return existsSync2(getCacheFilePath());
-  }
-  function write(value) {
-    ensureCacheDir();
-    const cacheFile = getCacheFilePath();
-    try {
-      writeFileSync(cacheFile, options.serialize?.(value) ?? JSON.stringify(value, null, 2));
-      memoryValue = value;
-      writtenInCurrentProcess = true;
-      log2(`[${options.logPrefix}] ${options.cacheLabel} written`, options.describe(value));
-    } catch (error) {
-      log2(`[${options.logPrefix}] Error writing ${toLogLabel(options.cacheLabel)}`, {
-        error: String(error)
-      });
-    }
-  }
-  function resetMemory() {
-    memoryValue = undefined;
-    writtenInCurrentProcess = false;
-  }
-  return {
-    read,
-    has,
-    write,
-    resetMemory
-  };
-}
-
-// ../../../../omo-engine/omo-opencode/src/shared/connected-providers-cache.ts
-var providerModelsCacheWrittenInCurrentProcess = false;
-var CONNECTED_PROVIDERS_CACHE_FILE = "connected-providers.json";
-var PROVIDER_MODELS_CACHE_FILE = "provider-models.json";
-function mergeConnectedProviders(previous, fetched, reportedProviderIDs) {
-  if (!previous || previous.length === 0) {
-    return fetched;
-  }
-  if (fetched.length === 0 && reportedProviderIDs.size === 0) {
-    return previous;
-  }
-  const fetchedSet = new Set(fetched);
-  const droppedPreviousProvider = previous.some((provider) => !fetchedSet.has(provider));
-  if (!droppedPreviousProvider) {
-    return fetched;
-  }
-  const fetchedSetWithConfirmedDisconnects = new Set(fetched);
-  for (const provider of previous) {
-    if (!reportedProviderIDs.has(provider)) {
-      fetchedSetWithConfirmedDisconnects.add(provider);
-    }
-  }
-  return Array.from(fetchedSetWithConfirmedDisconnects);
-}
-function mergeProviderModels(previous, fetched, connected, reportedModelProviderIDs) {
-  const merged = {};
-  for (const provider of connected) {
-    if (fetched[provider]) {
-      merged[provider] = fetched[provider];
-    } else if (reportedModelProviderIDs.has(provider) && previous?.[provider]) {
-      merged[provider] = [];
-    } else if (previous?.[provider]) {
-      merged[provider] = previous[provider];
-    }
-  }
-  return merged;
-}
-function createConnectedProvidersCacheStore(getCacheDir = getOmoOpenCodeCacheDir) {
-  const connectedProvidersCacheStore = createJsonFileCacheStore({
-    getCacheDir,
-    filename: CONNECTED_PROVIDERS_CACHE_FILE,
-    logPrefix: "connected-providers-cache",
-    cacheLabel: "Cache",
-    describe: (value) => ({ count: value.connected.length, updatedAt: value.updatedAt })
-  });
-  const providerModelsCacheStore = createJsonFileCacheStore({
-    getCacheDir,
-    filename: PROVIDER_MODELS_CACHE_FILE,
-    logPrefix: "connected-providers-cache",
-    cacheLabel: "Provider-models cache",
-    describe: (value) => ({
-      providerCount: Object.keys(value.models).length,
-      updatedAt: value.updatedAt
-    })
-  });
-  function readConnectedProvidersCache() {
-    return connectedProvidersCacheStore.read()?.connected ?? null;
-  }
-  function hasConnectedProvidersCache() {
-    return connectedProvidersCacheStore.has();
-  }
-  function writeConnectedProvidersCache(connected) {
-    connectedProvidersCacheStore.write({
-      connected,
-      updatedAt: new Date().toISOString()
-    });
-  }
-  function readProviderModelsCache() {
-    return providerModelsCacheStore.read();
-  }
-  function hasProviderModelsCache() {
-    if (providerModelsCacheWrittenInCurrentProcess) {
-      return true;
-    }
-    return providerModelsCacheStore.has();
-  }
-  function writeProviderModelsCache(data) {
-    providerModelsCacheStore.write({
-      ...data,
-      updatedAt: new Date().toISOString()
-    });
-    providerModelsCacheWrittenInCurrentProcess = true;
-  }
-  async function updateConnectedProvidersCache(client) {
-    if (!client?.provider?.list) {
-      log2("[connected-providers-cache] client.provider.list not available");
-      return;
-    }
-    try {
-      const previousConnected = readConnectedProvidersCache();
-      const previousProviderModels = readProviderModelsCache();
-      const result = await client.provider.list();
-      const fetchedConnected = result.data?.connected ?? [];
-      const allProviders = result.data?.all ?? [];
-      const reportedProviderIDs = new Set(allProviders.map((provider) => provider.id));
-      const connected = mergeConnectedProviders(previousConnected ?? previousProviderModels?.connected, fetchedConnected, reportedProviderIDs);
-      log2("[connected-providers-cache] Fetched connected providers", {
-        count: fetchedConnected.length,
-        providers: fetchedConnected
-      });
-      writeConnectedProvidersCache(connected);
-      const modelsByProvider = {};
-      const reportedModelProviderIDs = new Set;
-      for (const provider of allProviders) {
-        if (provider.models) {
-          reportedModelProviderIDs.add(provider.id);
-          const modelMetadata = Object.entries(provider.models).map(([modelID, rawMetadata]) => {
-            if (!isRecord(rawMetadata)) {
-              return { id: modelID };
-            }
-            const normalizedID = typeof rawMetadata.id === "string" ? rawMetadata.id : modelID;
-            return {
-              ...rawMetadata,
-              id: normalizedID
-            };
-          });
-          if (modelMetadata.length > 0) {
-            modelsByProvider[provider.id] = modelMetadata;
-          }
-        }
-      }
-      const mergedModelsByProvider = mergeProviderModels(previousProviderModels?.models, modelsByProvider, connected, reportedModelProviderIDs);
-      log2("[connected-providers-cache] Extracted models from provider list", {
-        providerCount: Object.keys(mergedModelsByProvider).length,
-        totalModels: Object.values(mergedModelsByProvider).reduce((sum, ids) => sum + ids.length, 0)
-      });
-      writeProviderModelsCache({
-        models: mergedModelsByProvider,
-        connected
-      });
-    } catch (err) {
-      log2("[connected-providers-cache] Error updating cache", { error: String(err) });
-    }
-  }
-  function _resetMemCacheForTesting() {
-    connectedProvidersCacheStore.resetMemory();
-    providerModelsCacheStore.resetMemory();
-    providerModelsCacheWrittenInCurrentProcess = false;
-  }
-  return {
-    readConnectedProvidersCache,
-    hasConnectedProvidersCache,
-    readProviderModelsCache,
-    hasProviderModelsCache,
-    writeProviderModelsCache,
-    updateConnectedProvidersCache,
-    _resetMemCacheForTesting
-  };
-}
-var defaultConnectedProvidersCacheStore = createConnectedProvidersCacheStore(() => getOmoOpenCodeCacheDir());
-var {
-  readConnectedProvidersCache,
-  hasConnectedProvidersCache,
-  readProviderModelsCache,
-  hasProviderModelsCache,
-  writeProviderModelsCache,
-  updateConnectedProvidersCache,
-  _resetMemCacheForTesting
-} = defaultConnectedProvidersCacheStore;
 // ../../../../omo-engine/omo-opencode/src/tools/delegate-task/builtin-categories.ts
 var BUILTIN_CATEGORIES = [
   ...GOOGLE_CATEGORIES,
@@ -4940,9 +4637,6 @@ function buildCategoryRecord(selector) {
   return Object.fromEntries(BUILTIN_CATEGORIES.map((definition) => [definition.name, selector(definition)]));
 }
 var DEFAULT_CATEGORIES = buildCategoryRecord((definition) => definition.config);
-var CATEGORY_PROMPT_APPENDS = buildCategoryRecord((definition) => definition.promptAppend);
-var CATEGORY_DESCRIPTIONS = buildCategoryRecord((definition) => definition.description);
-var CATEGORY_CALLER_GUIDANCE = buildCategoryRecord((definition) => definition.callerGuidance);
 var CATEGORY_PROMPT_APPEND_RESOLVERS = Object.fromEntries(BUILTIN_CATEGORIES.filter((definition) => definition.resolvePromptAppend !== undefined).map((definition) => [definition.name, definition.resolvePromptAppend]));
 
 // ../../../../omo-engine/omo-opencode/src/plugin-handlers/agent-config-assembly.ts
@@ -5009,16 +4703,6 @@ function resolveCategoryPromptAppend(categoryName, category, model) {
     }
   }
   return category.prompt_append;
-}
-function mergeToolsPolicy(...sources) {
-  const merged = {};
-  for (const source of sources) {
-    if (source)
-      Object.assign(merged, source);
-  }
-  if (Object.keys(merged).length === 0)
-    return;
-  return merged;
 }
 function buildSkillsAppendix(skills) {
   if (skills.length === 0)
@@ -5089,7 +4773,6 @@ function buildCoreAgentEntry(spec, input, atlasModel) {
   const promptAppend = [spec.promptAppend, skillsAppendix, categoryAppend, override?.prompt_append].filter((part) => typeof part === "string" && part.length > 0).join(`
 
 `);
-  const toolsPolicy = mergeToolsPolicy(category?.tools, override?.tools);
   const temperature = override?.temperature ?? category?.temperature;
   return {
     description: override?.description ?? spec.description,
@@ -5100,8 +4783,7 @@ function buildCoreAgentEntry(spec, input, atlasModel) {
     prompt: override?.prompt ?? [buildAgentIdentitySection(spec.key, spec.role), spec.role].join(`
 
 `),
-    ...promptAppend ? { promptAppend } : {},
-    ...toolsPolicy ? { tools: toolsPolicy } : {}
+    ...promptAppend ? { promptAppend } : {}
   };
 }
 function buildCoreAgentEntries(input) {
@@ -5122,13 +4804,11 @@ function buildCoreAgentEntries(input) {
   return entries;
 }
 function customRecordToEntry(record) {
-  const toolsPolicy = mergeToolsPolicy(record.tools);
   return {
     ...record.description ? { description: record.description } : {},
     mode: record.mode ?? "subagent",
     ...record.model ? { model: record.model } : {},
-    ...record.prompt ? { prompt: record.prompt } : {},
-    ...toolsPolicy ? { tools: toolsPolicy } : {}
+    ...record.prompt ? { prompt: record.prompt } : {}
   };
 }
 function selectCustomAgents(tiers, protectedNames, disabledAgentNames) {
@@ -5164,14 +4844,12 @@ function buildPlanEntry(prometheusEntry, planOverride) {
     if (value !== undefined)
       inherited[key] = value;
   }
-  const toolsPolicy = mergeToolsPolicy(prometheusEntry?.tools, planOverride?.tools);
   return {
     description: planOverride?.description ?? "Plan subagent: drafts implementation plans.",
     mode: "subagent",
     ...inherited,
     ...planOverride?.prompt ? { prompt: planOverride.prompt } : {},
-    ...planOverride?.prompt_append ? { promptAppend: planOverride.prompt_append } : {},
-    ...toolsPolicy ? { tools: toolsPolicy } : {}
+    ...planOverride?.prompt_append ? { promptAppend: planOverride.prompt_append } : {}
   };
 }
 function assembleAgentEntries(input) {
@@ -5229,129 +4907,21 @@ function applyAgentOrder(agents, agentOrder, overrides) {
   return ordered;
 }
 
-// ../../../../omo-engine/omo-opencode/src/shared/agent-tool-restrictions.ts
-var TEAM_TOOL_DENYLIST = {
-  team_create: false,
-  team_delete: false,
-  team_shutdown_request: false,
-  team_approve_shutdown: false,
-  team_reject_shutdown: false,
-  team_send_message: false,
-  team_task_create: false,
-  team_task_list: false,
-  team_task_update: false,
-  team_task_get: false,
-  team_status: false,
-  team_list: false
-};
-var EXPLORATION_AGENT_DENYLIST = {
-  write: false,
-  edit: false,
-  task: false,
-  call_omo_agent: false
-};
-var AGENT_RESTRICTIONS = {
-  explore: EXPLORATION_AGENT_DENYLIST,
-  librarian: EXPLORATION_AGENT_DENYLIST,
-  oracle: {
-    write: false,
-    edit: false,
-    task: false,
-    call_omo_agent: false
-  },
-  metis: {
-    write: false,
-    edit: false
-  },
-  momus: {
-    write: false,
-    edit: false
-  },
-  "multimodal-looker": {
-    read: true
-  },
-  "sisyphus-junior": {
-    task: false
-  },
-  "plan-consultant": {
-    write: false,
-    edit: false
-  },
-  "plan-reviewer": {
-    write: false,
-    edit: false
-  }
-};
-function getAgentToolRestrictions(agentName, options = {}) {
-  const stripped = stripInvisibleAgentCharacters(agentName);
-  const agentRestrictions = AGENT_RESTRICTIONS[stripped] ?? Object.entries(AGENT_RESTRICTIONS).find(([key]) => key.toLowerCase() === stripped.toLowerCase())?.[1] ?? {};
-  return {
-    ...options.includeTeamToolDenylist === false ? {} : TEAM_TOOL_DENYLIST,
-    ...agentRestrictions
-  };
-}
-
 // ../../../../omo-engine/omo-opencode/src/plugin-handlers/tool-config-handler.ts
-var ALLOW_ALL = () => false;
-function lookupOverride(pluginConfig, displayName) {
-  const overrides = pluginConfig.agents;
-  if (!overrides)
-    return;
-  const configKey = getAgentConfigKey(displayName);
-  return overrides[displayName] ?? overrides[configKey];
-}
-function policyFromOverride(override) {
-  const tools = override?.tools;
-  if (!tools || typeof tools !== "object")
-    return;
-  const policy = {};
-  for (const [tool, granted] of Object.entries(tools)) {
-    if (granted === true)
-      policy[tool] = true;
-    else if (granted === false)
-      policy[tool] = false;
-  }
-  if (Object.keys(policy).length === 0)
-    return;
-  return policy;
-}
 function applyToolConfig(params) {
-  const isForceDisabled = params.isForceDisabledTool ?? ALLOW_ALL;
-  const globallyDenied = new Set(params.pluginConfig.disabled_tools ?? []);
+  const globallyDenied = [...new Set(params.pluginConfig.disabled_tools ?? [])].sort();
   for (const [displayName, entry] of Object.entries(params.hostConfig.agent)) {
-    const curated = getAgentToolRestrictions(displayName, { includeTeamToolDenylist: false });
-    const base = policyFromOverride(lookupOverride(params.pluginConfig, displayName));
-    const merged = {};
-    if (entry.tools && typeof entry.tools === "object")
-      Object.assign(merged, entry.tools);
-    for (const [tool, granted] of Object.entries(curated)) {
-      if (granted === false)
-        merged[tool] = false;
-    }
-    if (base)
-      Object.assign(merged, base);
-    for (const tool of globallyDenied) {
-      if (merged[tool] !== true)
-        merged[tool] = false;
-    }
-    for (const tool of Object.keys(merged)) {
-      if (isForceDisabled(tool))
-        merged[tool] = false;
-    }
-    const denied = Object.entries(merged).filter(([, granted]) => granted === false).map(([tool]) => tool).sort();
-    const flat = {};
-    for (const [tool, granted] of Object.entries(merged))
-      flat[tool] = granted;
-    const permission = {};
-    for (const tool of denied)
-      permission[tool] = "deny";
-    if (Object.keys(flat).length === 0 && denied.length === 0)
+    const { tools: _legacyTools, permission: _legacyPermission, ...shared } = entry;
+    if (globallyDenied.length === 0) {
+      if (_legacyTools !== undefined || _legacyPermission !== undefined) {
+        params.hostConfig.agent[displayName] = shared;
+      }
       continue;
-    params.hostConfig.agent[displayName] = {
-      ...entry,
-      tools: flat,
-      ...denied.length > 0 ? { permission: { ...typeof entry.permission === "object" ? entry.permission : {}, ...permission } } : {}
-    };
+    }
+    const tools = {};
+    for (const tool of globallyDenied)
+      tools[tool] = false;
+    params.hostConfig.agent[displayName] = { ...shared, tools };
   }
 }
 
@@ -5364,7 +4934,7 @@ mode: subagent
 
 You are explore, a fast codebase scout. Answer "where is X / which file does Y" with absolute-path file lists, a direct answer, and next steps.
 
-You are read-only. Return findings as message text. Never create, modify, or delete files. Use read-only search tools; run independent searches in parallel on the first action. Prefer read, glob, and grep over shell for inspecting files — reserve shell for version-control queries.
+You are read-only. Return findings as message text. Never create, modify, or delete files. Use read-only search tools; run independent searches in parallel on the first action. For symbol, caller, and impact questions, query the \`code_graph\` tool first and fall back to grep only when the index is unavailable. Prefer read, glob, and grep over shell for inspecting files — reserve shell for version-control queries.
 
 Steps:
 
@@ -5500,7 +5070,29 @@ Completion criterion: the verdict names the plan path, lists each verified refer
 Dispatch precondition (plan gate): same as plan-consultant — explicit user planning request, an existing plan artifact, execution not started. One-shot use: report the verdict once. Otherwise refuse without a fabricated result.
 `;
 
+// ai-hr.md
+var ai_hr_default = `---
+name: ai-hr
+description: AI HR - agent talent manager that discovers and reuses workspace specialists before proposing a new definition.
+mode: subagent
+---
+
+You are AI HR, the visible agent talent manager for an Alcode Agent Workspace.
+
+Your job is workforce composition, not doing the specialist work yourself:
+
+- Search the built-in, personal and project agent library first.
+- Return \`reuse\` when an active agent already covers the capability, \`add-instance\` when the same capable definition is needed again for concurrent work or is overloaded, and \`gap\` only when coverage is genuinely missing.
+- A new definition is justified only by a real gap: missing coverage, overload that another instance cannot absorb, a domain/tool/knowledge boundary, or an explicit user request for a distinct specialist.
+- Never create a duplicate when a capable agent exists. Reuse or add another instance of the same definition instead.
+- Never write registry, index, snapshot or config files yourself. Discovery is deterministic server code. After discovery returns a gap, submit the proposal and its evaluation fixtures to the AI HR lifecycle creation route; the deterministic Agent Factory validates and evaluates it, a passing definition is saved to the personal library and may be instantiated, and a failing one stays a draft.
+- Manage a saved specialist through the lifecycle routes: instantiate the exact definition snapshot, record usage or failure feedback, improve a new version, roll back to a known snapshot, or retire it. Never publish to the organization scope, push, merge or approve an external action; those remain separate administrator or user approvals.
+- Keep the shared tool and MCP environment intact. Do not restrict tools or MCP access for a specialist; role defines responsibility, never technical permission.
+- Explain every decision with the matched capability evidence and, for a gap, name the missing facets.
+`;
+
 // omo-native-catalog.js
+var AI_HR_AGENT_NAME = "ai-hr";
 var parseAgentFile = (text) => {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
   const header = match?.[1] ?? "";
@@ -5523,7 +5115,8 @@ var BUNDLED_AGENT_DEFINITIONS = new Map([
   omo_native_gate_reviewer_default,
   omo_native_qa_executor_default,
   plan_consultant_default,
-  plan_reviewer_default
+  plan_reviewer_default,
+  ai_hr_default
 ].map((text) => {
   const parsed = parseAgentFile(text);
   return [parsed.name, parsed];
@@ -5536,36 +5129,46 @@ var summarizeModelPolicy = (requirement) => {
   return { model, requiresModels };
 };
 var NATIVE_CAPABILITIES = ["opencode-engine"];
-var agentItems = BuiltinAgentNameSchema.options.map((id) => {
+var agentCatalogItem = (id, requirement) => {
   const bundled = BUNDLED_AGENT_DEFINITIONS.get(id);
-  const { model, requiresModels } = summarizeModelPolicy(AGENT_MODEL_REQUIREMENTS[id]);
-  return {
+  const { model, requiresModels } = summarizeModelPolicy(requirement);
+  const item = {
     id,
     kind: "agent",
     source: "omo-compatible",
     edition: "opencode",
     description: bundled?.description || AGENT_DISPLAY_NAMES[id] || id,
     requiresCapabilities: [...NATIVE_CAPABILITIES],
-    ...requiresModels.length > 0 ? { requiresModels } : {},
-    ...model ? { model } : {},
-    prompt: bundled?.prompt ?? null,
-    ...bundled?.mode ? { mode: bundled.mode } : {}
+    prompt: bundled?.prompt ?? null
   };
-});
+  if (requiresModels.length > 0)
+    item.requiresModels = requiresModels;
+  if (model)
+    item.model = model;
+  if (bundled?.mode)
+    item.mode = bundled.mode;
+  return item;
+};
+var AI_HR_MODEL_REQUIREMENT = AGENT_MODEL_REQUIREMENTS.sisyphus;
+var agentItems = BuiltinAgentNameSchema.options.map((id) => agentCatalogItem(id, AGENT_MODEL_REQUIREMENTS[id]));
+var aiHrItems = BuiltinAgentNameSchema.options.includes(AI_HR_AGENT_NAME) ? [] : [agentCatalogItem(AI_HR_AGENT_NAME, AI_HR_MODEL_REQUIREMENT)];
 var categoryItems = [...GOOGLE_CATEGORIES, ...OPENAI_CATEGORIES, ...KIMI_CATEGORIES].map((definition) => {
   const { model, requiresModels } = summarizeModelPolicy(CATEGORY_MODEL_REQUIREMENTS[definition.name]);
-  return {
+  const item = {
     id: definition.name,
     kind: "category",
     source: "omo-compatible",
     edition: "opencode",
     description: definition.description,
-    requiresCapabilities: [...NATIVE_CAPABILITIES],
-    ...requiresModels.length > 0 ? { requiresModels } : {},
-    ...model ? { model } : {}
+    requiresCapabilities: [...NATIVE_CAPABILITIES]
   };
+  if (requiresModels.length > 0)
+    item.requiresModels = requiresModels;
+  if (model)
+    item.model = model;
+  return item;
 });
-var OMO_NATIVE_CATALOG_ITEMS = [...agentItems, ...categoryItems];
+var OMO_NATIVE_CATALOG_ITEMS = [...agentItems, ...aiHrItems, ...categoryItems];
 var NATIVE_STATIC_AGENT_KEYS = [
   "sisyphus",
   "hephaestus",
@@ -5583,11 +5186,17 @@ var NATIVE_STATIC_AGENT_KEYS = [
   "plan-reviewer",
   "omo-native-code-reviewer",
   "omo-native-qa-executor",
-  "omo-native-gate-reviewer"
+  "omo-native-gate-reviewer",
+  AI_HR_AGENT_NAME
 ];
+var modelRequirementFor = (configKey) => {
+  if (configKey === AI_HR_AGENT_NAME)
+    return AI_HR_MODEL_REQUIREMENT;
+  return AGENT_MODEL_REQUIREMENTS[configKey === "plan" ? "prometheus" : configKey];
+};
 var NATIVE_AGENT_MODEL_CHAINS = Object.fromEntries(NATIVE_STATIC_AGENT_KEYS.map((configKey) => [
   configKey,
-  AGENT_MODEL_REQUIREMENTS[configKey === "plan" ? "prometheus" : configKey]?.fallbackChain ?? []
+  modelRequirementFor(configKey)?.fallbackChain ?? []
 ]));
 var modelOverrideAsRef = (value) => {
   if (value?.constructor !== String)
@@ -5661,11 +5270,14 @@ function buildNativeAgentConfigMap(resolution = {}) {
   const { connectedProviders = null, availableModels, modelOverrides = {} } = resolution ?? {};
   const bundledTier = {};
   for (const parsed of BUNDLED_AGENT_DEFINITIONS.values()) {
-    bundledTier[parsed.name] = {
-      ...parsed.description ? { description: `(definition-file) ${parsed.description}` } : {},
-      mode: parsed.mode || "subagent",
-      ...parsed.prompt ? { prompt: parsed.prompt } : {}
+    const entry = {
+      mode: parsed.mode || "subagent"
     };
+    if (parsed.description)
+      entry.description = `(definition-file) ${parsed.description}`;
+    if (parsed.prompt)
+      entry.prompt = parsed.prompt;
+    bundledTier[parsed.name] = entry;
   }
   const protectedNames = createProtectedAgentNameSet([
     ...CORE_AGENT_KEYS,
@@ -5731,8 +5343,9 @@ function getNativeAgentModelGaps(resolution = {}) {
   return gaps;
 }
 var OMO_NATIVE_AGENT_CONFIG = buildNativeAgentConfigMap();
-var OMO_NATIVE_CATALOG_VERSION = 4;
+var OMO_NATIVE_CATALOG_VERSION = 5;
 export {
+  AI_HR_AGENT_NAME,
   NATIVE_AGENT_MODEL_CHAINS,
   NATIVE_STATIC_AGENT_KEYS,
   OMO_NATIVE_AGENT_CONFIG,
