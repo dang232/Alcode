@@ -133,6 +133,36 @@ describe('useAgentWorkspaceComposer', () => {
     await harness.cleanup();
   });
 
+  test('an empty goal never reaches the start contract and keeps the mode', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const calls: StartCall[] = [];
+    const harness = await renderHarness({
+      startRun: async (input) => {
+        calls.push(input);
+        return { teamRunId: 'run-1' };
+      },
+      initialMessage: '   ',
+    });
+    await act(async () => {
+      useUIStore.getState().requestAgentWorkspaceComposer();
+    });
+
+    expect(harness.latest.current?.isActive).toBe(true);
+    expect(harness.latest.current?.canStart).toBe(false);
+
+    await act(async () => {
+      await harness.latest.current?.launch();
+    });
+
+    expect(calls).toHaveLength(0);
+    expect(harness.latest.current?.isActive).toBe(true);
+    expect(harness.latest.current?.isLaunching).toBe(false);
+    await harness.cleanup();
+  });
+
   test('teams load only after the advanced options open', async () => {
     const { useProjectsStore } = await import('@/stores/useProjectsStore');
     const { useUIStore } = await import('@/stores/useUIStore');
