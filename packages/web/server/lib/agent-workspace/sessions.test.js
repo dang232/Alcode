@@ -151,6 +151,15 @@ describe('createWorkspaceSession', () => {
     expect(client.calls.filter((call) => call.op === 'get')).toHaveLength(1);
   });
 
+  it('applies a workspace-owned agent and reads it back', async () => {
+    const client = fakeClient();
+    const created = await createWorkspaceSession(baseRequest(client, { agent: 'workspace-software-architect', model: SONNET }));
+
+    expect(created.selectionAgent).toBe('workspace-software-architect');
+    const createdCall = client.calls.find((call) => call.op === 'create');
+    expect(createdCall?.input?.agent).toBe('workspace-software-architect');
+  });
+
   it('reports an explicit fallback as the actual per-turn model', async () => {
     const client = fakeClient({ applyModel: FALLBACK, turnModel: FALLBACK });
     const created = await createWorkspaceSession(baseRequest(client, {

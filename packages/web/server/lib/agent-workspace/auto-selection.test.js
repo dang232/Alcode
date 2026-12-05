@@ -22,9 +22,9 @@ import {
 } from './controller.js';
 import { installBusinessOpsPack } from './business-ops-pack.js';
 import { installFinancePack } from './finance-pack.js';
-import { installMarketingPack } from './marketing-pack.js';
+import { installMarketingPack , MARKETING_ROLE_DEFINITIONS } from './marketing-pack.js';
 import { installResearchPack } from './research-pack.js';
-import { installSoftwarePack } from './software-pack.js';
+import { installSoftwarePack , SOFTWARE_ROLE_DEFINITIONS } from './software-pack.js';
 import { createWorkspaceTeamRegistry } from './teams.js';
 import { createWorkspaceWorkflowRegistry } from './workflows.js';
 
@@ -110,6 +110,16 @@ function fakeAgentLibrary(fixtures) {
     throw error;
   };
   return {
+    listDefinitions() {
+      return [...byName.values()];
+    },
+    createDefinition(input) {
+      const fixture = agentFixture(input.agentName);
+      byId.set(fixture.definition.id, fixture.definition);
+      byName.set(fixture.definition.agentName, fixture.definition);
+      snapshots.set(fixture.definition.id + '/' + fixture.snapshot.snapshotId, fixture.snapshot);
+      return fixture.definition;
+    },
     getDefinition(idOrName) {
       const definition = byId.get(idOrName) ?? byName.get(idOrName);
       if (definition === undefined) notFound('definition_not_found', `definition not found: ${idOrName}`);
@@ -275,7 +285,7 @@ describe('Auto team selection', () => {
     expect(selected.selection.packs).toEqual(['software']);
     expect(selected.teamRun.team.name).toBe('software');
     expect(selected.selection.reason).toMatch(/Software/);
-    expect(selected.selection.leader.agentName).toBe('atlas');
+    expect(selected.selection.leader.agentName).toBe(SOFTWARE_ROLE_DEFINITIONS[0].agentName);
     expect(selected.teamRun.members.map((member) => member.role)).toEqual([
       'architect',
       'implementer-api',
@@ -411,7 +421,7 @@ describe('Auto team selection', () => {
     expect(result.selection.packs).toEqual(['marketing']);
     expect(result.selection.reason).toMatch(/User selected/);
     expect(result.selection.teamId).toBe(teamRegistry.teamIdForName('marketing'));
-    expect(fake.creates().some((call) => call.input.agent === 'atlas')).toBe(true);
+    expect(fake.creates().some((call) => call.input.agent === MARKETING_ROLE_DEFINITIONS[0].agentName)).toBe(true);
   });
 
   it('refuses Auto without a registry instead of falling back to a solo run', async () => {

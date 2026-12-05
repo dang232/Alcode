@@ -730,6 +730,10 @@ describe('OpenCode env runtime', () => {
       fs.chmodSync(shim, 0o755);
     }
     process.env.PATH = shimDir;
+    // The win32 branch builds uppercase extension candidates; a case-sensitive
+    // runner only finds the lowercase shim when PATHEXT names the exact case.
+    const previousPathExt = process.env.PATHEXT;
+    if (platform === 'win32') process.env.PATHEXT = '.cmd';
     const versions = { [shim.toLowerCase()]: '1.19.0', [managed.toLowerCase()]: 'opencode v2.4.4' };
     const { runtime, state } = createRuntime({}, {
       homedir: () => home,
@@ -743,6 +747,8 @@ describe('OpenCode env runtime', () => {
 
     expect(runtime.ensureOpencodeCliEnv().toLowerCase()).toBe(managed.toLowerCase());
     expect(state.resolvedOpencodeBinarySource).toBe('managed-fallback');
+    if (previousPathExt === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = previousPathExt;
   });
 
   it('keeps the PATH pick when no managed install is supported', () => {
