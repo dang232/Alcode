@@ -40,18 +40,38 @@ export type AgentWorkspaceRequest = (input: string, init?: RuntimeFetchOptions) 
 export class AgentWorkspaceRequestError extends Error {
   readonly status: number;
   readonly code: string | null;
+  readonly details: Record<string, unknown> | null;
+  readonly issues: AgentWorkspaceIssue[];
 
-  constructor(message: string, status: number, code: string | null) {
+  constructor(
+    message: string,
+    status: number,
+    code: string | null,
+    details: Record<string, unknown> | null = null,
+    issues: AgentWorkspaceIssue[] = [],
+  ) {
     super(message);
     this.name = 'AgentWorkspaceRequestError';
     this.status = status;
     this.code = code;
+    this.details = details;
+    this.issues = issues;
   }
+}
+
+export interface AgentWorkspaceIssue {
+  path: Array<string | number>;
+  message: string;
 }
 
 const ErrorPayloadSchema = z.object({
   error: z.string().optional(),
   code: z.string().optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
+  issues: z.array(z.object({
+    path: z.array(z.union([z.string(), z.number()])).optional(),
+    message: z.string(),
+  }).passthrough()).optional(),
 });
 
 const TeamOptionSchema = z.object({
@@ -82,15 +102,35 @@ const requestHeaders = (directory: string, json: boolean): Headers => {
   return headers;
 };
 
-const readErrorMessage = async (response: Response): Promise<{ message: string; code: string | null }> => {
+const readErrorMessage = async (response: Response): Promise<{
+  message: string;
+  code: string | null;
+  details: Record<string, unknown> | null;
+  issues: AgentWorkspaceIssue[];
+}> => {
   const parsed = ErrorPayloadSchema.safeParse(await response.json().catch(() => null));
   if (parsed.success) {
+    const issues = (parsed.data.issues ?? []).map((issue) => ({
+      path: issue.path ?? [],
+      message: issue.message,
+    }));
+    const issueText = issues
+      .map((issue) => `${issue.path.join('.') || 'request'}: ${issue.message}`)
+      .join('; ');
+    const base = parsed.data.error ?? `Agent Workspace request failed (${response.status})`;
     return {
-      message: parsed.data.error ?? `Agent Workspace request failed (${response.status})`,
+      message: issueText ? `${base} - ${issueText}` : base,
       code: parsed.data.code ?? null,
+      details: parsed.data.details ?? null,
+      issues,
     };
   }
-  return { message: `Agent Workspace request failed (${response.status})`, code: null };
+  return {
+    message: `Agent Workspace request failed (${response.status})`,
+    code: null,
+    details: null,
+    issues: [],
+  };
 };
 
 export interface StartAgentWorkspaceRunOptions {
@@ -126,8 +166,8 @@ export const startAgentWorkspaceRun = async (
     cache: 'no-store',
   });
   if (!response.ok) {
-    const { message, code } = await readErrorMessage(response);
-    throw new AgentWorkspaceRequestError(message, response.status, code);
+    const { message, code, details, issues } = await readErrorMessage(response);
+    throw new AgentWorkspaceRequestError(message, response.status, code, details, issues);
   }
   const payload = StartResultSchema.safeParse(await response.json().catch(() => null));
   if (!payload.success) {
@@ -150,8 +190,8 @@ export const listAgentWorkspaceTeams = async (
     cache: 'no-store',
   });
   if (!response.ok) {
-    const { message, code } = await readErrorMessage(response);
-    throw new AgentWorkspaceRequestError(message, response.status, code);
+    const { message, code, details, issues } = await readErrorMessage(response);
+    throw new AgentWorkspaceRequestError(message, response.status, code, details, issues);
   }
   const payload = TeamListSchema.safeParse(await response.json().catch(() => null));
   if (!payload.success) {

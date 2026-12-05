@@ -65,6 +65,26 @@ describe('agent workspace start client', () => {
     });
   });
 
+  test('a failed start carries the server reason, code, details and field issues', async () => {
+    const request: AgentWorkspaceRequest = async () => jsonResponse({
+      error: 'the engine refused the start',
+      code: 'workspace_start_failed',
+      details: { agentName: 'workspace-software-architect' },
+      issues: [{ path: ['goal', 'objective'], message: 'is required' }],
+    }, 502);
+
+    const attempt = startAgentWorkspaceRun({ directory: '/repo', goal: 'Goal', teamId: null }, { request });
+
+    await expect(attempt).rejects.toBeInstanceOf(AgentWorkspaceRequestError);
+    await attempt.catch((error: AgentWorkspaceRequestError) => {
+      expect(error.code).toBe('workspace_start_failed');
+      expect(error.message).toContain('the engine refused the start');
+      expect(error.message).toContain('goal.objective: is required');
+      expect(error.details).toEqual({ agentName: 'workspace-software-architect' });
+      expect(error.issues).toEqual([{ path: ['goal', 'objective'], message: 'is required' }]);
+    });
+  });
+
   test('lists team options with stable ids', async () => {
     const request: AgentWorkspaceRequest = async () => jsonResponse({
       teams: [

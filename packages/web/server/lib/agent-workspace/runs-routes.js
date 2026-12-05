@@ -12,6 +12,7 @@ import express from 'express';
 import { z } from 'zod';
 import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
 import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
+import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
 import { applyWorkspaceDefaults } from './workspace-defaults.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
@@ -89,12 +90,24 @@ const errorMessage = (error) => (
   error instanceof Error ? error.message : 'workspace start failed'
 );
 
+// A workspace failure must say what actually went wrong. The code names the
+// failure class; details and issues carry the field-level evidence (the
+// rejected value, the missing project, the engine's refusal). A 5xx used to
+// replace the message with one generic sentence, which left the composer with
+// nothing to show beyond a status number.
+const errorDetails = (error) => {
+  const details = error instanceof Error ? error.details : null;
+  return details !== null && typeof details === 'object' && !Array.isArray(details) ? details : null;
+};
+
 const respondWithError = (res, error) => {
   const code = errorCode(error);
   const status = code === null ? 500 : (STATUS_BY_CODE[code] ?? 500);
   if (status >= 500) console.error(`[workspace-start] ${code ?? 'unexpected_error'}: ${errorMessage(error)}`);
-  const payload = { error: status >= 500 ? 'Workspace start failed' : errorMessage(error) };
+  const payload = { error: errorMessage(error) };
   if (code !== null) payload.code = code;
+  const details = errorDetails(error);
+  if (details !== null) payload.details = details;
   return res.status(status).json(payload);
 };
 
@@ -116,12 +129,37 @@ const anchorTitle = (goal) => {
  * - createAnchorSession({ directory, title }): canonical sessions.js root.
  */
 export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
-  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession } = dependencies;
+  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary } = dependencies;
   if (!(readSettings instanceof Function)
     || !(resolveWorkspaceDirectory instanceof Function)
     || !(getController instanceof Function)
     || !(createAnchorSession instanceof Function)) {
     return;
+  }
+
+  // ULW and mass-ulw runs take this agent instead of the chat's current one.
+  // Provisioning is lazy: the first run asks, the server creates the agent
+  // with its role prompt, and later runs reuse it untouched.
+  if (getAgentLibrary instanceof Function) {
+    app.get('/api/agent-workspace/ulw-agent', async (req, res) => {
+      try {
+        const settings = await readSettings().catch(() => null);
+        const defaultModel = settings?.workspaceSettings?.defaultModel;
+        const directory = typeof req.query.directory === 'string' && req.query.directory.trim().length > 0
+          ? req.query.directory
+          : undefined;
+        await ensureWorkspaceAgents({
+          agentLibrary: await getAgentLibrary(directory),
+          roles: [ULW_LEAD_ROLE],
+          pack: 'ulw',
+          packDisplayName: 'ULW',
+          defaultModel,
+        });
+        return res.json({ agentName: ULW_LEAD_AGENT });
+      } catch (error) {
+        return respondWithError(res, error);
+      }
+    });
   }
 
   app.post('/api/agent-workspace/runs', parseJsonBody, async (req, res) => {

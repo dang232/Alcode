@@ -164,6 +164,11 @@ export function useAgentWorkspaceComposer(input: {
     } catch (error) {
       if (error instanceof AgentWorkspaceRequestError && error.status === 404) {
         toast.error(t('chat.agentWorkspace.toast.unavailable'));
+      } else if (error instanceof AgentWorkspaceRequestError) {
+        // The server names the failure class and the concrete reason; show
+        // both instead of one generic sentence the person cannot act on.
+        const reason = error.code ? `${error.message} (${error.code})` : error.message;
+        toast.error(t('chat.agentWorkspace.toast.failedWithReason', { reason }));
       } else {
         toast.error(t('chat.agentWorkspace.toast.failed'));
       }

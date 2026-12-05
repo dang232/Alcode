@@ -3,7 +3,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerAuthAndAccessRoutes } from '../opencode/core-routes.js';
-import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
+import { WORKSPACE_CONTROLLER_ERROR_CODES, WorkspaceControllerError } from './controller.js';
 import { registerWorkspaceStartRoutes } from './runs-routes.js';
 
 const SETTINGS = () => ({
@@ -87,6 +87,28 @@ const makeApp = ({ settings = SETTINGS(), controller = makeController(), authori
 };
 
 describe('POST /api/agent-workspace/runs', () => {
+  it('reports the real failure message, code and details instead of a generic sentence', async () => {
+    const failing = {
+      async start() {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.startFailed,
+          'the engine refused the start: agent workspace-software-architect is not active',
+          { agentName: 'workspace-software-architect' },
+        );
+      },
+    };
+    const { app } = makeApp({ controller: failing });
+
+    const response = await request(app)
+      .post('/api/agent-workspace/runs')
+      .send({ goal: { objective: 'Ship the seam' } });
+
+    expect(response.status).toBe(502);
+    expect(response.body.code).toBe(WORKSPACE_CONTROLLER_ERROR_CODES.startFailed);
+    expect(response.body.error).toBe('the engine refused the start: agent workspace-software-architect is not active');
+    expect(response.body.details).toEqual({ agentName: 'workspace-software-architect' });
+  });
+
   it('applies workspace project, team and caps, then starts with a canonical anchor', async () => {
     const { app, controller, createAnchorSession, resolveWorkspaceDirectory } = makeApp();
 
