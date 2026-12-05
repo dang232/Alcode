@@ -191,7 +191,7 @@ describe('useAgentWorkspaceComposer', () => {
         await harness.latest.current?.launch();
       });
 
-      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls.length).toBe(1);
       const shown = String(spy.mock.calls[0]?.[0] ?? '');
       expect(shown).toContain('the engine refused the start');
       expect(shown).toContain('workspace_start_failed');
