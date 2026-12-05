@@ -114,7 +114,7 @@ const ROLE_DEFINITIONS = Object.freeze([
 
 export const SOFTWARE_ROLE_DEFINITIONS = ROLE_DEFINITIONS;
 
-export class SoftwarePackError extends Error {
+class SoftwarePackError extends Error {
   constructor(message, code, details) {
     super(message);
     this.name = 'SoftwarePackError';

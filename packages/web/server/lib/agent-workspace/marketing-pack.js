@@ -127,7 +127,7 @@ export const MARKETING_REQUIRED_INPUTS = Object.freeze(
     .map((deliverable) => Object.freeze({ ...deliverable })),
 );
 
-export class MarketingPackError extends Error {
+class MarketingPackError extends Error {
   constructor(message, code, details) {
     super(message);
     this.name = 'MarketingPackError';

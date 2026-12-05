@@ -113,7 +113,7 @@ export const RESEARCH_REQUIRED_INPUTS = Object.freeze(
   RESEARCH_DELIVERABLES.map((deliverable) => Object.freeze({ ...deliverable })),
 );
 
-export class ResearchPackError extends Error {
+class ResearchPackError extends Error {
   constructor(message, code, details) {
     super(message);
     this.name = 'ResearchPackError';

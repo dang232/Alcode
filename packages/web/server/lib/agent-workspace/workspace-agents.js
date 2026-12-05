@@ -23,7 +23,7 @@
 import { NATIVE_AGENT_MODEL_CHAINS } from '../agents/omo-native-catalog.bundle.js';
 import { asNonEmptyString } from '../shared/guards.js';
 
-export const WORKSPACE_AGENT_PREFIX = 'workspace';
+const WORKSPACE_AGENT_PREFIX = 'workspace';
 
 /** The agent every ULW / mass-ulw run session runs as, instead of the chat's agent. */
 export const ULW_LEAD_AGENT = 'workspace-ulw-lead';
@@ -45,7 +45,7 @@ export const ULW_LEAD_ROLE = Object.freeze({
   ].join(' '),
 });
 
-export class WorkspaceAgentProvisionError extends Error {
+class WorkspaceAgentProvisionError extends Error {
   constructor(message, code, details) {
     super(message);
     this.name = 'WorkspaceAgentProvisionError';

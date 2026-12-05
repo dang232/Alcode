@@ -142,7 +142,7 @@ export const FINANCE_REQUIRED_INPUTS = Object.freeze(
     .map((deliverable) => Object.freeze({ ...deliverable })),
 );
 
-export class FinancePackError extends Error {
+class FinancePackError extends Error {
   constructor(message, code, details) {
     super(message);
     this.name = 'FinancePackError';

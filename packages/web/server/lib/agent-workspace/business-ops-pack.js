@@ -108,7 +108,7 @@ export const BUSINESS_OPS_REQUIRED_INPUTS = Object.freeze(
   BUSINESS_OPS_DELIVERABLES.map((deliverable) => Object.freeze({ ...deliverable })),
 );
 
-export class BusinessOpsPackError extends Error {
+class BusinessOpsPackError extends Error {
   constructor(message, code, details) {
     super(message);
     this.name = 'BusinessOpsPackError';
