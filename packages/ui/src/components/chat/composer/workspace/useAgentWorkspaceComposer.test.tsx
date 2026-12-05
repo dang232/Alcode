@@ -7,27 +7,33 @@ import type { AgentWorkspaceStartInput, AgentWorkspaceStartResult } from '@/lib/
 
 type StartCall = AgentWorkspaceStartInput;
 
-const renderHarness = async (options: {
+type LatestWorkspaceRef = { current: AgentWorkspaceComposer | null };
+
+type HarnessOptions = {
   startRun: (input: StartCall) => Promise<AgentWorkspaceStartResult>;
   loadTeams?: (directory: string) => Promise<{ id: string; name: string; displayName?: string }[]>;
   initialMessage?: string;
-}) => {
+};
+
+const renderHarness = async (options: HarnessOptions) => {
   const { createRoot } = await import('react-dom/client');
   const { I18nProvider } = await import('@/lib/i18n');
   const { useAgentWorkspaceComposer } = await import('./useAgentWorkspaceComposer');
 
-  const latest: { current: AgentWorkspaceComposer | null } = { current: null };
+  const latest: LatestWorkspaceRef = { current: null };
   const Harness = () => {
     const [message, setMessage] = React.useState(options.initialMessage ?? '');
-    const workspace = useAgentWorkspaceComposer({
+    const baseInput = {
       enabled: true,
       draftOpen: true,
       draftProjectId: 'project',
       message,
       setMessage,
       startRun: options.startRun,
-      ...(options.loadTeams === undefined ? {} : { loadTeams: options.loadTeams }),
-    });
+    };
+    const workspace = useAgentWorkspaceComposer(
+      options.loadTeams === undefined ? baseInput : { ...baseInput, loadTeams: options.loadTeams },
+    );
     latest.current = workspace;
     return <span data-testid="message">{message}</span>;
   };
@@ -138,10 +144,10 @@ describe('useAgentWorkspaceComposer', () => {
     const { useUIStore } = await import('@/stores/useUIStore');
     useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
     useUIStore.setState({ agentWorkspaceComposerRequest: null });
-    const calls: StartCall[] = [];
+    let started = false;
     const harness = await renderHarness({
-      startRun: async (input) => {
-        calls.push(input);
+      startRun: async () => {
+        started = true;
         return { teamRunId: 'run-1' };
       },
       initialMessage: '   ',
@@ -157,7 +163,7 @@ describe('useAgentWorkspaceComposer', () => {
       await harness.latest.current?.launch();
     });
 
-    expect(calls).toHaveLength(0);
+    expect(started).toBe(false);
     expect(harness.latest.current?.isActive).toBe(true);
     expect(harness.latest.current?.isLaunching).toBe(false);
     await harness.cleanup();
