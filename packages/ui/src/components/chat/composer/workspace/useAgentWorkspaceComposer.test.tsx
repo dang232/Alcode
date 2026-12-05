@@ -1,5 +1,5 @@
 import React, { act } from 'react';
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 
 import type { AgentWorkspaceComposer } from './useAgentWorkspaceComposer';
@@ -167,6 +167,38 @@ describe('useAgentWorkspaceComposer', () => {
     expect(harness.latest.current?.isActive).toBe(true);
     expect(harness.latest.current?.isLaunching).toBe(false);
     await harness.cleanup();
+  });
+
+  test('a failed start shows the server reason and code in the toast', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { AgentWorkspaceRequestError } = await import('@/lib/agent-workspace/agentWorkspaceStart');
+    const { toast } = await import('@/components/ui');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const spy = spyOn(toast, 'error');
+    try {
+      const harness = await renderHarness({
+        startRun: async () => {
+          throw new AgentWorkspaceRequestError('the engine refused the start', 502, 'workspace_start_failed');
+        },
+        initialMessage: 'Ship it',
+      });
+      await act(async () => {
+        useUIStore.getState().requestAgentWorkspaceComposer();
+      });
+      await act(async () => {
+        await harness.latest.current?.launch();
+      });
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      const shown = String(spy.mock.calls[0]?.[0] ?? '');
+      expect(shown).toContain('the engine refused the start');
+      expect(shown).toContain('workspace_start_failed');
+      await harness.cleanup();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('teams load only after the advanced options open', async () => {
