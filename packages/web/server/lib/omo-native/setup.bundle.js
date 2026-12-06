@@ -44010,6 +44010,9 @@ function resolveBundledAgentsDir() {
     if (existsSync10(staged))
       return staged;
   }
+  const enginePackageAgents = join7(import.meta.dir, "..", "..", "..", "..", "omo-engine", "omo-opencode", "agents");
+  if (existsSync10(enginePackageAgents))
+    return enginePackageAgents;
   return join7(import.meta.dir, "..", "..", "agents");
 }
 function resolveAgentDefinitionPaths(paths, baseDir, containmentDir) {
