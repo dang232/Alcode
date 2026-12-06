@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { buildNativeAgentConfigMap, getNativeAgentModelGaps, NATIVE_AGENT_MODEL_CHAINS, OMO_NATIVE_AGENT_CONFIG } from '../agents/omo-native-catalog.bundle.js';
 import { isRecord, toMcpEntity } from './config-v2.js';
-import { appendManagedMcpServer, appendManagedPlugin, mergeManagedAgents } from './managed-plugin-config.js';
+import { appendManagedMcpServer, appendManagedPlugin, mergeManagedAgents, mergeManagedExperimental } from './managed-plugin-config.js';
 import { buildCapabilityDescriptor, descriptorForDirectory, resolveAllowedAgents, resolveCapabilityToken, resolveEffectiveAllowedAgents } from '../capability-api/runtime.js';
 
 export const MANAGED_CONFIG_FILE_NAME = 'opencode.managed.json';
@@ -20,6 +20,17 @@ export const ULW_MCP_SERVER_NAME = 'ulw';
  * `opencode.browser` still re-enables it, because that layer sits above ours.
  */
 const DISABLED_BUILTIN_PLUGINS = ['-opencode.browser'];
+
+/**
+ * Nesting depth for managed OpenCode children.
+ *
+ * Workspace runs sit one level deep already (the Team Lead's members are
+ * depth-1 subagents), so the default depth of 1 makes any member that fans
+ * out die with "Subagent depth limit reached". Depth 2 gives members one
+ * more level for helpers while keeping deeper nesting off. A project config
+ * sits above this managed layer and still wins on collision.
+ */
+export const MANAGED_SUBAGENT_DEPTH = 2;
 
 /**
  * The managed OpenCode config layer.
@@ -189,6 +200,7 @@ export const createManagedConfigRuntime = ({
       // via transform: they ship here as static entries keyed by lowercase
       // config-key ids (never display names).
       agent: { ...(await resolveNativeAgentMap()), ...userAgents },
+      experimental: { sub_agent_depth: MANAGED_SUBAGENT_DEPTH },
     }, null, 2)}\n`;
   };
 
@@ -292,6 +304,7 @@ export const createManagedConfigRuntime = ({
     }
     content = appendManagedMcpServer(content, ULW_MCP_SERVER_NAME, resolveUlwMcpEntry(), 'managed MCP server');
     content = mergeManagedAgents(content, { ...(await resolveNativeAgentMap()), ...(await readUserAgentMap()) }, 'managed agents');
+    content = mergeManagedExperimental(content, { sub_agent_depth: MANAGED_SUBAGENT_DEPTH }, 'managed experimental settings');
     return { ...childEnv, ...capabilityEnv(), OPENCODE_CONFIG_CONTENT: content, ...ulwStoreEnv() };
   };
 
