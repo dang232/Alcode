@@ -54,6 +54,27 @@ describe('agent workspace start client', () => {
     });
   });
 
+  test('a model override is forwarded trimmed, and omitted when blank', async () => {
+    const bodies: unknown[] = [];
+    const request: AgentWorkspaceRequest = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ teamRunId: 'run-3' });
+    };
+
+    await startAgentWorkspaceRun(
+      { directory: '/repo', goal: 'Ship it', teamId: null, model: '  test/override-model  ' },
+      { request },
+    );
+    await startAgentWorkspaceRun(
+      { directory: '/repo', goal: 'Ship it', teamId: null, model: '   ' },
+      { request },
+    );
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ model: 'test/override-model' });
+    expect(bodies[1]).not.toHaveProperty('model');
+  });
+
   test('a missing route is a named 404 error', async () => {
     const request: AgentWorkspaceRequest = async () => jsonResponse({ error: 'Not found' }, 404);
 

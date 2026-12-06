@@ -2441,7 +2441,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': '会话默认值',
   'settings.alcode.defaults.summaryPrefix': '新会话将默认使用：',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode 智能体默认值',
-  'settings.alcode.defaults.field.defaultModel': '默认模型',
+  'settings.alcode.defaults.field.defaultModel': '默认模型',   'settings.manage.workspace.modelTiers': '任务模型层级',
   'settings.alcode.defaults.field.defaultThinking': '默认思考模式',
   'settings.alcode.defaults.field.thinkingPlaceholder': '思考模式',
   'settings.alcode.defaults.field.defaultAgent': '默认智能体',

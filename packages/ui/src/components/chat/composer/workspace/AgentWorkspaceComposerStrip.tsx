@@ -3,6 +3,7 @@ import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n';
+import { ModelSelector } from '@/components/sections/agents/ModelSelector';
 import { cn } from '@/lib/utils';
 import type { AgentWorkspaceComposer } from './useAgentWorkspaceComposer';
 
@@ -27,6 +28,9 @@ export function AgentWorkspaceComposerStrip({
   const summary = selectedTeam
     ? t('chat.agentWorkspace.strip.summaryTeam', { team: selectedTeam.displayName ?? selectedTeam.name })
     : t('chat.agentWorkspace.strip.summaryAuto');
+  const modelSlash = workspace.model.indexOf('/');
+  const overrideProviderId = modelSlash <= 0 ? '' : workspace.model.slice(0, modelSlash);
+  const overrideModelId = modelSlash <= 0 ? '' : workspace.model.slice(modelSlash + 1);
 
   return (
     <div
@@ -110,7 +114,17 @@ export function AgentWorkspaceComposerStrip({
           <dl className="grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
             <div className="flex flex-col">
               <dt className="typography-micro font-semibold text-foreground">{t('chat.agentWorkspace.advanced.modelTitle')}</dt>
-              <dd className="typography-micro text-muted-foreground">{t('chat.agentWorkspace.advanced.modelAuto')}</dd>
+              {workspace.model === '' ? (
+                <dd className="typography-micro text-muted-foreground">{t('chat.agentWorkspace.advanced.modelAuto')}</dd>
+              ) : null}
+              <dd>
+                <ModelSelector
+                  providerId={overrideProviderId}
+                  modelId={overrideModelId}
+                  onChange={(providerId, modelId) => workspace.setModel(providerId !== '' && modelId !== '' ? `${providerId}/${modelId}` : '')}
+                  dropdownPortalToBody
+                />
+              </dd>
               <dd className="typography-micro text-muted-foreground/80">{t('chat.agentWorkspace.advanced.modelHint')}</dd>
             </div>
             <div className="flex flex-col">

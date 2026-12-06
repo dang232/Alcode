@@ -61,6 +61,7 @@ test('saves workspace defaults through the settings owner and reloads them witho
       name: 'Old workspace', description: '', icon: 'sparkles', defaultProjectId: '', defaultModel: '',
       defaultVariant: '', defaultTeam: '', defaultWorkflow: '', maxParallelMembers: 4, maxTokens: 0,
       maxCostUsd: 0, outputDirectory: '', outputFormat: 'markdown', notifications: true, mcpServerNames: [],
+      modelTiers: { simple: '', mid: '', extreme: '' },
     },
   };
   await act(async () => {
@@ -125,6 +126,7 @@ test('shows a failure status when the settings owner rejects the save', async ()
               name: 'Old workspace', description: '', icon: 'sparkles', defaultProjectId: '', defaultModel: '',
               defaultVariant: '', defaultTeam: '', defaultWorkflow: '', maxParallelMembers: 4, maxTokens: 0,
               maxCostUsd: 0, outputDirectory: '', outputFormat: 'markdown', notifications: true, mcpServerNames: [],
+              modelTiers: { simple: '', mid: '', extreme: '' },
             },
           })}
           saveSettings={async () => { throw new Error('settings owner refused'); }}

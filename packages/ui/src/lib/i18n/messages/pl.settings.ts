@@ -1487,7 +1487,7 @@ export const settingsDict = {
   'settings.alcode.about.title': 'O Alcode',
   'settings.alcode.about.toast.latestVersion': 'Używasz najnowszej wersji',
   'settings.alcode.defaults.field.defaultAgent': 'Domyślny Agent',
-  'settings.alcode.defaults.field.defaultModel': 'Domyślny Model',
+  'settings.alcode.defaults.field.defaultModel': 'Domyślny Model',   'settings.manage.workspace.modelTiers': 'Poziomy modeli zadań',
   'settings.alcode.defaults.field.defaultThinking': 'Domyślne Myślenie',
   'settings.alcode.defaults.field.openFilesPreview': 'Otwieraj pliki z podglądem w trybie podglądu',
   'settings.alcode.defaults.field.openFilesPreviewAria': 'Otwieraj pliki z podglądem w trybie podglądu',

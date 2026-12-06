@@ -27,6 +27,8 @@ export interface AgentWorkspaceStartInput {
   goal: string;
   /** Null means Auto: the controller selects and persists the team. */
   teamId: string | null;
+  /** Optional run-bind `provider/model` override; null/empty means the workspace default. */
+  model?: string | null;
 }
 
 export interface AgentWorkspaceStartResult {
@@ -142,6 +144,7 @@ interface StartRequestBody {
   goal: { objective: string };
   auto: boolean;
   team?: { teamId: string };
+  model?: string;
 }
 
 const buildStartRequestBody = (input: AgentWorkspaceStartInput): StartRequestBody => {
@@ -151,6 +154,8 @@ const buildStartRequestBody = (input: AgentWorkspaceStartInput): StartRequestBod
     auto: input.teamId === null,
   };
   if (input.teamId !== null) body.team = { teamId: input.teamId };
+  const model = input.model?.trim();
+  if (model) body.model = model;
   return body;
 };
 

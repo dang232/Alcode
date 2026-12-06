@@ -201,6 +201,39 @@ describe('useAgentWorkspaceComposer', () => {
     }
   });
 
+  test('a conversational start shows guidance and keeps the composer open', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { AgentWorkspaceRequestError } = await import('@/lib/agent-workspace/agentWorkspaceStart');
+    const { toast } = await import('@/components/ui');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const infoSpy = spyOn(toast, 'info');
+    const errorSpy = spyOn(toast, 'error');
+    try {
+      const harness = await renderHarness({
+        startRun: async () => {
+          throw new AgentWorkspaceRequestError('This looks like a greeting or a smoke test', 422, 'workspace_conversational_input');
+        },
+        initialMessage: 'hi',
+      });
+      await act(async () => {
+        useUIStore.getState().requestAgentWorkspaceComposer();
+      });
+      await act(async () => {
+        await harness.latest.current?.launch();
+      });
+
+      expect(infoSpy.mock.calls.length).toBe(1);
+      expect(errorSpy.mock.calls.length).toBe(0);
+      expect(harness.latest.current?.isActive).toBe(true);
+      await harness.cleanup();
+    } finally {
+      infoSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
   test('teams load only after the advanced options open', async () => {
     const { useProjectsStore } = await import('@/stores/useProjectsStore');
     const { useUIStore } = await import('@/stores/useUIStore');

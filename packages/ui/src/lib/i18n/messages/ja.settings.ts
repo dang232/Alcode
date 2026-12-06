@@ -2474,7 +2474,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': 'Session デフォルト',
   'settings.alcode.defaults.summaryPrefix': '新しい Session は以下で開始されます:',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode Agent デフォルト',
-  'settings.alcode.defaults.field.defaultModel': 'デフォルトモデル',
+  'settings.alcode.defaults.field.defaultModel': 'デフォルトモデル',   'settings.manage.workspace.modelTiers': 'タスクモデル階層',
   'settings.alcode.defaults.field.defaultThinking': 'デフォルト思考',
   'settings.alcode.defaults.field.thinkingPlaceholder': '思考',
   'settings.alcode.defaults.field.defaultAgent': 'デフォルト Agent',

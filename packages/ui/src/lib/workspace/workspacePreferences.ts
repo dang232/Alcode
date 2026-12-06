@@ -18,6 +18,7 @@ export interface WorkspacePreferences {
   outputFormat: WorkspaceOutputFormat;
   notifications: boolean;
   mcpServerNames: string[];
+  modelTiers: { simple: string; mid: string; extreme: string };
 }
 
 export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = Object.freeze({
@@ -36,9 +37,17 @@ export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = Object.freeze
   outputFormat: 'markdown',
   notifications: true,
   mcpServerNames: [],
+  modelTiers: { simple: '', mid: '', extreme: '' },
 });
 
 const boundedText = (max: number) => z.string().trim().transform((value) => value.slice(0, max));
+
+const modelTierSchema = boundedText(300).catch('');
+const modelTiersSchema = z.object({
+  simple: modelTierSchema,
+  mid: modelTierSchema,
+  extreme: modelTierSchema,
+}).catch(DEFAULT_WORKSPACE_PREFERENCES.modelTiers);
 
 const workspacePreferencesSchema = z.object({
   name: boundedText(120).catch(DEFAULT_WORKSPACE_PREFERENCES.name),
@@ -56,6 +65,7 @@ const workspacePreferencesSchema = z.object({
   outputFormat: z.enum(['markdown', 'json', 'files']).catch(DEFAULT_WORKSPACE_PREFERENCES.outputFormat),
   notifications: z.boolean().catch(DEFAULT_WORKSPACE_PREFERENCES.notifications),
   mcpServerNames: z.array(z.string().trim()).transform((entries) => [...entries.filter(Boolean)].slice(0, 64)).catch(DEFAULT_WORKSPACE_PREFERENCES.mcpServerNames),
+  modelTiers: modelTiersSchema,
 }).partial();
 
 export type WorkspacePreferencesInput = z.input<typeof workspacePreferencesSchema>;

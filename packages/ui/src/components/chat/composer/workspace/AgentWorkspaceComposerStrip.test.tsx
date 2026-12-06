@@ -13,6 +13,8 @@ const workspaceState = (overrides: Partial<AgentWorkspaceComposer>): AgentWorksp
   teams: [],
   teamsStatus: 'idle',
   setTeamId: () => undefined,
+  model: '',
+  setModel: () => undefined,
   exit: () => undefined,
   toggleAdvanced: () => undefined,
   launch: async () => null,
@@ -29,6 +31,9 @@ describe('AgentWorkspaceComposerStrip', () => {
       document: dom.document,
       navigator: dom.navigator,
       localStorage: dom.localStorage,
+      Element: dom.Element,
+      HTMLElement: dom.HTMLElement,
+      Event: dom.Event,
       IS_REACT_ACT_ENVIRONMENT: true,
     });
   });
@@ -69,6 +74,7 @@ describe('AgentWorkspaceComposerStrip', () => {
 
     expect(container.querySelector('[data-agent-workspace-advanced]')).not.toBeNull();
     expect(container.textContent).toContain('Each agent\'s own model');
+    expect(container.textContent).toContain('resolves a model for every team member');
     const autoRadio = container.querySelector<HTMLInputElement>('input[type="radio"]');
     expect(autoRadio?.checked).toBe(true);
 

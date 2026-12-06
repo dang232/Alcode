@@ -146,6 +146,20 @@ export const ManageWorkspaceSettingsPage: React.FC<ManageWorkspaceSettingsPagePr
           <SettingsFieldRow label={t('settings.alcode.defaults.field.defaultModel')}>
             <Input data-workspace-field="defaultModel" value={preferences.defaultModel} onChange={(event) => update('defaultModel', event.target.value)} placeholder="provider/model" disabled={status === 'saving'} />
           </SettingsFieldRow>
+          <SettingsFieldRow label={t('settings.manage.workspace.modelTiers')}>
+            <div className="flex flex-col gap-1.5">
+              {(['simple', 'mid', 'extreme'] as const).map((tier) => (
+                <Input
+                  key={tier}
+                  data-workspace-field={`modelTier.${tier}`}
+                  value={preferences.modelTiers[tier]}
+                  onChange={(event) => update('modelTiers', { ...preferences.modelTiers, [tier]: event.target.value })}
+                  placeholder={`${tier} — provider/model`}
+                  disabled={status === 'saving'}
+                />
+              ))}
+            </div>
+          </SettingsFieldRow>
           <SettingsFieldRow label={t('settings.manage.workspace.defaultVariant')}>
             <Input data-workspace-field="defaultVariant" value={preferences.defaultVariant} onChange={(event) => update('defaultVariant', event.target.value)} placeholder="high" disabled={status === 'saving'} />
           </SettingsFieldRow>

@@ -46,6 +46,7 @@ export function useAgentWorkspaceComposer(input: {
   const [active, setActive] = React.useState(false);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const [teamId, setTeamId] = React.useState<string | null>(null);
+  const [model, setModel] = React.useState('');
   const [teams, setTeams] = React.useState<AgentWorkspaceTeamOption[]>([]);
   const [teamsStatus, setTeamsStatus] = React.useState<AgentWorkspaceTeamsStatus>('idle');
   const [teamsDirectory, setTeamsDirectory] = React.useState<string | null>(null);
@@ -67,6 +68,7 @@ export function useAgentWorkspaceComposer(input: {
     setActive(false);
     setAdvancedOpen(false);
     setTeamId(null);
+    setModel('');
   }, [draftOpen, enabled]);
 
   // Launcher entry points ask through the UI store, the same way parallel
@@ -78,6 +80,7 @@ export function useAgentWorkspaceComposer(input: {
     setActive(true);
     setAdvancedOpen(false);
     setTeamId(null);
+    setModel('');
     if (request.prompt) setMessage(request.prompt);
   }, [draftOpen, enabled, request, setMessage]);
 
@@ -119,6 +122,7 @@ export function useAgentWorkspaceComposer(input: {
     setActive(false);
     setAdvancedOpen(false);
     setTeamId(null);
+    setModel('');
   }, []);
 
   const toggleAdvanced = React.useCallback(() => {
@@ -148,7 +152,10 @@ export function useAgentWorkspaceComposer(input: {
     launchingRef.current = true;
     setIsLaunching(true);
     try {
-      const result = await startRun({ directory: project.path, goal, teamId });
+      const input: AgentWorkspaceStartInput = { directory: project.path, goal, teamId };
+      const trimmedModel = model.trim();
+      if (trimmedModel !== '') input.model = trimmedModel;
+      const result = await startRun(input);
       setMessage('');
       setActive(false);
       setAdvancedOpen(false);
@@ -164,6 +171,8 @@ export function useAgentWorkspaceComposer(input: {
     } catch (error) {
       if (error instanceof AgentWorkspaceRequestError && error.status === 404) {
         toast.error(t('chat.agentWorkspace.toast.unavailable'));
+      } else if (error instanceof AgentWorkspaceRequestError && error.code === 'workspace_conversational_input') {
+        toast.info(error.message);
       } else if (error instanceof AgentWorkspaceRequestError) {
         // The server names the failure class and the concrete reason; show
         // both instead of one generic sentence the person cannot act on.
@@ -177,7 +186,7 @@ export function useAgentWorkspaceComposer(input: {
       launchingRef.current = false;
       setIsLaunching(false);
     }
-  }, [active, draftProjectId, setMessage, startRun, t, teamId]);
+  }, [active, draftProjectId, model, setMessage, startRun, t, teamId]);
 
   return {
     isActive: active,
@@ -185,6 +194,8 @@ export function useAgentWorkspaceComposer(input: {
     canStart: active && !isLaunching && message.trim().length > 0 && projectDirectory !== null,
     advancedOpen,
     teamId,
+    model,
+    setModel,
     teams,
     teamsStatus,
     setTeamId,
