@@ -39,7 +39,7 @@ import { registerAgentLibraryRoutes } from '../agent-workspace/routes.js';
 import { registerAgentLifecycleRoutes } from '../agent-workspace/lifecycle-routes.js';
 import { createWorkspaceTeamRegistry } from '../agent-workspace/teams.js';
 import { registerWorkspaceTeamRoutes } from '../agent-workspace/teams-routes.js';
-import { registerWorkspaceRunViewRoutes } from '../agent-workspace/run-view.js';
+import { createWorkspaceRunViewService, registerWorkspaceRunViewRoutes } from '../agent-workspace/run-view.js';
 import { registerWorkspaceApprovalRoutes } from '../agent-workspace/approvals-routes.js';
 import { registerWorkspaceUsageRoutes } from '../agent-workspace/usage-routes.js';
 import { createWorkspaceWorkflowRegistry } from '../agent-workspace/workflows.js';
@@ -788,13 +788,18 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     }
 
     // Like usage, the run view reads the coordinator-owned team state root.
-    // Without that dependency the route stays absent instead of guessing it.
-    if (getWorkspaceRunViewService instanceof Function) {
-      registerWorkspaceRunViewRoutes(app, {
-        getViewService: getWorkspaceRunViewService,
-        resolveOptionalProjectDirectory,
-      });
-    }
+    // The coordinator never supplied that service, so the route stayed absent
+    // and every run view 404'd while the run itself was live. Fall back to
+    // this module's own workspace state root — the same root the controller
+    // writes — instead of guessing, and keep a coordinator override working
+    // when one is ever supplied.
+    const getWorkspaceRunViewServiceOrRoot = getWorkspaceRunViewService instanceof Function
+      ? getWorkspaceRunViewService
+      : async () => createWorkspaceRunViewService({ stateDir: workspaceStateDir });
+    registerWorkspaceRunViewRoutes(app, {
+      getViewService: getWorkspaceRunViewServiceOrRoot,
+      resolveOptionalProjectDirectory,
+    });
 
     // Consequential actions (push/merge/deploy/send/pay/trade/destructive data changes) are gated
     // by the shared host approval authority. The route exists only with the host auth guard, the
