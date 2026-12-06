@@ -176,6 +176,17 @@ describe('POST /api/agent-workspace/runs', () => {
     });
   });
 
+  it('forwards a request model override to the controller', async () => {
+    const { app, controller } = makeApp();
+
+    const response = await request(app)
+      .post('/api/agent-workspace/runs')
+      .send({ goal: { objective: 'Ship the seam' }, auto: true, model: 'test/request-model' });
+
+    expect(response.status).toBe(201);
+    expect(controller.starts[0]).toMatchObject({ model: 'test/request-model' });
+  });
+
   it('keeps an explicit request team and caps over workspace defaults', async () => {
     const { app, controller } = makeApp();
 
@@ -286,6 +297,29 @@ describe('POST /api/agent-workspace/runs', () => {
     expect(response.status).toBe(422);
     expect(response.body.code).toBe(WORKSPACE_CONTROLLER_ERROR_CODES.invalidRequest);
     expect(createAnchorSession).not.toHaveBeenCalled();
+  });
+
+  it('maps conversational input to 422 with a named code, not a 502 gap', async () => {
+    const controller = {
+      async start() {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.conversationalInput,
+          'This looks like a greeting or a smoke test, not a workspace task. Describe the goal to work on, or select a team explicitly.',
+          { selectionCode: 'auto_selection_conversational' },
+        );
+      },
+    };
+    const { app } = makeApp({ controller });
+
+    const response = await request(app)
+      .post('/api/agent-workspace/runs')
+      .send({ goal: { objective: 'hi' } });
+
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({
+      code: WORKSPACE_CONTROLLER_ERROR_CODES.conversationalInput,
+    });
+    expect(response.body.error).toContain('greeting');
   });
 
   it('is mounted behind the existing /api auth guard', async () => {

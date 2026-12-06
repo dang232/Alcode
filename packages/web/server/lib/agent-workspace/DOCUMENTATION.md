@@ -1313,6 +1313,62 @@ created library specialist and turns a gap into a named, visible error. The
 caller opens AI HR, completes the lifecycle, and the next Auto selection finds
 the specialist.
 
+### Why conversational input is rejected before scoring instead of selecting a team
+
+The composer is a run launcher, not chat: without a gate every greeting
+became a team-selection attempt, burned an AI HR search, and died as a gap.
+The gate (`intent.js`) matches only whole inputs that normalize to known
+small-talk or smoke-test patterns, so `hi, build me an api` still takes the
+strict path. A conversational goal returns a named 422 with guidance, never
+touches the registry, library or AI HR, and never creates a session — the
+pack thresholds stay untouched and no unrelated team is silently assigned.
+
+### Why the run model is a bind-time override instead of a library rewrite
+
+Workspace agents are provisioned once and reused untouched, so a pack roster
+pinned an unavailable catalog model keeps killing runs even after the person
+sets a workspace default model. Re-provisioning on every start would break
+the never-overwrite roster promise. The controller therefore applies the
+request model (or the workspace default) to the lead and member bindings of
+that run only; snapshots, definitions and other runs are unchanged, and the
+request snapshot records which model the run used.
+
+### Why the run view falls back to the controller's state root
+
+The run view route stayed absent because its service was coordinator-owned
+and the coordinator never supplied it, so every run view 404'd while the run
+itself was live. The state root owner is the feature-routes module that also
+builds the controller, so the route now falls back to a view service on that
+same root and keeps honoring a coordinator-supplied service if one ever
+arrives. No guessed roots: a missing run still 404s as before.
+
+### Why goal shapes adapt the stage list instead of one fixed workflow
+
+The software pack materializes its whole 7-stage delivery workflow for every
+auto-matched goal, so an analysis goal paid for isolated worktrees, two
+implementers and an integration stage it never used. `shape.js` +
+`shape-stages.js` keep the pack as the source of roles and resolve the shape
+(analyze / small / full / secops) into a member subset plus a planner-shaped
+plan; `full` and every ambiguous or unmatched goal fall through to the
+untouched default. The classifier is deterministic whole-input matching with
+a reason per verdict, the same family as the conversational gate, so a wrong
+shape is always explainable and never a silent downgrade. Selection, models
+and sidecar contracts are unchanged; the shaped reason is appended to the
+selection record.
+
+### Why shaped runs keep the engine gates instead of a new guard
+
+The engine-side ordinary-completion gate and
+`evaluateWorkspaceQualityGate` (stale-tree blocking, evidence freshness,
+independent review, follow-up tasks) already apply to every workspace run
+through the team adapter's task path, and the shaped tasks carry the same
+gate duties in their acceptance criteria (a failed check blocks review and
+delivery, REQUEST_CHANGES blocks delivery, push/merge only after explicit
+user approval). Building a second per-stage gate in the controller would
+duplicate the engine's decision and drift from it; the full per-stage bridge
+(controller, adapter, capture binding, approval authority) stays scoped
+follow-up work until a stage-level capture binding is designed.
+
 ### Why the Business Operations review is a gate over the artifact store
 
 The pack already writes every map, assumption, estimate and plan as an

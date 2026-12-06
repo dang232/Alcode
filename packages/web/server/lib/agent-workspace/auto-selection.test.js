@@ -27,6 +27,7 @@ import { installResearchPack } from './research-pack.js';
 import { installSoftwarePack , SOFTWARE_ROLE_DEFINITIONS } from './software-pack.js';
 import { createWorkspaceTeamRegistry } from './teams.js';
 import { createWorkspaceWorkflowRegistry } from './workflows.js';
+import { createWorkspaceRunViewService } from './run-view.js';
 
 const NOW = 1_800_000_000_000;
 const HASH = 'a'.repeat(64);
@@ -513,5 +514,208 @@ describe('Auto team selection', () => {
       details: { selectionCode: AUTO_SELECTION_ERROR_CODES.gap },
     });
     expect(fake.creates()).toHaveLength(0);
+  });
+});
+
+describe('run model override', () => {
+  const softwareGoal = () => goal('Build a REST API with integration tests');
+
+  const createdModels = () => fake.creates().map((call) => call.input.model);
+
+  it('binds the workspace default model to an auto-selected pack run', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+
+    await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-model-default',
+      goal: softwareGoal(),
+      workspace: { defaultModel: 'test/override-model' },
+    });
+
+    const models = createdModels();
+    expect(models.length).toBeGreaterThan(0);
+    for (const model of models) {
+      expect(model).toMatchObject({ providerID: 'test', id: 'override-model' });
+    }
+  });
+
+  it('prefers the request model over the workspace default model', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+
+    await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-model-request',
+      goal: softwareGoal(),
+      model: 'test/request-model',
+      workspace: { defaultModel: 'test/workspace-model' },
+    });
+
+    const models = createdModels();
+    expect(models.length).toBeGreaterThan(0);
+    for (const model of models) {
+      expect(model).toMatchObject({ providerID: 'test', id: 'request-model' });
+    }
+  });
+
+  it('rejects a malformed model without creating a session', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+
+    await expect(controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-model-malformed',
+      goal: softwareGoal(),
+      model: 'no-slash-here',
+    })).rejects.toMatchObject({ code: WORKSPACE_CONTROLLER_ERROR_CODES.invalidRequest });
+    expect(fake.creates()).toHaveLength(0);
+  });
+});
+
+describe('run view readability', () => {
+  it('reads a started auto run through the view service on the same state root', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-view-readable',
+      goal: goal('Build a REST API with integration tests'),
+    });
+
+    const view = await createWorkspaceRunViewService({ stateDir: root }).read(result.teamRunId, {
+      directory: workspace,
+      anchorSessionId: 'ses_anchor',
+    });
+
+    expect(view.run.status).toBeDefined();
+    expect(view.run.goal.objective).toContain('Build a REST API');
+    expect(view.tasks.length).toBeGreaterThan(0);
+  });
+});
+
+describe('shape-adaptive runs', () => {
+  const agentFor = (role) => SOFTWARE_ROLE_DEFINITIONS.find((entry) => entry.key === role).agentName;
+  const createdAgents = () => new Set(fake.creates().map((call) => call.input.agent));
+
+  it('runs analysis goals with recon, totalize and review only', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-shape-analyze',
+      goal: goal('Analyze the repository structure and report the modules'),
+    });
+
+    expect(result.selection.packs).toEqual(['software']);
+    expect(result.selection.reason).toContain("Shaped 'analyze'");
+    expect(result.members.map((member) => member.name).sort()).toEqual(['architect', 'reviewer']);
+    expect(result.taskIds).toHaveLength(3);
+    const agents = createdAgents();
+    expect(agents.has(agentFor('architect'))).toBe(true);
+    expect(agents.has(agentFor('reviewer'))).toBe(true);
+    expect(agents.has(agentFor('implementer-api'))).toBe(false);
+    expect(agents.has(agentFor('implementer-ui'))).toBe(false);
+    expect(agents.has(agentFor('tester'))).toBe(false);
+  });
+
+  it('runs a UI-bound small goal with one implementer and no integrate stage', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-shape-small-ui',
+      goal: goal('Fix the typo in the login screen component of the frontend'),
+    });
+
+    expect(result.members.map((member) => member.name).sort())
+      .toEqual(['architect', 'implementer-ui', 'reviewer', 'tester']);
+    expect(result.taskIds).toHaveLength(5);
+    const agents = createdAgents();
+    expect(agents.has(agentFor('implementer-ui'))).toBe(true);
+    expect(agents.has(agentFor('implementer-api'))).toBe(false);
+  });
+
+  it('runs an API-bound small goal with the backend implementer', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-shape-small-api',
+      goal: goal('Fix the null check in the database migration endpoint in one function of the backend API'),
+    });
+
+    expect(result.members.map((member) => member.name).sort())
+      .toEqual(['architect', 'implementer-api', 'reviewer', 'tester']);
+    expect(result.taskIds).toHaveLength(5);
+  });
+
+  it('keeps the full workflow when no implementer wins the small goal', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-shape-tie',
+      goal: goal('Fix the typo in the frontend service'),
+    });
+
+    expect(result.selection.reason).not.toContain('Shaped');
+    expect(result.members).toHaveLength(5);
+    expect(result.taskIds).toHaveLength(7);
+  });
+
+  it('binds tier models per member from the workspace model tiers', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-shape-tiers',
+      goal: goal('Fix the typo in the frontend component'),
+      workspace: { modelTiers: { simple: 'test/simple-model', mid: 'test/mid-model', extreme: 'test/extreme-model' } },
+    });
+
+    const modelByAgent = new Map();
+    for (const call of fake.creates()) {
+      modelByAgent.set(call.input.agent, call.input.model);
+    }
+    expect(modelByAgent.get(agentFor('implementer-ui'))).toMatchObject({ providerID: 'test', id: 'mid-model' });
+    expect(modelByAgent.get(agentFor('architect'))).toMatchObject({ providerID: 'test', id: 'mid-model' });
+    expect(modelByAgent.get(agentFor('tester'))).toMatchObject({ providerID: 'test', id: 'simple-model' });
+    expect(modelByAgent.get(agentFor('reviewer'))).toMatchObject({ providerID: 'test', id: 'mid-model' });
+  });
+
+  it('leaves an explicit team whole even for an analysis goal', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'explicit-shape-analyze',
+      goal: goal('Analyze the repository structure and report the modules'),
+      auto: true,
+      team: { teamId: teamRegistry.teamIdForName('software') },
+    });
+
+    expect(result.selection.mode).toBe('explicit');
+    expect(result.members).toHaveLength(5);
+    expect(result.taskIds).toHaveLength(7);
+  });
+
+  it('carries gate evidence duties on shaped tasks instead of trusting self-reports', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    const result = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-shape-small-verify',
+      goal: goal('Fix the typo in the frontend component'),
+    });
+
+    const { listTeamTasks } = await import('../../../../omo-engine/omo-opencode/src/team/tasks.ts');
+    const { resolveTeamRuntimeConfig } = await import('../../../../omo-engine/omo-opencode/src/team/runtime.ts');
+    const config = resolveTeamRuntimeConfig(root, {
+      maxMembers: 8,
+      maxParallelMembers: 4,
+      maxWallClockMinutes: 60,
+    }).config;
+    const tasks = await listTeamTasks({ teamRunId: result.teamRunId, config });
+    const criteriaOf = (key) => {
+      const task = tasks.find((entry) => taskKeys(entry) === key);
+      return task === undefined ? null : task.metadata?.acceptanceCriteria ?? [];
+    };
+    function taskKeys(entry) {
+      return entry.metadata?.taskKey ?? String(entry.id);
+    }
+
+    expect(criteriaOf('verify')).toContain('a failed or missing check blocks review and delivery');
+    expect(criteriaOf('review')).toContain('REQUEST_CHANGES blocks delivery');
+    expect(criteriaOf('deliver')).toContain('push or merge happens only after explicit user approval');
   });
 });

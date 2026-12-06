@@ -104,6 +104,17 @@ export const applyWorkspaceDefaults = ({ request, workspaceSettings } = {}) => {
       applied.push('mcpServerNames');
     }
   }
+  if (isPlainObject(settings.modelTiers)) {
+    const tiers = {};
+    for (const tier of ['simple', 'mid', 'extreme']) {
+      const value = nonEmptyString(settings.modelTiers[tier]);
+      if (value !== undefined) tiers[tier] = value;
+    }
+    if (Object.keys(tiers).length > 0) {
+      workspace.modelTiers = Object.freeze(tiers);
+      applied.push('modelTiers');
+    }
+  }
   if (Object.keys(workspace).length > 0) resolved.workspace = Object.freeze(workspace);
 
   return Object.freeze({ request: resolved, applied: Object.freeze(applied) });

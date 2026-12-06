@@ -63,6 +63,7 @@ import {
   buildWorkspaceRunEvent,
   buildWorkspaceTaskSnapshotEvent,
 } from './events.js';
+import { classifyWorkspaceIntent } from './intent.js';
 import {
   WORKSPACE_ISOLATION_ERROR_CODES,
   declareWorkspaceBaseline,
@@ -70,6 +71,7 @@ import {
   prepareWorkspaceIsolation,
 } from './isolation.js';
 import { createWorkspaceSession } from './sessions.js';
+import { resolveShapePlan } from './shape-stages.js';
 import { toAgentSnapshotRecordContent } from './snapshots.js';
 import { createSharedEnvironmentSessionClient } from './tool-environment.js';
 import {
@@ -102,6 +104,7 @@ export const WORKSPACE_CONTROLLER_ERROR_CODES = Object.freeze({
   runCorrupt: 'workspace_run_corrupt',
   unknownRuntimeStatus: 'unknown_team_runtime_status',
   autoSelectionFailed: 'workspace_auto_selection_failed',
+  conversationalInput: 'workspace_conversational_input',
   plannerUnavailable: 'workspace_planner_unavailable',
   startFailed: 'workspace_start_failed',
 });
@@ -111,6 +114,7 @@ export const AUTO_SELECTION_ERROR_CODES = Object.freeze({
   unavailable: 'auto_selection_unavailable',
   packUnavailable: 'auto_selection_pack_unavailable',
   ambiguous: 'auto_selection_ambiguous',
+  conversational: 'auto_selection_conversational',
   gap: 'auto_selection_gap',
   leaderUnavailable: 'auto_selection_leader_unavailable',
   noRelevantRole: 'auto_selection_no_relevant_role',
@@ -276,6 +280,11 @@ const TeamSelectionSchema = z.object({
 
 const WorkspaceStartDefaultsSchema = z.object({
   defaultModel: NonEmptyStringSchema.optional(),
+  modelTiers: z.object({
+    simple: NonEmptyStringSchema.optional(),
+    mid: NonEmptyStringSchema.optional(),
+    extreme: NonEmptyStringSchema.optional(),
+  }).strict().optional(),
   defaultVariant: NonEmptyStringSchema.optional(),
   defaultWorkflow: NonEmptyStringSchema.optional(),
   outputDirectory: NonEmptyStringSchema.optional(),
@@ -294,6 +303,7 @@ const StartRequestSchema = z.object({
   lead: BindingSchema.optional(),
   team: TeamSelectionSchema.optional(),
   auto: z.boolean().optional(),
+  model: NonEmptyStringSchema.optional(),
   caps: CapsSchema.optional(),
   baselineId: IdSchema.optional(),
   integrationCandidateId: IdSchema.optional(),
@@ -356,6 +366,7 @@ const TaskPlanSchema = z.object({
   baselineId: IdSchema.optional(),
   integrationCandidateId: IdSchema.optional(),
   workflow: WorkflowTaskPlanSchema.optional(),
+  tier: z.enum(['simple', 'mid', 'extreme']).optional(),
   blocks: z.array(IdSchema).default([]),
   blockedBy: z.array(IdSchema).default([]),
 }).strict();
@@ -638,6 +649,31 @@ export const buildWorkspaceSelection = (input) => {
 
 const haveTeamRegistry = (input) => isPlainObject(input.teamRegistry)
   && isFunctionValue(input.teamRegistry.resolveRunTeam);
+
+/**
+ * A run-bind model override: `{ providerID, modelID }` from a `provider/model`
+ * string. The library snapshots stay pinned; only this run's lead and member
+ * bindings use the override, so a stale or missing catalog model (or a later
+ * workspace default) never kills a run and never rewrites another run.
+ */
+const parseRunModel = (value, label) => {
+  const text = asNonEmptyString(value);
+  if (text === null) return null;
+  const slash = text.indexOf('/');
+  if (slash <= 0 || slash === text.length - 1) {
+    throw invalidRequest(`${label} must be a provider/model binding like 'anthropic/claude-opus-4-5'`);
+  }
+  return { providerID: text.slice(0, slash), modelID: text.slice(slash + 1) };
+};
+
+const applyRunModelOverride = (teamRun, model) => {
+  const binding = { providerID: model.providerID, modelID: model.modelID };
+  teamRun.lead = { ...teamRun.lead, model: { ...binding } };
+  teamRun.members = teamRun.members.map((member) => ({ ...member, model: { ...binding } }));
+  const models = {};
+  for (const member of teamRun.members) models[member.key] = { ...binding };
+  teamRun.models = models;
+};
 
 const packTeamSelection = async (input, scored, goal) => {
   const pack = scored.pack;
@@ -926,7 +962,8 @@ const aiHrTeamSelection = async (input, objective, now) => {
  * Multiple qualified packs produce one mixed team of only the roles whose
  * hints match the goal, with one leader and at most one shared reviewer. A goal
  * with no qualified pack goes to AI HR; a gap or ambiguity is a named error,
- * never a solo run.
+ * never a solo run. Conversational input (greetings, small talk, smoke tests)
+ * is rejected before scoring; it never reaches AI HR and never selects a team.
  */
 export async function selectWorkspaceTeam(input = {}) {
   const objective = asNonEmptyString(input.goal?.objective);
@@ -934,6 +971,12 @@ export async function selectWorkspaceTeam(input = {}) {
     throw new AutoTeamSelectionError(
       AUTO_SELECTION_ERROR_CODES.invalidGoal,
       'Auto team selection requires a non-empty goal objective',
+    );
+  }
+  if (classifyWorkspaceIntent(objective).kind === 'conversational') {
+    throw new AutoTeamSelectionError(
+      AUTO_SELECTION_ERROR_CODES.conversational,
+      'This looks like a greeting or a smoke test, not a workspace task. Describe the goal to work on, or select a team explicitly.',
     );
   }
   const now = isFunctionValue(input.now) ? input.now : Date.now;
@@ -1037,6 +1080,31 @@ function validatePlan(plan, input) {
     return task;
   });
 }
+
+const TIER_RANK = Object.freeze({ simple: 0, mid: 1, extreme: 2 });
+
+/**
+ * Bind per-difficulty tier models to the plan members: each member's model
+ * resolves to the tier model of its HARDEST assigned task. A tier with no
+ * configured model falls back to that member's existing binding (run model
+ * override or pinned definition), never to a guess.
+ */
+const applyTierModels = (plan, tiers) => {
+  if (!isPlainObject(tiers)) return;
+  const hardestByOwner = new Map();
+  for (const task of plan.tasks) {
+    if (task.tier === undefined) continue;
+    const current = hardestByOwner.get(task.owner);
+    if (current === undefined || TIER_RANK[task.tier] > TIER_RANK[current]) hardestByOwner.set(task.owner, task.tier);
+  }
+  for (const member of plan.team.members) {
+    const tier = hardestByOwner.get(member.name);
+    if (tier === undefined) continue;
+    const tierModel = parseRunModel(tiers[tier], `${tier} tier model`);
+    if (tierModel === null) continue;
+    member.model = { ...member.model, providerID: tierModel.providerID, modelID: tierModel.modelID };
+  }
+};
 
 function buildTeamSpec(plan) {
   try {
@@ -1595,6 +1663,16 @@ export function createWorkspaceController(deps = {}) {
       });
     } catch (error) {
       if (error instanceof WorkspaceControllerError) throw error;
+      if (error instanceof AutoTeamSelectionError && error.code === AUTO_SELECTION_ERROR_CODES.conversational) {
+        throw attachCause(
+          new WorkspaceControllerError(
+            WORKSPACE_CONTROLLER_ERROR_CODES.conversationalInput,
+            error.message,
+            { selectionCode: error.code },
+          ),
+          error,
+        );
+      }
       if (error instanceof AutoTeamSelectionError) {
         throw attachCause(
           new WorkspaceControllerError(
@@ -1692,6 +1770,8 @@ export function createWorkspaceController(deps = {}) {
     }
 
     const autoRequested = request.team === undefined && request.lead === undefined;
+    const runModel = parseRunModel(request.model, 'model')
+      ?? parseRunModel(request.workspace?.defaultModel, 'workspace default model');
     let teamRun = null;
     let autoSelection = null;
     if (request.team !== undefined) {
@@ -1714,6 +1794,25 @@ export function createWorkspaceController(deps = {}) {
         leader: teamRun.lead,
         members: teamRun.members,
         now,
+      });
+    }
+    if (teamRun !== null && runModel !== null) applyRunModelOverride(teamRun, runModel);
+    const shapePlan = teamRun !== null && autoSelection !== null
+      ? resolveShapePlan({ teamRun, goal: request.goal })
+      : null;
+    if (shapePlan !== null) {
+      teamRun = shapePlan.teamRun;
+      selectionRecord = buildWorkspaceSelection({
+        mode: autoSelection.mode,
+        source: autoSelection.source,
+        reason: `${autoSelection.reason} Shaped '${shapePlan.shape.kind}': ${shapePlan.shape.reason}`,
+        teamId: teamRun.team.id,
+        packs: [...(autoSelection.packs ?? [])],
+        matchedSignals: [...(autoSelection.matchedSignals ?? [])],
+        leader: teamRun.lead,
+        members: teamRun.members,
+        now,
+        ...(autoSelection.teamSnapshotId !== undefined ? { teamSnapshotId: autoSelection.teamSnapshotId } : {}),
       });
     }
     // Resolve the exact workflow version and its routing before a session is
@@ -1793,6 +1892,9 @@ export function createWorkspaceController(deps = {}) {
         };
       }
       let rawPlan;
+      if (shapePlan !== null) {
+        rawPlan = shapePlan.rawPlan;
+      } else {
       try {
         rawPlan = await deps.planner(plannerInput);
       } catch (error) {
@@ -1813,6 +1915,7 @@ export function createWorkspaceController(deps = {}) {
           ),
           error,
         );
+      }
       }
 
       const parsedPlan = invalidInput(
@@ -1847,6 +1950,7 @@ export function createWorkspaceController(deps = {}) {
         maxMembers: configBundle.bounds.maxMembers,
         maxTasks: request.caps?.maxTasks ?? Number.MAX_SAFE_INTEGER,
       });
+      applyTierModels(plan, request.workspace?.modelTiers);
     } else {
       plan = invalidInput(
         PlanSchema,
