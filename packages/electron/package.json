@@ -145,10 +145,6 @@
         "filter": [
           "**/*"
         ]
-      },
-      {
-        "from": "../omo-engine",
-        "to": "omo-engine"
       }
     ],
     "afterPack": "scripts/after-pack.cjs",
