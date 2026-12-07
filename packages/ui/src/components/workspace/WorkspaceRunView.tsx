@@ -3,7 +3,9 @@ import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import type { IconName } from '@/components/icon/icons';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { toast } from '@/components/ui/toast';
 import type { I18nKey } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -39,6 +41,7 @@ import {
 } from '@/lib/workspace/workspaceLabels';
 import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/events';
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
+import { steerWorkspaceLead } from '@/lib/workspace/workspaceSteerApi';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -143,6 +146,82 @@ export function WorkspaceRunView(): React.ReactNode {
         directory={open.directory}
         anchorSessionId={open.anchorSessionId}
       />
+    </div>
+  );
+}
+
+/**
+ * Steer the Team Lead from the run menu: one typed instruction appended to
+ * the lead session's turn. The lead is the only promptable actor in a run —
+ * member sessions are subagents and stay closed to prompting.
+ */
+function SteerLeadControl({ leadSessionId, directory }: { leadSessionId: string | null; directory: string }): React.ReactNode {
+  const { t } = useI18n();
+  const [open, setOpen] = React.useState(false);
+  const [text, setText] = React.useState('');
+  const [sending, setSending] = React.useState(false);
+
+  if (leadSessionId === null) return null;
+
+  const submit = async () => {
+    if (sending || text.trim().length === 0) return;
+    setSending(true);
+    try {
+      await steerWorkspaceLead({ leadSessionId, directory, text });
+      toast.success(t('workspace.view.steer.sent'));
+      setText('');
+      setOpen(false);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      toast.error(t('workspace.view.steer.failed', { detail }));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="shrink-0"
+        onClick={() => setOpen(true)}
+        data-workspace-steer-open=""
+      >
+        <Icon name="route" className="size-4" aria-hidden="true" />
+        {t('workspace.view.steer')}
+      </Button>
+    );
+  }
+
+  return (
+    <div className="flex shrink-0 items-center gap-2" data-workspace-steer-input="">
+      <Input
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') void submit();
+          if (event.key === 'Escape') setOpen(false);
+        }}
+        placeholder={t('workspace.view.steer.placeholder')}
+        disabled={sending}
+        autoFocus
+        className="h-7 w-64"
+      />
+      <Button size="sm" onClick={() => void submit()} disabled={sending || text.trim().length === 0}>
+        {sending ? <Spinner className="size-4" /> : null}
+        {t('workspace.view.steer.send')}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setOpen(false)}
+        disabled={sending}
+        aria-label={t('workspace.view.steer.cancel')}
+        title={t('workspace.view.steer.cancel')}
+      >
+        <Icon name="close" className="size-4" aria-hidden="true" />
+      </Button>
     </div>
   );
 }
@@ -320,6 +399,10 @@ export function WorkspaceRunViewBody({
               ) : null}
             </div>
           </div>
+          <SteerLeadControl
+            leadSessionId={teamLead?.sessionId ?? null}
+            directory={directory}
+          />
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1" data-workspace-actors-summary="true">
