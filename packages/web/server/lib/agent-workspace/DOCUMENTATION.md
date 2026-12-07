@@ -1369,6 +1369,18 @@ duplicate the engine's decision and drift from it; the full per-stage bridge
 (controller, adapter, capture binding, approval authority) stays scoped
 follow-up work until a stage-level capture binding is designed.
 
+### Why the lead gets a prior-runs brief instead of fresh amnesia
+
+Runs are isolated by design — one run per anchor, fresh sessions, no history
+import — but the person's history showed four anonymous 'analize repo' runs
+where each new lead opened knowing nothing about what the last one found. The
+controller now reads the run sidecars on its own state root and appends a
+bounded prior-runs block (same project directory only, newest first, the
+started run excluded, unreadable sidecars counted as warnings) to the lead
+prompt. It stays deterministic — no model call, no memory store, the same
+sidecar the run view reads — and a failed read never blocks a start; the run
+just opens without the brief.
+
 ### Why the Business Operations review is a gate over the artifact store
 
 The pack already writes every map, assumption, estimate and plan as an
