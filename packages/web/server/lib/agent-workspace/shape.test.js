@@ -6,6 +6,8 @@ describe('classifyWorkspaceShape', () => {
   it.each([
     'Analyze the I:/df_test workspace and report the structure',
     'analize the repo',
+    'anhalize repo',
+    'anlayze the repo structure',
     'analize the repo, then tell me the structure',
     'Research competitors in the EDR market',
     'How does session resumption work here?',

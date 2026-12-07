@@ -142,6 +142,60 @@ const stemToken = (token) => (
 
 const matchesAnyToken = (tokens, set) => tokens.some((token) => set.has(token) || set.has(stemToken(token)));
 
+const isOneEditApart = (left, right) => {
+  if (left === right) return true;
+  const lengthDelta = Math.abs(left.length - right.length);
+  if (lengthDelta > 1) return false;
+  if (left.length === right.length) {
+    let edits = 0;
+    let i = 0;
+    while (i < left.length) {
+      if (left[i] === right[i]) {
+        i += 1;
+        continue;
+      }
+      edits += 1;
+      if (edits > 1) return false;
+      // An adjacent transposition (anlayze -> analyze) is one keystroke slip.
+      if (left[i] === right[i + 1] && left[i + 1] === right[i]) {
+        i += 2;
+        continue;
+      }
+      i += 1;
+    }
+    return edits <= 1;
+  }
+  const [shorter, longer] = left.length < right.length ? [left, right] : [right, left];
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < shorter.length && j < longer.length) {
+    if (shorter[i] === longer[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    edits += 1;
+    if (edits > 1) return false;
+    j += 1;
+  }
+  return edits + (longer.length - j) <= 1;
+};
+
+// The research verbs people actually type drift into typos (analize,
+// anhalize, anlayze), so the analyze family also accepts a one-edit neighbor
+// of its core verbs — close enough that the intent is unambiguous, and the
+// core verbs are long and distinctive enough that unrelated words stay
+// outside the neighborhood.
+const ANALYZE_DISTANCE_STEMS = Object.freeze(['analyze', 'analise', 'analize', 'research', 'investigate', 'audit', 'survey', 'compare', 'explain', 'summarize']);
+
+const matchesAnalyzeToken = (tokens) => tokens.some((token) => {
+  const stem = stemToken(token);
+  if (ANALYZE_TOKENS.has(token) || ANALYZE_TOKENS.has(stem)) return true;
+  if (token.length < 5) return false;
+  return ANALYZE_DISTANCE_STEMS.some((stemVerb) => isOneEditApart(token, stemVerb) || isOneEditApart(stem, stemVerb));
+});
+
 /**
  * Classify one workspace goal objective into a run shape.
  *
@@ -159,7 +213,7 @@ export const classifyWorkspaceShape = (objective) => {
   if (secops) {
     return { kind: KIND_SECOPS, reason: 'the goal names defensive security or reversing work, so the full skeleton runs with sec-ops duties' };
   }
-  const analyzes = matchesAnyPhrase(normalized, ANALYZE_PHRASES) || matchesAnyToken(tokens, ANALYZE_TOKENS);
+  const analyzes = matchesAnyPhrase(normalized, ANALYZE_PHRASES) || matchesAnalyzeToken(tokens);
   const changes = matchesAnyToken(tokens, CHANGE_TOKENS);
   if (analyzes && changes) {
     return { kind: KIND_FULL, reason: 'the goal mixes research and change language, so the full chain runs instead of guessing' };
