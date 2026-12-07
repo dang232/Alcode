@@ -2306,7 +2306,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': '工作階段預設值',
   'settings.alcode.defaults.summaryPrefix': '新工作階段將預設使用：',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode agent 預設',
-  'settings.alcode.defaults.field.defaultModel': '預設模型',   'settings.manage.workspace.modelTiers': '工作模型層級',
+  'settings.alcode.defaults.field.defaultModel': '預設模型',   'settings.manage.workspace.modelTiers': '工作模型層級',   'settings.manage.workspace.tier.simple': '簡單',   'settings.manage.workspace.tier.mid': '中等',   'settings.manage.workspace.tier.extreme': '困難',
   'settings.alcode.defaults.field.defaultThinking': '預設思考模式',
   'settings.alcode.defaults.field.thinkingPlaceholder': '思考模式',
   'settings.alcode.defaults.field.defaultAgent': '預設 Agent',

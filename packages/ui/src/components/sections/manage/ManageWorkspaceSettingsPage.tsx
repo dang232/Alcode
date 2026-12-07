@@ -179,12 +179,18 @@ export const ManageWorkspaceSettingsPage: React.FC<ManageWorkspaceSettingsPagePr
           <SettingsFieldRow label={t('settings.manage.workspace.modelTiers')}>
             <div className="flex flex-col gap-1.5">
               {(['simple', 'mid', 'extreme'] as const).map((tier) => (
-                <ModelBindingSelect
-                  key={tier}
-                  value={preferences.modelTiers[tier]}
-                  onChange={(value) => update('modelTiers', { ...preferences.modelTiers, [tier]: value })}
-                  disabled={status === 'saving'}
-                />
+                <div key={tier} className="flex items-center gap-2">
+                  <span className="w-16 shrink-0 typography-micro font-semibold text-foreground" data-workspace-field={`tierLabel.${tier}`}>
+                    {t(`settings.manage.workspace.tier.${tier}`)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <ModelBindingSelect
+                      value={preferences.modelTiers[tier]}
+                      onChange={(value) => update('modelTiers', { ...preferences.modelTiers, [tier]: value })}
+                      disabled={status === 'saving'}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
           </SettingsFieldRow>

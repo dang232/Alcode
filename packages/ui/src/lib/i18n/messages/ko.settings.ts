@@ -2441,7 +2441,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': '세션 기본값',
   'settings.alcode.defaults.summaryPrefix': '새 세션은 다음으로 시작됩니다:',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode 에이전트 기본값',
-  'settings.alcode.defaults.field.defaultModel': '기본 모델',   'settings.manage.workspace.modelTiers': '작업 모델 등급',
+  'settings.alcode.defaults.field.defaultModel': '기본 모델',   'settings.manage.workspace.modelTiers': '작업 모델 등급',   'settings.manage.workspace.tier.simple': '쉬움',   'settings.manage.workspace.tier.mid': '중간',   'settings.manage.workspace.tier.extreme': '어려움',
   'settings.alcode.defaults.field.defaultThinking': '기본 Thinking',
   'settings.alcode.defaults.field.thinkingPlaceholder': 'Thinking',
   'settings.alcode.defaults.field.defaultAgent': '기본 에이전트',

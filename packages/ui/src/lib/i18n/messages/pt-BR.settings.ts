@@ -2036,7 +2036,7 @@ export const settingsDict = {
   'settings.openchamber.defaults.title': 'Session defaults',
   'settings.openchamber.defaults.summaryPrefix': 'New sessions will start with:',
   'settings.openchamber.defaults.summaryOpenCodeDefault': 'OpenCode agent default',
-  'settings.openchamber.defaults.field.defaultModel': 'Default model',   'settings.manage.workspace.modelTiers': 'Níveis de modelo de tarefas',
+  'settings.openchamber.defaults.field.defaultModel': 'Default model',   'settings.manage.workspace.modelTiers': 'Níveis de modelo de tarefas',   'settings.manage.workspace.tier.simple': 'Fácil',   'settings.manage.workspace.tier.mid': 'Médio',   'settings.manage.workspace.tier.extreme': 'Difícil',
   'settings.openchamber.defaults.field.defaultThinking': 'Default thinking',
   'settings.openchamber.defaults.field.thinkingPlaceholder': 'Thinking',
   'settings.openchamber.defaults.field.defaultAgent': 'Default agent',
