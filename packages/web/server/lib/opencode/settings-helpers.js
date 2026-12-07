@@ -204,6 +204,7 @@ export const createSettingsHelpers = (dependencies) => {
     outputDirectory: z.string().trim().transform((value) => value.slice(0, 2000)),
   };
   const WORKSPACE_OUTPUT_FORMAT_SCHEMA = z.enum(['markdown', 'json', 'files']);
+  const WORKSPACE_TIER_MODEL_SCHEMA = z.string().trim().transform((value) => value.slice(0, 300));
   const WORKSPACE_INTEGER_SCHEMA = z.number().int().min(1).max(64);
   const WORKSPACE_NUMBER_SCHEMA = z.number().refine(Number.isFinite).min(0).max(Number.MAX_SAFE_INTEGER);
   const WORKSPACE_MCP_SCHEMA = z.array(z.string().trim()).transform((entries) => [...new Set(entries.filter(Boolean))].slice(0, 64));
@@ -228,6 +229,16 @@ export const createSettingsHelpers = (dependencies) => {
     if (notifications.success) result.notifications = notifications.data;
     const mcp = WORKSPACE_MCP_SCHEMA.safeParse(value.mcpServerNames);
     if (mcp.success) result.mcpServerNames = mcp.data;
+    // Task-tier models ride inside workspaceSettings; a tier left empty stays
+    // unset, and the whole key is omitted when no tier carries a model.
+    if (isPlainObject(value.modelTiers)) {
+      const tiers = {};
+      for (const tier of ['simple', 'mid', 'extreme']) {
+        const parsed = WORKSPACE_TIER_MODEL_SCHEMA.safeParse(value.modelTiers[tier]);
+        if (parsed.success && parsed.data.length > 0) tiers[tier] = parsed.data;
+      }
+      if (Object.keys(tiers).length > 0) result.modelTiers = tiers;
+    }
     return Object.keys(result).length > 0 ? result : undefined;
   };
 
