@@ -2,6 +2,7 @@ import React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ModelSelector } from '@/components/sections/agents/ModelSelector';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
@@ -39,6 +40,31 @@ const fromSettings = (settings: DesktopSettings | null): WorkspacePreferences =>
   ...DEFAULT_WORKSPACE_PREFERENCES,
   ...(settings?.workspaceSettings ?? {}),
 });
+
+/**
+ * The agent form's model editor bound to a `provider/model` string: blank
+ * means not set, so the workspace default chain (defaultModel, pinned agent
+ * model) applies. Fetched providers and models come from the same live
+ * catalog the composer picker uses.
+ */
+const ModelBindingSelect: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}> = ({ value, onChange, disabled = false }) => {
+  const slash = value.indexOf('/');
+  const providerId = slash <= 0 ? '' : value.slice(0, slash);
+  const modelId = slash <= 0 ? '' : value.slice(slash + 1);
+  return (
+    <div className={disabled ? 'pointer-events-none opacity-60' : undefined}>
+      <ModelSelector
+        providerId={providerId}
+        modelId={modelId}
+        onChange={(providerID, modelID) => onChange(providerID !== '' && modelID !== '' ? `${providerID}/${modelID}` : '')}
+      />
+    </div>
+  );
+};
 
 export const ManageWorkspaceSettingsPage: React.FC<ManageWorkspaceSettingsPageProps> = ({
   loadSettings,
@@ -144,17 +170,19 @@ export const ManageWorkspaceSettingsPage: React.FC<ManageWorkspaceSettingsPagePr
             </Select>
           </SettingsFieldRow>
           <SettingsFieldRow label={t('settings.alcode.defaults.field.defaultModel')}>
-            <Input data-workspace-field="defaultModel" value={preferences.defaultModel} onChange={(event) => update('defaultModel', event.target.value)} placeholder="provider/model" disabled={status === 'saving'} />
+            <ModelBindingSelect
+              value={preferences.defaultModel}
+              onChange={(value) => update('defaultModel', value)}
+              disabled={status === 'saving'}
+            />
           </SettingsFieldRow>
           <SettingsFieldRow label={t('settings.manage.workspace.modelTiers')}>
             <div className="flex flex-col gap-1.5">
               {(['simple', 'mid', 'extreme'] as const).map((tier) => (
-                <Input
+                <ModelBindingSelect
                   key={tier}
-                  data-workspace-field={`modelTier.${tier}`}
                   value={preferences.modelTiers[tier]}
-                  onChange={(event) => update('modelTiers', { ...preferences.modelTiers, [tier]: event.target.value })}
-                  placeholder={`${tier} — provider/model`}
+                  onChange={(value) => update('modelTiers', { ...preferences.modelTiers, [tier]: value })}
                   disabled={status === 'saving'}
                 />
               ))}
