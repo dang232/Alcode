@@ -675,6 +675,33 @@ describe('shape-adaptive runs', () => {
     expect(modelByAgent.get(agentFor('reviewer'))).toMatchObject({ providerID: 'test', id: 'mid-model' });
   });
 
+  it('hands the next run a brief of the prior runs in the same project', async () => {
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
+    await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-prior-first',
+      goal: goal('Analyze the repository structure and report the modules'),
+      start: { directory: workspace },
+    });
+    fake.seed({ id: 'ses_anchor2', agent: 'anchor', model: { providerID: 'test', id: 'anchor-model' } });
+
+    await controller.start({
+      anchorSessionId: 'ses_anchor2',
+      key: 'auto-prior-second',
+      goal: goal('Analyze the repository structure and report the modules'),
+      start: { directory: workspace },
+    });
+
+    const leadCreates = fake.creates().filter((call) => call.input.agent === 'workspace-software-team-lead');
+    const secondLeadId = leadCreates[leadCreates.length - 1].id;
+    const secondLeadHistory = fake.sessions.get(secondLeadId).history;
+    const briefMessage = secondLeadHistory.find(
+      (message) => message.type === 'user' && String(message.text).includes('Prior workspace runs in this project'),
+    );
+    expect(briefMessage).toBeDefined();
+    expect(String(briefMessage.text)).toContain('Analyze the repository structure');
+  });
+
   it('leaves an explicit team whole even for an analysis goal', async () => {
     const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake });
     const result = await controller.start({

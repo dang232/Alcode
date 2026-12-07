@@ -72,6 +72,7 @@ import {
 } from './isolation.js';
 import { createWorkspaceSession } from './sessions.js';
 import { resolveShapePlan } from './shape-stages.js';
+import { collectPriorRuns, formatPriorRunsBlock } from './run-history.js';
 import { toAgentSnapshotRecordContent } from './snapshots.js';
 import { createSharedEnvironmentSessionClient } from './tool-environment.js';
 import {
@@ -1837,7 +1838,23 @@ export function createWorkspaceController(deps = {}) {
     const leadTitle = teamRun === null
       ? `workspace Team Lead: ${request.goal.id ?? 'goal'}`
       : `workspace Team Lead: ${teamRun.team.name}`;
-    const leadPrompt = teamRun === null
+    let priorRunsBlock = '';
+    if (teamRun !== null) {
+      try {
+        const priorRuns = await collectPriorRuns({
+          stateDir,
+          directory: workspaceDirectory,
+          excludeTeamRunId: teamRunId,
+        });
+        priorRunsBlock = formatPriorRunsBlock(priorRuns);
+        if (priorRuns.skipped > 0) {
+          runWarnings.push(`${priorRuns.skipped} prior run sidecar(s) were unreadable and left out of the brief`);
+        }
+      } catch {
+        runWarnings.push('the prior-runs brief could not be read; the lead starts without it');
+      }
+    }
+    let leadPrompt = teamRun === null
       ? [
         `You are the visible Team Lead for this workspace goal: ${request.goal.objective}`,
         'Classify the goal, choose the smallest team that can complete it, and define the tasks with owners and acceptance criteria.',
@@ -1847,6 +1864,9 @@ export function createWorkspaceController(deps = {}) {
         `You are the visible Team Lead for workspace team '${teamRun.team.name}': ${request.goal.objective}`,
         'Coordinate the ordered team members. The controller has materialized the team from its pinned definitions; reply with the structured plan requested for any additional tasks.',
       ].join('\n\n');
+    if (priorRunsBlock !== '') {
+      leadPrompt = `${leadPrompt}\n\n${priorRunsBlock}`;
+    }
 
     const leadInput = {
       openCodeSessionClient: wrappedClient,
