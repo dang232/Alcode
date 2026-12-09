@@ -12,6 +12,7 @@ const makeApp = () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alcode-room-routes-'));
   roots.push(stateDir);
   const prompts = [];
+  const broadcasts = [];
   const app = express();
   registerWorkspaceStartRoutes(app, {
     readSettings: async () => ({}),
@@ -22,8 +23,12 @@ const makeApp = () => {
     promptSession: async ({ sessionId, text, delivery }) => {
       prompts.push({ sessionId, text, delivery });
     },
+    broadcastRoomEntry: (teamRunId, entry) => {
+      broadcasts.push({ teamRunId, entry });
+    },
   });
   app.locals.prompts = prompts;
+  app.locals.broadcasts = broadcasts;
   app.locals.stateDir = stateDir;
   return app;
 };
@@ -105,6 +110,16 @@ describe('workspace room routes', () => {
     const retry = await request(app).post(`/api/agent-workspace/runs/${RUN}/room`).send(message());
     expect(retry.status).toBe(200);
     expect(app.locals.prompts.length).toBe(first);
+    expect(app.locals.broadcasts).toHaveLength(1);
+  });
+
+  test('a stored line is announced on the global socket exactly once', async () => {
+    const app = makeApp();
+    seedRoster(app.locals.stateDir);
+    await request(app).post(`/api/agent-workspace/runs/${RUN}/room`).send(message());
+    expect(app.locals.broadcasts).toEqual([
+      { teamRunId: RUN, entry: expect.objectContaining({ messageId: 'm1', text: 'hi team' }) },
+    ]);
   });
 
   test('the limit keeps the newest entries', async () => {

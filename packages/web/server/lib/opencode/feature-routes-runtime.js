@@ -859,6 +859,10 @@ export const createFeatureRoutesRuntime = (dependencies) => {
         text: `[room] ${text}`,
         delivery,
       }),
+      broadcastRoomEntry: (teamRunId, entry) => broadcastGlobalUiEvent({
+        type: 'alcode:workspace.room.updated',
+        properties: { teamRunId, entry },
+      }),
       createAnchorSession: ({ directory, title }) => createWorkspaceAnchorSession({
         openCodeSessionClient: capabilityClient,
         workspaceDirectory: directory,

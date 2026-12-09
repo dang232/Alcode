@@ -158,7 +158,7 @@ const anchorTitle = (goal) => {
  * - createAnchorSession({ directory, title }): canonical sessions.js root.
  */
 export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
-  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary, stateDir, promptSession } = dependencies;
+  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary, stateDir, promptSession, broadcastRoomEntry } = dependencies;
   if (!(readSettings instanceof Function)
     || !(resolveWorkspaceDirectory instanceof Function)
     || !(getController instanceof Function)
@@ -207,6 +207,9 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
     app.post('/api/agent-workspace/runs/:teamRunId/room', parseJsonBody, async (req, res) => {
       try {
         const { entry, duplicate } = appendRoomEntry(stateDir, req.params.teamRunId, req.body ?? {});
+        if (!duplicate && typeof broadcastRoomEntry === 'function') {
+          broadcastRoomEntry(req.params.teamRunId, entry);
+        }
         if (duplicate || typeof promptSession !== 'function') {
           return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
         }
