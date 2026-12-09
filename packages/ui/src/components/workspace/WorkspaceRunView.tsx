@@ -709,56 +709,48 @@ const readRoomHeight = (teamRunId: string): number => {
 
 const ROOM_LIVE_LIMIT = 200;
 
+// Selectors must return the store's own references: a fresh array on every
+// call defeats useSyncExternalStore's snapshot check and loops the render.
 const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]): RoomEntry[] => {
-  const ids = React.useMemo(() => participants.map((participant) => participant.sessionId), [participants]);
-  const names = React.useMemo(
-    () => new Map(participants.map((participant) => [participant.sessionId, participant.name])),
-    [participants],
-  );
-  const rows = useDirectorySync(
-    React.useCallback((state) => {
-      const entries: RoomEntry[] = [];
-      for (const sessionId of ids) {
-        const messages = state.message[sessionId] ?? [];
-        for (const message of messages.slice(-ROOM_LIVE_LIMIT)) {
-          if (message.role !== 'user' && message.role !== 'assistant') continue;
-          const parts = state.part[message.id] ?? [];
-          const text = parts
-            .filter((part) => part.type === 'text')
-            .map((part) => part.text)
-            .join('\n')
-            .trim();
-          if (text.length === 0) continue;
-          entries.push({
-            participant: message.role === 'user' ? 'user' : names.get(sessionId) ?? 'member',
-            isUser: message.role === 'user',
-            text,
-            at: message.time.created,
-          });
-        }
+  const messagesBySession = useDirectorySync(React.useCallback((state) => state.message, []), directory);
+  const partsById = useDirectorySync(React.useCallback((state) => state.part, []), directory);
+  return React.useMemo(() => {
+    const entries: RoomEntry[] = [];
+    for (const participant of participants) {
+      const messages = messagesBySession?.[participant.sessionId] ?? [];
+      for (const message of messages.slice(-ROOM_LIVE_LIMIT)) {
+        if (message.role !== 'user' && message.role !== 'assistant') continue;
+        const parts = partsById?.[message.id] ?? [];
+        const text = parts
+          .filter((part) => part.type === 'text')
+          .map((part) => part.text)
+          .join('\n')
+          .trim();
+        if (text.length === 0) continue;
+        entries.push({
+          participant: message.role === 'user' ? 'user' : participant.name,
+          isUser: message.role === 'user',
+          text,
+          at: message.time.created,
+        });
       }
-      return entries.sort((left, right) => left.at - right.at);
-    }, [ids, names]),
-    directory,
-  );
-  return rows ?? [];
+    }
+    return entries.sort((left, right) => left.at - right.at);
+  }, [messagesBySession, partsById, participants]);
 };
 
 const useRoomTyping = (directory: string, participants: RoomParticipant[]): string[] => {
-  const names = useDirectorySync(
-    React.useCallback(
-      (state) =>
-        participants
-          .filter((participant) => {
-            const status = state.session_status[participant.sessionId];
-            return status !== undefined && status.type !== 'idle';
-          })
-          .map((participant) => participant.name),
-      [participants],
-    ),
-    directory,
+  const statuses = useDirectorySync(React.useCallback((state) => state.session_status, []), directory);
+  return React.useMemo(
+    () =>
+      participants
+        .filter((participant) => {
+          const status = statuses?.[participant.sessionId];
+          return status !== undefined && status.type !== 'idle';
+        })
+        .map((participant) => participant.name),
+    [participants, statuses],
   );
-  return names ?? [];
 };
 
 const formatRoomTime = (at: number): string => {

@@ -33,9 +33,11 @@ describe('room event path', () => {
 
     const state = draft();
     expect(applyWorkspaceEvent(state, events[0])).toBe(true);
-    expect(Object.values(state.workspace.room)).toEqual([
-      expect.objectContaining({ teamRunId: RUN, messageId: 'm1', text: 'the baseline is wrong' }),
-    ]);
+    expect(Object.values(state.workspace.room)).toHaveLength(1);
+    const [row] = Object.values(state.workspace.room);
+    expect(row.teamRunId).toBe(RUN);
+    expect(row.messageId).toBe('m1');
+    expect(row.text).toBe('the baseline is wrong');
   });
 
   test('the same line twice is one row, and a second line appends', () => {
