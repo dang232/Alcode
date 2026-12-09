@@ -54,6 +54,27 @@ describe('agent workspace start client', () => {
     });
   });
 
+  test('an intent id is forwarded for retry idempotency, and omitted when absent', async () => {
+    const bodies: unknown[] = [];
+    const request: AgentWorkspaceRequest = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ teamRunId: 'run-4' });
+    };
+
+    await startAgentWorkspaceRun(
+      { directory: '/repo', goal: 'Ship it', teamId: null, intentId: 'intent-abc-123456' },
+      { request },
+    );
+    await startAgentWorkspaceRun(
+      { directory: '/repo', goal: 'Ship it', teamId: null },
+      { request },
+    );
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ intentId: 'intent-abc-123456' });
+    expect(bodies[1]).not.toHaveProperty('intentId');
+  });
+
   test('a model override is forwarded trimmed, and omitted when blank', async () => {
     const bodies: unknown[] = [];
     const request: AgentWorkspaceRequest = async (_url, init) => {

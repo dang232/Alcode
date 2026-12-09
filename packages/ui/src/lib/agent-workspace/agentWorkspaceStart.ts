@@ -29,6 +29,8 @@ export interface AgentWorkspaceStartInput {
   teamId: string | null;
   /** Optional run-bind `provider/model` override; null/empty means the workspace default. */
   model?: string | null;
+  /** Retry idempotency key; the same value across retries reuses the anchor. */
+  intentId?: string;
 }
 
 export interface AgentWorkspaceStartResult {
@@ -145,6 +147,9 @@ interface StartRequestBody {
   auto: boolean;
   team?: { teamId: string };
   model?: string;
+  /** Retry idempotency: stable across retries of the same draft so the server
+   * reuses the anchor the first attempt created. Transport metadata only. */
+  intentId?: string;
 }
 
 const buildStartRequestBody = (input: AgentWorkspaceStartInput): StartRequestBody => {
@@ -156,6 +161,8 @@ const buildStartRequestBody = (input: AgentWorkspaceStartInput): StartRequestBod
   if (input.teamId !== null) body.team = { teamId: input.teamId };
   const model = input.model?.trim();
   if (model) body.model = model;
+  const intentId = input.intentId?.trim();
+  if (intentId) body.intentId = intentId;
   return body;
 };
 

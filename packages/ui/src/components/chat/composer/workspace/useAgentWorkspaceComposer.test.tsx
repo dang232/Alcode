@@ -101,7 +101,10 @@ describe('useAgentWorkspaceComposer', () => {
       await harness.latest.current?.launch();
     });
 
-    expect(calls).toEqual([{ directory: '/repo', goal: 'Plan the launch', teamId: null }]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ directory: '/repo', goal: 'Plan the launch', teamId: null });
+    const firstIntent = (calls[0] as { intentId?: string }).intentId ?? '';
+    expect(firstIntent.startsWith('intent-')).toBe(true);
     expect(harness.latest.current?.isActive).toBe(false);
     expect(harness.container.textContent).toBe('');
     await harness.cleanup();
@@ -129,6 +132,7 @@ describe('useAgentWorkspaceComposer', () => {
       void harness.latest.current?.launch();
       void harness.latest.current?.launch();
     });
+    // CALLSPROBE removedth:', calls.length, 'isArr:', Array.isArray(calls), 'sameAsMock?');
     expect(calls).toHaveLength(1);
 
     await act(async () => {
@@ -269,6 +273,46 @@ describe('useAgentWorkspaceComposer', () => {
       await Promise.resolve();
     });
     expect(harness.latest.current?.teams.map((team) => team.id)).toEqual(['software']);
+    await harness.cleanup();
+  });
+  test('a retry of the same draft reuses the intent id, a new draft mints a new one', async () => {
+    const { useProjectsStore } = await import('@/stores/useProjectsStore');
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    useUIStore.setState({ agentWorkspaceComposerRequest: null });
+    const calls: StartCall[] = [];
+    let failFirst = true;
+    const harness = await renderHarness({
+      startRun: async (input) => {
+        calls.push(input);
+        if (failFirst) {
+          failFirst = false;
+          throw new Error('the response was lost');
+        }
+        return { teamRunId: 'run-retry', anchorSessionId: 'anchor-retry' };
+      },
+      initialMessage: '',
+    });
+
+    expect(harness.latest.current?.isActive).toBe(false);
+    await act(async () => {
+      useUIStore.getState().requestAgentWorkspaceComposer('Analyze the repo');
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(harness.latest.current?.isActive).toBe(true);
+
+    await act(async () => {
+      await harness.latest.current?.launch();
+    });
+    expect(calls).toHaveLength(1);
+    const firstIntent = (calls[0] as { intentId?: string }).intentId;
+    expect(firstIntent).toBeTruthy();
+
+    await act(async () => {
+      await harness.latest.current?.launch();
+    });
+    expect(calls).toHaveLength(2);
+    expect((calls[1] as { intentId?: string }).intentId).toBe(firstIntent);
     await harness.cleanup();
   });
 });

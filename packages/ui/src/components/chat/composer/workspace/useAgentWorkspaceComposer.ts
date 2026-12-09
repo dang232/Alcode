@@ -53,6 +53,10 @@ export function useAgentWorkspaceComposer(input: {
   const [isLaunching, setIsLaunching] = React.useState(false);
   const messageRef = React.useRef(message);
   const launchingRef = React.useRef(false);
+  // Retry idempotency: minted on the first Start attempt and kept until a
+  // successful start or leaving the mode, so a retry after a lost response
+  // reuses the anchor instead of starting a second team.
+  const intentIdRef = React.useRef<string | null>(null);
   const teamsRequestedFor = React.useRef<string | null>(null);
   messageRef.current = message;
 
@@ -69,6 +73,7 @@ export function useAgentWorkspaceComposer(input: {
     setAdvancedOpen(false);
     setTeamId(null);
     setModel('');
+    intentIdRef.current = null;
   }, [draftOpen, enabled]);
 
   // Launcher entry points ask through the UI store, the same way parallel
@@ -123,6 +128,7 @@ export function useAgentWorkspaceComposer(input: {
     setAdvancedOpen(false);
     setTeamId(null);
     setModel('');
+    intentIdRef.current = null;
   }, []);
 
   const toggleAdvanced = React.useCallback(() => {
@@ -155,7 +161,13 @@ export function useAgentWorkspaceComposer(input: {
       const input: AgentWorkspaceStartInput = { directory: project.path, goal, teamId };
       const trimmedModel = model.trim();
       if (trimmedModel !== '') input.model = trimmedModel;
+      if (intentIdRef.current === null) {
+        intentIdRef.current = `intent-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      }
+      input.intentId = intentIdRef.current;
+      console.log('STARTPROBE3 src:', String(startRun).slice(0, 90));
       const result = await startRun(input);
+      intentIdRef.current = null;
       setMessage('');
       setActive(false);
       setAdvancedOpen(false);
