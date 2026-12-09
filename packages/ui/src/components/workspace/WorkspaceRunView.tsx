@@ -43,6 +43,7 @@ import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/ev
 import { opencodeClient } from '@/lib/opencode/client';
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
+import { postWorkspaceRoomEntry } from '@/lib/workspace/workspaceRoomApi';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -820,10 +821,22 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     }
     setSending(true);
     setText('');
+    const at = Date.now();
     setEntries((current) => [
       ...(current ?? []),
-      { participant: 'user', isUser: true, text: message, at: Date.now() },
+      { participant: 'user', isUser: true, text: message, at },
     ]);
+    // The room store keeps the authored thread; delivery stays the steer below.
+    void postWorkspaceRoomEntry({
+      teamRunId,
+      entry: {
+        messageId: crypto.randomUUID(),
+        authorKind: 'user',
+        authorName: 'you',
+        text: message,
+        at,
+      },
+    }).catch(() => undefined);
     try {
       const results = await Promise.allSettled(
         targets.map((target) => onSteer({ sessionId: target.sessionId, directory, text: target.text })),
