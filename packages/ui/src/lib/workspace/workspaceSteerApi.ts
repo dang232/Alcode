@@ -2,14 +2,16 @@ import { opencodeClient } from '@/lib/opencode/client';
 import { AgentWorkspaceRequestError } from '@/lib/agent-workspace/agentWorkspaceStart';
 
 /**
- * Steer the run's Team Lead: one user-typed instruction appended to the lead
+ * Steer one participant of a workspace run: a typed message appended to that
  * session's turn, through the same send path the chat uses (provider guards
- * included). The lead is the only promptable actor in a run — members are
- * subagent sessions and stay closed to prompting — and the message lands in
- * the lead session history, so the chat tab shows what was steered and when.
+ * included). The lead is the default recipient; a member steered directly
+ * receives it in its own turn and answers in its own session history, which
+ * the room view renders beside everyone else's.
  */
-export const steerWorkspaceLead = async (input: {
-  leadSessionId: string;
+export type WorkspaceSessionSteerer = (input: { sessionId: string; directory: string; text: string }) => Promise<void>;
+
+export const steerWorkspaceSession = async (input: {
+  sessionId: string;
   directory: string;
   text: string;
 }): Promise<void> => {
@@ -17,10 +19,10 @@ export const steerWorkspaceLead = async (input: {
   if (text.length === 0) {
     throw new AgentWorkspaceRequestError('Steering text is required', 422, 'workspace_steer_text_required');
   }
-  const session = await opencodeClient.getSession(input.leadSessionId, input.directory);
+  const session = await opencodeClient.getSession(input.sessionId, input.directory);
   const providerID = session.model?.providerID ?? '';
   if (providerID === '') {
-    throw new AgentWorkspaceRequestError('The lead has no model bound to steer', 409, 'workspace_steer_no_model');
+    throw new AgentWorkspaceRequestError('That participant has no model bound to steer', 409, 'workspace_steer_no_model');
   }
   await opencodeClient.sendMessage({
     id: crypto.randomUUID(),
@@ -28,4 +30,15 @@ export const steerWorkspaceLead = async (input: {
     providerID,
     directory: input.directory,
   });
+};
+
+/**
+ * The lead-addressed form of `steerWorkspaceSession`.
+ */
+export const steerWorkspaceLead = async (input: {
+  leadSessionId: string;
+  directory: string;
+  text: string;
+}): Promise<void> => {
+  await steerWorkspaceSession({ sessionId: input.leadSessionId, directory: input.directory, text: input.text });
 };

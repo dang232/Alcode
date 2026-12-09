@@ -215,6 +215,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Add context or steer the lead — it relays to the team",
     "workspace.chat.steerSend": "Send",
     "workspace.chat.steerEmpty": "The lead's conversation appears here. Say what to adjust, add or re-check — the lead relays it to the team.",
+    "workspace.chat.noParticipant": "No participant matches that @name — the message went to the lead instead",
   },
   de: {
     'chat.agentWorkspace.launcher.openAria': 'Agent-Arbeitsbereich öffnen',
@@ -431,6 +432,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Kontext ergänzen oder den Lead steuern — er leitet an das Team weiter",
     "workspace.chat.steerSend": "Senden",
     "workspace.chat.steerEmpty": "Das Gespräch mit dem Lead erscheint hier. Sag, was angepasst, ergänzt oder neu geprüft werden soll — der Lead leitet es an das Team weiter.",
+    "workspace.chat.noParticipant": "Kein Teilnehmer passt zu diesem @Namen — die Nachricht ging stattdessen an den Lead",
   },
   fr: {
     'chat.agentWorkspace.launcher.openAria': "Ouvrir l’espace de travail d’agents",
@@ -647,6 +649,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Ajouter du contexte ou piloter le lead — il transmet à l'équipe",
     "workspace.chat.steerSend": "Envoyer",
     "workspace.chat.steerEmpty": "La conversation avec le lead apparaît ici. Dites quoi ajuster, ajouter ou revérifier — le lead le transmet à l'équipe.",
+    "workspace.chat.noParticipant": "Aucun participant ne correspond à ce @nom — le message est allé au lead",
   },
   nl: {
     'chat.agentWorkspace.launcher.openAria': 'Agentwerkruimte openen',
@@ -863,6 +866,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Context toevoegen of de lead sturen — hij geeft het door aan het team",
     "workspace.chat.steerSend": "Versturen",
     "workspace.chat.steerEmpty": "Het gesprek met de lead verschijnt hier. Zeg wat aangepast, toegevoegd of opnieuw gecheckt moet worden — de lead geeft het door aan het team.",
+    "workspace.chat.noParticipant": "Geen deelnemer past bij die @naam — het bericht ging naar de lead",
   },
   es: {
     'chat.agentWorkspace.launcher.openAria': 'Abrir el espacio de trabajo de agentes',
@@ -1079,6 +1083,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Añadir contexto o dirigir al lead — él se lo pasa al equipo",
     "workspace.chat.steerSend": "Enviar",
     "workspace.chat.steerEmpty": "La conversación con el lead aparece aquí. Di qué ajustar, añadir o revisar de nuevo — el lead se lo transmite al equipo.",
+    "workspace.chat.noParticipant": "Ningún participante coincide con ese @nombre — el mensaje fue al lead",
   },
   ja: {
     'chat.agentWorkspace.launcher.openAria': 'エージェントワークスペースを開く',
@@ -1295,6 +1300,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "コンテキストを追加するかリードに指示 — リードがチームに伝えます",
     "workspace.chat.steerSend": "送信",
     "workspace.chat.steerEmpty": "リードとの会話がここに表示されます。調整・追加・再確認したいことを伝えると、リードがチームに伝えます。",
+    "workspace.chat.noParticipant": "その@名前に一致する参加者はいません — メッセージはリードに送られました",
   },
   'pt-BR': {
     'chat.agentWorkspace.launcher.openAria': 'Abrir a área de trabalho de agentes',
@@ -1511,6 +1517,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Adicionar contexto ou orientar o lead — ele repassa ao time",
     "workspace.chat.steerSend": "Enviar",
     "workspace.chat.steerEmpty": "A conversa com o lead aparece aqui. Diga o que ajustar, adicionar ou reverificar — o lead repassa ao time.",
+    "workspace.chat.noParticipant": "Nenhum participante corresponde a esse @nome — a mensagem foi para o lead",
   },
   uk: {
     'chat.agentWorkspace.launcher.openAria': 'Відкрити робочий простір агентів',
@@ -1727,6 +1734,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Додати контекст або керувати лідом — він передає команді",
     "workspace.chat.steerSend": "Надіслати",
     "workspace.chat.steerEmpty": "Розмова з лідом з'явиться тут. Скажіть, що змінити, додати чи перевірити знову — лід передасть це команді.",
+    "workspace.chat.noParticipant": "Немає учасника з таким @іменем — повідомлення пішло ліду",
   },
   ko: {
     'chat.agentWorkspace.launcher.openAria': '에이전트 워크스페이스 열기',
@@ -1943,6 +1951,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "컨텍스트를 추가하거나 리드에게 지시 — 리드가 팀에 전달합니다",
     "workspace.chat.steerSend": "보내기",
     "workspace.chat.steerEmpty": "리드와의 대화가 여기에 표시됩니다. 조정·추가·재확인할 내용을 말하면 리드가 팀에 전달합니다.",
+    "workspace.chat.noParticipant": "그 @이름과 일치하는 참가자가 없습니다 — 메시지가 리드에게 전달되었습니다",
   },
   pl: {
     'chat.agentWorkspace.launcher.openAria': 'Otwórz przestrzeń pracy agentów',
@@ -2159,6 +2168,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Dodaj kontekst lub steruj leadem — przekaże to zespołowi",
     "workspace.chat.steerSend": "Wyślij",
     "workspace.chat.steerEmpty": "Rozmowa z leadem pojawi się tutaj. Powiedz, co dostosować, dodać lub sprawdzić ponownie — lead przekaże to zespołowi.",
+    "workspace.chat.noParticipant": "Żaden uczestnik nie pasuje do tej @nazwy — wiadomość poszła do leada",
   },
   'zh-CN': {
     'chat.agentWorkspace.launcher.openAria': '打开智能体工作区',
@@ -2375,6 +2385,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "补充上下文或指挥 lead — 它会转达给团队",
     "workspace.chat.steerSend": "发送",
     "workspace.chat.steerEmpty": "与 lead 的对话会显示在这里。说出需要调整、补充或重新检查的内容 — lead 会转达给团队。",
+    "workspace.chat.noParticipant": "没有匹配该 @名字 的参与者 — 消息已发送给 lead",
   },
   'zh-TW': {
     'chat.agentWorkspace.launcher.openAria': '開啟智慧代理工作區',
@@ -2591,6 +2602,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "補充上下文或指揮 lead — 它會轉達給團隊",
     "workspace.chat.steerSend": "傳送",
     "workspace.chat.steerEmpty": "與 lead 的對話會顯示在這裡。說出需要調整、補充或重新檢查的內容 — lead 會轉達給團隊。",
+    "workspace.chat.noParticipant": "沒有符合該 @名字 的參與者 — 訊息已發送給 lead",
   },
   tr: {
     'chat.agentWorkspace.launcher.openAria': 'Ajan çalışma alanını aç',
@@ -2807,6 +2819,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "Bağlam ekle veya lead'e yön ver — ekibe iletir",
     "workspace.chat.steerSend": "Gönder",
     "workspace.chat.steerEmpty": "Lead ile sohbet burada görünür. Neyin ayarlanacağını, ekleneceğini veya yeniden kontrol edileceğini söyle — lead ekibe iletir.",
+    "workspace.chat.noParticipant": "Bu @isme uyan katılımcı yok — mesaj lead'e gitti",
   },
   ar: {
     'chat.agentWorkspace.launcher.openAria': 'فتح مساحة عمل الوكلاء',
@@ -3023,6 +3036,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "أضف سياقاً أو وجّه القائد — سيوصلها للفريق",
     "workspace.chat.steerSend": "إرسال",
     "workspace.chat.steerEmpty": "محادثة القائد تظهر هنا. قل ما يجب تعديله أو إضافته أو إعادة فحصه — القائد يوصلها للفريق.",
+    "workspace.chat.noParticipant": "لا يوجد مشارك يطابق هذا @الاسم — تم إرسال الرسالة إلى القائد",
   },
   he: {
     'chat.agentWorkspace.launcher.openAria': 'פתיחת סביבת העבודה של הסוכנים',
@@ -3239,5 +3253,6 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerPlaceholder": "הוסף הקשר או כוון את המוביל — הוא יעביר לצוות",
     "workspace.chat.steerSend": "שלח",
     "workspace.chat.steerEmpty": "השיחה עם המוביל תופיע כאן. אמר מה לכוון, להוסיף או לבדוק שוב — המוביל יעביר לצוות.",
+    "workspace.chat.noParticipant": "אין משתתף שתואם ל@שם הזה — ההודעה נשלחה למוביל",
   },
 } as const;

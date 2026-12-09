@@ -416,22 +416,28 @@ describe('WorkspaceRunView', () => {
       ...view,
       actors: [
         ...view.actors,
-        { actorId: 'team-lead-11111111-1111-4111-8111-111111111111', kind: 'team-lead', name: 'team-lead', status: 'running', updatedAt: 1_800_000_000_000, sessionId: 'ses_lead' },
+        { actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', updatedAt: 1_800_000_000_001, sessionId: 'ses_arch' },
       ],
     };
     const live: WorkspaceLiveRows = {
       ...emptyLive(),
       actors: [
-        { version: 1, teamRunId: '11111111-1111-4111-8111-111111111111', actorId: 'team-lead-1', kind: 'team-lead', name: 'team-lead', status: 'running', sessionId: 'ses_lead', updatedAt: 1_800_000_000_000 },
+        { version: 1, teamRunId: '11111111-1111-4111-8111-111111111111', actorId: 'run:team-lead', kind: 'team-lead', name: 'team-lead', status: 'running', sessionId: 'ses_lead', updatedAt: 1_800_000_000_000 },
+        { version: 1, teamRunId: '11111111-1111-4111-8111-111111111111', actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', sessionId: 'ses_arch', updatedAt: 1_800_000_000_001 },
       ],
     };
-    const steered: Array<{ leadSessionId: string; directory: string; text: string }> = [];
+    const steered: Array<{ sessionId: string; directory: string; text: string }> = [];
     const { I18nProvider } = await import('@/lib/i18n');
     const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
     const { createRoot } = await import('react-dom/client');
     const { opencodeClient } = await import('@/lib/opencode/client');
     const messagesSpy = spyOn(opencodeClient, 'getSessionMessages').mockImplementation(
-      async () => ({ items: [{ info: { id: 'msg_1', sessionID: 'ses_lead', role: 'assistant', time: { created: 1_700_000_000_000 } }, parts: [{ id: 'p1', sessionID: 'ses_lead', messageID: 'msg_1', type: 'text', text: 'The team reviewed the note and asks for the baseline' }] }], cursor: null }) as never,
+      (async (id: string) => ({
+        items: [
+          { info: { id: `msg_${id}`, sessionID: id, role: 'assistant', time: { created: 1_700_000_000_000 } }, parts: [{ id: 'p1', sessionID: id, messageID: `msg_${id}`, type: 'text', text: id === 'ses_lead' ? 'The team reviewed the note and asks for the baseline' : 'Architect here — the note is outdated' }] },
+        ],
+        cursor: null,
+      })) as never,
     );
     const container = document.createElement('div');
     document.body.append(container);
@@ -453,7 +459,7 @@ describe('WorkspaceRunView', () => {
     });
     await flush();
     expect(container.textContent).toContain('The team reviewed the note and asks for the baseline');
-    const input = container.querySelector<HTMLInputElement>('[data-workspace-lead-chat-input]');
+    const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]');
     expect(input).not.toBeNull();
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
@@ -465,7 +471,22 @@ describe('WorkspaceRunView', () => {
     });
     await flush();
     expect(steered).toHaveLength(1);
-    expect(steered[0]).toMatchObject({ leadSessionId: 'ses_lead', directory: '/repo', text: 'Also analyze the GSpots folder' });
+    expect(steered[0]).toMatchObject({ sessionId: 'ses_lead', directory: '/repo', text: 'Also analyze the GSpots folder' });
+    // An @mention routes to that member's session instead of the lead.
+    await act(async () => {
+      const setter2 = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter2.call(input, '@architect what did you find in the note');
+      input!.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    });
+    await act(async () => {
+      input!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
+    });
+    await flush();
+    expect(steered).toHaveLength(2);
+    expect(steered[1].sessionId).toBe('ses_arch');
+    expect(steered[1].text).toBe('what did you find in the note');
+    // The room renders both participants' threads merged.
+    expect(container.textContent).toContain('Architect here — the note is outdated');
     messagesSpy.mockRestore();
   });
 });

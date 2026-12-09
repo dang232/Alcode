@@ -42,7 +42,7 @@ import {
 import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/events';
 import { opencodeClient } from '@/lib/opencode/client';
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
-import { steerWorkspaceLead } from '@/lib/workspace/workspaceSteerApi';
+import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -168,7 +168,7 @@ function SteerLeadControl({ leadSessionId, directory }: { leadSessionId: string 
     if (sending || text.trim().length === 0) return;
     setSending(true);
     try {
-      await steerWorkspaceLead({ leadSessionId, directory, text });
+      await steerWorkspaceSession({ sessionId: leadSessionId, directory, text });
       toast.success(t('workspace.view.steer.sent'));
       setText('');
       setOpen(false);
@@ -244,6 +244,14 @@ export function WorkspaceRunViewContent(props: {
 }
 
 export type WorkspaceLeadSteerer = (input: { leadSessionId: string; directory: string; text: string }) => Promise<void>;
+export type WorkspaceSessionSteerer = (input: { sessionId: string; directory: string; text: string }) => Promise<void>;
+
+interface RoomParticipant {
+  name: string;
+  sessionId: string;
+  kind: string;
+  isLead: boolean;
+}
 
 export function WorkspaceRunViewBody({
   teamRunId,
@@ -253,7 +261,7 @@ export function WorkspaceRunViewBody({
   load = defaultLoad,
   onOpenSession,
   decideApproval = defaultDecideApproval,
-  onSteer = steerWorkspaceLead,
+  onSteer = steerWorkspaceSession,
   now = Date.now,
 }: {
   teamRunId: string;
@@ -263,7 +271,7 @@ export function WorkspaceRunViewBody({
   load?: WorkspaceRunViewLoader;
   onOpenSession?: (sessionId: string) => void;
   decideApproval?: WorkspaceApprovalDecider;
-  onSteer?: WorkspaceLeadSteerer;
+  onSteer?: WorkspaceSessionSteerer;
   now?: () => number;
 }): React.ReactNode {
   const { t } = useI18n();
@@ -587,7 +595,7 @@ const ActorSummary: React.FC<{
   );
 };
 
-const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceLeadSteerer }> = ({
+const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceSessionSteerer }> = ({
   doc,
   directory,
   anchorSessionId,
@@ -596,7 +604,14 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
 }) => {
   const { t } = useI18n();
   const selection = doc.run.selection;
-  const leadSessionId = doc.actors.find((actor) => actor.kind === 'team-lead')?.sessionId ?? null;
+  const participants: RoomParticipant[] = doc.actors
+    .filter((actor) => actor.sessionId !== undefined)
+    .map((actor) => ({
+      name: actor.name,
+      sessionId: actor.sessionId!,
+      kind: actor.kind,
+      isLead: actor.kind === 'team-lead',
+    }));
   return (
     <div className="flex flex-col gap-4">
       <Section title={t('workspace.chat.goal')}>
@@ -615,9 +630,9 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
           </p>
         </Section>
       ) : null}
-      {leadSessionId !== null && directory.length > 0 ? (
+      {participants.length > 0 && directory.length > 0 ? (
         <Section title={t('workspace.chat.steerThread')}>
-          <WorkspaceLeadChat leadSessionId={leadSessionId} directory={directory} refreshKey={refreshKey} onSteer={onSteer} />
+          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onSteer={onSteer} />
         </Section>
       ) : null}
       {anchorSessionId !== null && directory.length > 0 ? (
@@ -631,13 +646,14 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
   );
 };
 
-interface LeadChatEntry {
-  role: 'user' | 'lead';
+interface RoomEntry {
+  participant: string;
+  isUser: boolean;
   text: string;
   at: number;
 }
 
-const leadChatText = (parts: unknown): string => {
+const roomText = (parts: unknown): string => {
   if (!Array.isArray(parts)) return '';
   return parts
     .filter((part): part is { type: string; text: string } => (part as { type?: string })?.type === 'text' && typeof (part as { text?: unknown })?.text === 'string')
@@ -647,62 +663,103 @@ const leadChatText = (parts: unknown): string => {
 };
 
 /**
- * The conversation with the run's Team Lead: its session thread plus an input
- * that steers it. The lead is the only promptable actor in a run; it relays
- * context to the members through the team channel they already share, so a
- * mid-run message reaches the people doing the work without a new session.
+ * The run's room: every participant's session thread (the lead and each
+ * spawned member) merged into one timeline, plus an input that routes by
+ * @name to a specific participant and to the lead when no name matches. The
+ * goal itself stays steerable mid-run: a blocker, an impossible path or a
+ * scope change is just a message to the lead, who re-plans its own tasklist.
  */
-const WorkspaceLeadChat: React.FC<{ leadSessionId: string; directory: string; refreshKey: string; onSteer: WorkspaceLeadSteerer }> = ({
-  leadSessionId,
+const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onSteer: WorkspaceSessionSteerer }> = ({
+  participants,
   directory,
   refreshKey,
   onSteer,
 }) => {
   const { t } = useI18n();
-  const [entries, setEntries] = React.useState<LeadChatEntry[] | null>(null);
+  const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement | null>(null);
+  const bySession = React.useMemo(
+    () => new Map(participants.map((participant) => [participant.sessionId, participant])),
+    [participants],
+  );
 
   React.useEffect(() => {
     let cancelled = false;
-    opencodeClient
-      .getSessionMessages(leadSessionId, { limit: 40, order: 'asc' }, directory)
-      .then((page) => {
-        if (cancelled) return;
-        const rows: LeadChatEntry[] = [];
-        for (const item of page.items) {
-          const role = item.info.role === 'user' ? 'user' : item.info.role === 'assistant' ? 'lead' : null;
-          if (role === null) continue;
-          const text = leadChatText(item.parts);
-          if (text.length === 0) continue;
-          rows.push({ role, text, at: item.info.time?.created ?? 0 });
-        }
-        setEntries(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setEntries([]);
-      });
+    console.log('ROOM participants:', participants.map((p) => p.name + ':' + p.sessionId).join(','));
+    Promise.all(
+      participants.map((participant) =>
+        opencodeClient
+          .getSessionMessages(participant.sessionId, { limit: 30, order: 'asc' }, directory)
+          .then((page) => {
+            const rows: RoomEntry[] = [];
+            for (const item of page.items) {
+              const role = item.info.role === 'user' ? 'user' : item.info.role === 'assistant' ? 'participant' : null;
+              if (role === null) continue;
+              const messageText = roomText(item.parts);
+              if (messageText.length === 0) continue;
+              rows.push({
+                participant: role === 'user' ? 'user' : participant.name,
+                isUser: role === 'user',
+                text: messageText,
+                at: item.info.time?.created ?? 0,
+              });
+            }
+            return rows;
+          })
+          .catch(() => [] as RoomEntry[]),
+      ),
+    ).then((groups) => {
+      if (cancelled) return;
+      const merged = groups
+        .flat()
+        .sort((left, right) => left.at - right.at);
+      setEntries(merged);
+    });
     return () => {
       cancelled = true;
     };
-  }, [leadSessionId, directory, refreshKey]);
+  }, [participants, directory, refreshKey]);
 
   React.useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [entries]);
 
+  const route = (message: string): { sessionId: string; text: string } | null => {
+    const mentionMatch = message.startsWith('@') ? message.slice(1) : null;
+    const spaceIdx = mentionMatch === null ? -1 : mentionMatch.indexOf(' ');
+    const mentionName = mentionMatch === null || spaceIdx <= 0 ? null : mentionMatch.slice(0, spaceIdx);
+    const mentionRest = mentionMatch === null || spaceIdx <= 0 ? null : mentionMatch.slice(spaceIdx + 1);
+    let target: { sessionId: string; text: string } | null = null;
+    if (mentionName !== null && mentionRest !== null) {
+      const matches = participants.filter((participant) => participant.name.toLowerCase().startsWith(mentionName.toLowerCase()));
+      if (matches.length === 1) target = { sessionId: matches[0].sessionId, text: mentionRest };
+    }
+    if (target === null) {
+      const lead = participants.find((participant) => participant.isLead);
+      if (lead === undefined) return null;
+      target = { sessionId: lead.sessionId, text: message };
+    }
+    return target;
+  };
+
   const submit = async () => {
     const message = text.trim();
     if (sending || message.length === 0) return;
+    const target = route(message);
+    if (target === null) {
+      toast.error(t('workspace.view.steer.failed', { detail: t('workspace.chat.noParticipant') }));
+      return;
+    }
     setSending(true);
     setText('');
     setEntries((current) => [
       ...(current ?? []),
-      { role: 'user', text: message, at: Date.now() },
+      { participant: 'user', isUser: true, text: message, at: Date.now() },
     ]);
     try {
-      await onSteer({ leadSessionId, directory, text: message });
+      await onSteer({ sessionId: target.sessionId, directory, text: target.text });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       toast.error(t('workspace.view.steer.failed', { detail }));
@@ -712,25 +769,29 @@ const WorkspaceLeadChat: React.FC<{ leadSessionId: string; directory: string; re
   };
 
   return (
-    <div className="flex flex-col gap-2" data-workspace-lead-chat="">
-      <div ref={listRef} className="flex max-h-80 min-h-24 flex-col gap-2 overflow-y-auto rounded-md border border-border bg-[var(--surface-elevated)] p-2.5">
+    <div className="flex flex-col gap-2" data-workspace-team-chat="">
+      <div ref={listRef} className="flex max-h-96 min-h-32 flex-col gap-2 overflow-y-auto rounded-md border border-border bg-[var(--surface-elevated)] p-2.5">
         {entries === null ? (
           <Spinner className="size-4 self-center" />
         ) : entries.length === 0 ? (
           <p className="typography-micro text-muted-foreground">{t('workspace.chat.steerEmpty')}</p>
         ) : (
           entries.map((entry, index) => (
-            <div
-              key={`${entry.at}:${index}`}
-              className={cn(
-                'max-w-[85%] whitespace-pre-wrap break-words rounded-md px-2.5 py-1.5 typography-ui',
-                entry.role === 'user'
-                  ? 'self-end bg-[var(--surface-active)] text-foreground'
-                  : 'self-start bg-[var(--surface-elevated-2,rgba(255,255,255,0.04))] text-foreground',
-              )}
-              dir="auto"
-            >
-              {entry.text}
+            <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start')}>
+              {!entry.isUser ? (
+                <span className="typography-micro font-semibold text-muted-foreground">{entry.participant}</span>
+              ) : null}
+              <div
+                className={cn(
+                  'max-w-[85%] whitespace-pre-wrap break-words rounded-md px-2.5 py-1.5 typography-ui',
+                  entry.isUser
+                    ? 'bg-[var(--surface-active)] text-foreground'
+                    : 'bg-[var(--surface-elevated-2,rgba(255,255,255,0.04))] text-foreground',
+                )}
+                dir="auto"
+              >
+                {entry.text}
+              </div>
             </div>
           ))
         )}
@@ -746,7 +807,7 @@ const WorkspaceLeadChat: React.FC<{ leadSessionId: string; directory: string; re
           placeholder={t('workspace.chat.steerPlaceholder')}
           disabled={sending}
           className="h-8 flex-1"
-          data-workspace-lead-chat-input=""
+          data-workspace-team-chat-input=""
         />
         <Button size="sm" onClick={() => void submit()} disabled={sending || text.trim().length === 0}>
           {t('workspace.chat.steerSend')}
