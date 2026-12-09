@@ -792,29 +792,29 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     }
   }, [teamRunId]);
 
-  const route = (message: string): { sessionId: string; text: string } | null => {
+  const route = (message: string): Array<{ sessionId: string; text: string }> => {
     const mentionMatch = message.startsWith('@') ? message.slice(1) : null;
     const spaceIdx = mentionMatch === null ? -1 : mentionMatch.indexOf(' ');
     const mentionName = mentionMatch === null || spaceIdx <= 0 ? null : mentionMatch.slice(0, spaceIdx);
     const mentionRest = mentionMatch === null || spaceIdx <= 0 ? null : mentionMatch.slice(spaceIdx + 1);
-    let target: { sessionId: string; text: string } | null = null;
     if (mentionName !== null && mentionRest !== null) {
       const matches = participants.filter((participant) => participant.name.toLowerCase().startsWith(mentionName.toLowerCase()));
-      if (matches.length === 1) target = { sessionId: matches[0].sessionId, text: mentionRest };
+      // A named participant answers alone; an unknown name falls through to the room.
+      if (matches.length === 1) return [{ sessionId: matches[0].sessionId, text: mentionRest }];
     }
-    if (target === null) {
-      const lead = participants.find((participant) => participant.isLead);
-      if (lead === undefined) return null;
-      target = { sessionId: lead.sessionId, text: message };
-    }
-    return target;
+    // No name: the whole room hears it, so every participant can answer in
+    // the shared thread instead of the exchange collapsing into a 1:1 with
+    // the lead.
+    const lead = participants.find((participant) => participant.isLead);
+    const ordered = lead === undefined ? participants : [lead, ...participants.filter((participant) => !participant.isLead)];
+    return ordered.map((participant) => ({ sessionId: participant.sessionId, text: message }));
   };
 
   const submit = async () => {
     const message = text.trim();
     if (sending || message.length === 0) return;
-    const target = route(message);
-    if (target === null) {
+    const targets = route(message);
+    if (targets.length === 0) {
       toast.error(t('workspace.view.steer.failed', { detail: t('workspace.chat.noParticipant') }));
       return;
     }
@@ -825,15 +825,19 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
       { participant: 'user', isUser: true, text: message, at: Date.now() },
     ]);
     try {
-      await onSteer({ sessionId: target.sessionId, directory, text: target.text });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      toast.error(t('workspace.view.steer.failed', { detail }));
+      const results = await Promise.allSettled(
+        targets.map((target) => onSteer({ sessionId: target.sessionId, directory, text: target.text })),
+      );
+      const failures = results.filter((result) => result.status === 'rejected');
+      if (failures.length > 0) {
+        const first = failures[0] as PromiseRejectedResult;
+        const detail = first.reason instanceof Error ? first.reason.message : String(first.reason);
+        toast.error(t('workspace.view.steer.failed', { detail: failures.length === targets.length ? detail : `${failures.length}/${targets.length} — ${detail}` }));
+      }
     } finally {
       setSending(false);
     }
   };
-
   const leadName = participants.find((participant) => participant.isLead)?.name;
   return (
     <div

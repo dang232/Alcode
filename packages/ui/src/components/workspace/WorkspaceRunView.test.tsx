@@ -470,8 +470,10 @@ describe('WorkspaceRunView', () => {
       input!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
     });
     await flush();
-    expect(steered).toHaveLength(1);
+    // A message with no @name reaches the whole room, lead first.
+    expect(steered).toHaveLength(2);
     expect(steered[0]).toMatchObject({ sessionId: 'ses_lead', directory: '/repo', text: 'Also analyze the GSpots folder' });
+    expect(steered[1]).toMatchObject({ sessionId: 'ses_arch', directory: '/repo', text: 'Also analyze the GSpots folder' });
     // An @mention routes to that member's session instead of the lead.
     await act(async () => {
       const setter2 = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
@@ -482,9 +484,10 @@ describe('WorkspaceRunView', () => {
       input!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
     });
     await flush();
-    expect(steered).toHaveLength(2);
-    expect(steered[1].sessionId).toBe('ses_arch');
-    expect(steered[1].text).toBe('what did you find in the note');
+    // An @mention answers alone, so the room does not fan out.
+    expect(steered).toHaveLength(3);
+    expect(steered[2].sessionId).toBe('ses_arch');
+    expect(steered[2].text).toBe('what did you find in the note');
     // The room renders both participants' threads merged.
     expect(container.textContent).toContain('Architect here — the note is outdated');
     messagesSpy.mockRestore();
