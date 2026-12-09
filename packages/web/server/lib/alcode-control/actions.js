@@ -29,6 +29,7 @@ export const OPENCHAMBER_CONTROL_ACTION_DEFINITIONS = Object.freeze([
   { action: 'file.open', title: 'Show a file to the user', description: 'Put path in front of the user\'s file panel, for a result worth seeing: a screenshot, report, CSV, recording, generated page' },
 ]);
 export const ALCODE_CONTROL_ACTION_DEFINITIONS = Object.freeze([
+  { action: 'room.post', title: 'Post to the run room', description: 'Post text into the run room as this session; requires teamRunId and text, optional targetName to address one participant' },
   { action: 'projects.list', title: 'List configured projects', description: 'List configured projects; no parameters' },
   { action: 'models.list', title: 'Show model preferences', description: 'Show default, favorite, and recent model preferences; no parameters' },
   { action: 'session.list', title: 'List sessions', description: 'List sessions; optional projectId or directory, limit (default 10), all, or withStatus' },

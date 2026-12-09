@@ -3,6 +3,7 @@ import path from 'node:path';
 import { OpenCode } from '@opencode/client';
 import { AlcodeControlError, asControlError } from './error.js';
 import { ALCODE_ALL_ACTIONS, OPENCHAMBER_ALL_ACTIONS, OPENCHAMBER_KNOWLEDGE_ACTIONS } from './actions.js';
+import { appendRoomEntry } from '../agent-workspace/room-store.js';
 import { writeScreenshot } from './screenshots.js';
 import { createProjectKnowledgeActions } from './project-knowledge.js';
 import { createPageAnswers, createRenderPageAction } from './render-page.js';
@@ -237,6 +238,7 @@ export const createAlcodeControlService = (dependencies) => {
     // Archive lives in Alcode's own store now — v2 has no route that sets
     // Session.time.archived — so an unwired store simply means nothing is archived.
     archiveStore = null,
+    roomStore = null,
     createClient = OpenCode.make,
     sleep = (duration) => new Promise((resolve) => setTimeout(resolve, duration)),
     now = Date.now,
@@ -782,6 +784,28 @@ export const createAlcodeControlService = (dependencies) => {
     try {
       if (!CONTROL_ACTIONS.has(action)) {
         throw new AlcodeControlError(`Unsupported Alcode action: ${action || 'missing'}`, 400);
+      }
+      if (action === 'room.post') {
+        if (roomStore === null || typeof roomStore.append !== 'function') {
+          throw new AlcodeControlError('The run room is unavailable on this server', 503);
+        }
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        const text = asNonEmptyString(input.text);
+        if (teamRunId === null || text === null) {
+          throw new AlcodeControlError('room.post requires teamRunId and text', 400);
+        }
+        const sessionId = asNonEmptyString(options.contextSessionId);
+        const messageId = asNonEmptyString(input.messageId);
+        const { entry, duplicate } = roomStore.append(teamRunId, {
+          messageId: messageId ?? `${sessionId ?? 'agent'}-${now()}`,
+          authorKind: 'agent',
+          authorName: asNonEmptyString(input.authorName) ?? 'member',
+          ...(sessionId !== null ? { sessionId } : {}),
+          ...(asNonEmptyString(input.targetName) !== null ? { targetName: asNonEmptyString(input.targetName) } : {}),
+          text,
+          at: now(),
+        });
+        return { entry, duplicate };
       }
       if (OPENCHAMBER_KNOWLEDGE_ACTIONS.includes(action)) {
         return await knowledgeActions.execute(action, input, contextDirectory, options.contextSessionId);
