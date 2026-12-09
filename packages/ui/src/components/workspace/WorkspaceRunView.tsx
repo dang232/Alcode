@@ -43,7 +43,7 @@ import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/ev
 import { opencodeClient } from '@/lib/opencode/client';
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
-import { postWorkspaceRoomEntry } from '@/lib/workspace/workspaceRoomApi';
+import { postWorkspaceRoomEntry, fetchWorkspaceRoom, type WorkspaceRoomEntry } from '@/lib/workspace/workspaceRoomApi';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -729,36 +729,50 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
 
   React.useEffect(() => {
     let cancelled = false;
-    Promise.all(
-      participants.map((participant) =>
-        opencodeClient
-          .getSessionMessages(participant.sessionId, { limit: 30, order: 'asc' }, directory)
-          .then((page) => {
-            const rows: RoomEntry[] = [];
-            for (const item of page.items) {
-              const role = item.info.role === 'user' ? 'user' : item.info.role === 'assistant' ? 'participant' : null;
-              if (role === null) continue;
-              const messageText = roomText(item.parts);
-              if (messageText.length === 0) continue;
-              rows.push({
-                participant: role === 'user' ? 'user' : participant.name,
-                isUser: role === 'user',
-                text: messageText,
-                at: item.info.time?.created ?? 0,
-              });
-            }
-            return rows;
-          })
-          .catch(() => [] as RoomEntry[]),
+    Promise.all([
+      fetchWorkspaceRoom({ teamRunId, limit: 200 }).catch(() => [] as WorkspaceRoomEntry[]),
+      Promise.all(
+        participants.map((participant) =>
+          opencodeClient
+            .getSessionMessages(participant.sessionId, { limit: 30, order: 'asc' }, directory)
+            .then((page) => {
+              const rows: RoomEntry[] = [];
+              for (const item of page.items) {
+                const role = item.info.role === 'user' ? 'user' : item.info.role === 'assistant' ? 'participant' : null;
+                if (role === null) continue;
+                const messageText = roomText(item.parts);
+                if (messageText.length === 0) continue;
+                rows.push({
+                  participant: role === 'user' ? 'user' : participant.name,
+                  isUser: role === 'user',
+                  text: messageText,
+                  at: item.info.time?.created ?? 0,
+                });
+              }
+              return rows;
+            })
+            .catch(() => [] as RoomEntry[]),
+        ),
       ),
-    ).then((groups) => {
+    ]).then(([stored, groups]) => {
       if (cancelled) return;
-      setEntries(groups.flat().sort((left, right) => left.at - right.at));
+      // A stored room is the authored thread; session transcripts are the
+      // fallback while it is still empty.
+      const transcriptRows = groups.flat().sort((left, right) => left.at - right.at);
+      const storedRows: RoomEntry[] = stored.map((entry) => ({
+        participant: entry.authorKind === 'user'
+          ? 'user'
+          : participants.find((participant) => participant.sessionId === entry.sessionId)?.name ?? entry.authorName,
+        isUser: entry.authorKind === 'user',
+        text: entry.text,
+        at: entry.at,
+      }));
+      setEntries(storedRows.length > 0 ? storedRows : transcriptRows);
     });
     return () => {
       cancelled = true;
     };
-  }, [participants, directory, refreshKey]);
+  }, [participants, directory, refreshKey, teamRunId]);
 
   React.useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
