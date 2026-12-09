@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'vitest';
+import { ROOM_DELIVERY_MODES, deliverRoomEntry, planRoomDelivery } from './room-fanout.js';
+
+const PARTICIPANTS = [
+  { name: 'team-lead', sessionId: 'ses_lead', busy: true },
+  { name: 'architect', sessionId: 'ses_arch', busy: false },
+  { name: 'tester', sessionId: 'ses_test', busy: true },
+];
+
+describe('room fan-out', () => {
+  test('a plain message reaches everyone, steering the busy and following up the idle', () => {
+    const targets = planRoomDelivery({ entry: { authorKind: 'user', authorName: 'you' }, participants: PARTICIPANTS });
+    expect(targets).toEqual([
+      { name: 'team-lead', sessionId: 'ses_lead', delivery: ROOM_DELIVERY_MODES.busy },
+      { name: 'architect', sessionId: 'ses_arch', delivery: ROOM_DELIVERY_MODES.idle },
+      { name: 'tester', sessionId: 'ses_test', delivery: ROOM_DELIVERY_MODES.busy },
+    ]);
+  });
+
+  test('an addressed message goes only to its target', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'user', authorName: 'you', targetName: 'tester' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets.map((target) => target.sessionId)).toEqual(['ses_test']);
+  });
+
+  test('a member never receives its own message', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'agent', authorName: 'architect' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets.map((target) => target.name)).toEqual(['team-lead', 'tester']);
+  });
+
+  test('missing or duplicated sessions are dropped, not guessed', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'user', authorName: 'you' },
+      participants: [
+        { name: 'lead', sessionId: 'ses_lead' },
+        { name: 'lead-shadow', sessionId: 'ses_lead' },
+        { name: 'no-session', sessionId: '' },
+        { name: '', sessionId: 'ses_x' },
+      ],
+    });
+    expect(targets).toEqual([{ name: 'lead', sessionId: 'ses_lead', delivery: ROOM_DELIVERY_MODES.idle }]);
+  });
+
+  test('a failing prompt is reported per target and never aborts the rest', async () => {
+    const calls = [];
+    const results = await deliverRoomEntry({
+      entry: { authorKind: 'user', authorName: 'you', text: 'status?' },
+      participants: PARTICIPANTS,
+      prompt: async ({ sessionId, delivery }) => {
+        calls.push(`${sessionId}:${delivery}`);
+        if (sessionId === 'ses_lead') throw new Error('provider down');
+      },
+    });
+    expect(calls).toEqual(['ses_lead:steer', 'ses_arch:followUp', 'ses_test:steer']);
+    expect(results.map((result) => [result.sessionId, result.delivered])).toEqual([
+      ['ses_lead', false],
+      ['ses_arch', true],
+      ['ses_test', true],
+    ]);
+    expect(results[0].error).toBe('provider down');
+  });
+});
