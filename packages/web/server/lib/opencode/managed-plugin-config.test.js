@@ -152,26 +152,26 @@ describe('mergeManagedExperimental', () => {
     JSON.parse(mergeManagedExperimental(rawConfig, entries, 'managed experimental settings')).experimental;
 
   it('sets managed entries on an empty config', () => {
-    expect(experimentalOf(undefined, { sub_agent_depth: 2 })).toEqual({ sub_agent_depth: 2 });
+    expect(experimentalOf(undefined, { subagent_depth: 2 })).toEqual({ subagent_depth: 2 });
   });
 
   it('lets an explicit user entry win over the managed default', () => {
-    const raw = JSON.stringify({ experimental: { sub_agent_depth: 5 } });
-    expect(experimentalOf(raw, { sub_agent_depth: 2 })).toEqual({ sub_agent_depth: 5 });
+    const raw = JSON.stringify({ experimental: { subagent_depth: 5 } });
+    expect(experimentalOf(raw, { subagent_depth: 2 })).toEqual({ subagent_depth: 5 });
   });
 
   it('preserves unrelated experimental keys', () => {
     const raw = JSON.stringify({ experimental: { todo: true }, theme: 'dark' });
-    const merged = JSON.parse(mergeManagedExperimental(raw, { sub_agent_depth: 2 }, 'managed experimental settings'));
-    expect(merged.experimental).toEqual({ sub_agent_depth: 2, todo: true });
+    const merged = JSON.parse(mergeManagedExperimental(raw, { subagent_depth: 2 }, 'managed experimental settings'));
+    expect(merged.experimental).toEqual({ subagent_depth: 2, todo: true });
     expect(merged.theme).toBe('dark');
   });
 
   it('rejects a non-object experimental map', () => {
-    expect(() => experimentalOf(JSON.stringify({ experimental: 5 }), { sub_agent_depth: 2 })).toThrow(
+    expect(() => experimentalOf(JSON.stringify({ experimental: 5 }), { subagent_depth: 2 })).toThrow(
       'OPENCODE_CONFIG_CONTENT experimental must be an object before Alcode can inject its managed experimental settings',
     );
-    expect(() => experimentalOf('[]', { sub_agent_depth: 2 })).toThrow(
+    expect(() => experimentalOf('[]', { subagent_depth: 2 })).toThrow(
       'OPENCODE_CONFIG_CONTENT must contain a valid JSON object before Alcode can inject its managed experimental settings',
     );
   });

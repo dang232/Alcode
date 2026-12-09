@@ -112,7 +112,7 @@ describe('managed OpenCode config file', () => {
 
     await runtime.buildManagedChildEnv();
 
-    expect((await readConfigFile()).experimental).toEqual({ sub_agent_depth: MANAGED_SUBAGENT_DEPTH });
+    expect((await readConfigFile()).experimental).toEqual({ subagent_depth: MANAGED_SUBAGENT_DEPTH });
     expect(MANAGED_SUBAGENT_DEPTH).toBe(2);
   });
 
@@ -121,13 +121,13 @@ describe('managed OpenCode config file', () => {
       settings: {},
       env: {
         OPENCODE_CONFIG: '/home/user/opencode.json',
-        OPENCODE_CONFIG_CONTENT: JSON.stringify({ experimental: { sub_agent_depth: 5, todo: true } }),
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ experimental: { subagent_depth: 5, todo: true } }),
       },
     });
 
     const content = JSON.parse((await runtime.buildManagedChildEnv()).OPENCODE_CONFIG_CONTENT);
 
-    expect(content.experimental).toEqual({ sub_agent_depth: 5, todo: true });
+    expect(content.experimental).toEqual({ subagent_depth: 5, todo: true });
   });
 
   it('points the managed child at the durable ULW store file when a data dir is known', async () => {

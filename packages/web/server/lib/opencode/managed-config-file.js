@@ -200,7 +200,7 @@ export const createManagedConfigRuntime = ({
       // via transform: they ship here as static entries keyed by lowercase
       // config-key ids (never display names).
       agent: { ...(await resolveNativeAgentMap()), ...userAgents },
-      experimental: { sub_agent_depth: MANAGED_SUBAGENT_DEPTH },
+      experimental: { subagent_depth: MANAGED_SUBAGENT_DEPTH },
     }, null, 2)}\n`;
   };
 
@@ -304,7 +304,7 @@ export const createManagedConfigRuntime = ({
     }
     content = appendManagedMcpServer(content, ULW_MCP_SERVER_NAME, resolveUlwMcpEntry(), 'managed MCP server');
     content = mergeManagedAgents(content, { ...(await resolveNativeAgentMap()), ...(await readUserAgentMap()) }, 'managed agents');
-    content = mergeManagedExperimental(content, { sub_agent_depth: MANAGED_SUBAGENT_DEPTH }, 'managed experimental settings');
+    content = mergeManagedExperimental(content, { subagent_depth: MANAGED_SUBAGENT_DEPTH }, 'managed experimental settings');
     return { ...childEnv, ...capabilityEnv(), OPENCODE_CONFIG_CONTENT: content, ...ulwStoreEnv() };
   };
 
