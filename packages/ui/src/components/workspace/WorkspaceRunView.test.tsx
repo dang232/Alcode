@@ -1,5 +1,5 @@
 import React, { act } from 'react';
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { Root } from 'react-dom/client';
 
@@ -408,5 +408,64 @@ describe('WorkspaceRunView', () => {
     expect(container.querySelectorAll('[data-workspace-task-id]').length).toBeLessThanOrEqual(120);
     expect(container.textContent).toContain('Show 1880 more');
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  test('the chat tab steers the lead with a typed message and renders its thread', async () => {
+    const view = doc();
+    const leadView: WorkspaceRunViewDoc = {
+      ...view,
+      actors: [
+        ...view.actors,
+        { actorId: 'team-lead-11111111-1111-4111-8111-111111111111', kind: 'team-lead', name: 'team-lead', status: 'running', updatedAt: 1_800_000_000_000, sessionId: 'ses_lead' },
+      ],
+    };
+    const live: WorkspaceLiveRows = {
+      ...emptyLive(),
+      actors: [
+        { version: 1, teamRunId: '11111111-1111-4111-8111-111111111111', actorId: 'team-lead-1', kind: 'team-lead', name: 'team-lead', status: 'running', sessionId: 'ses_lead', updatedAt: 1_800_000_000_000 },
+      ],
+    };
+    const steered: Array<{ leadSessionId: string; directory: string; text: string }> = [];
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    const { createRoot } = await import('react-dom/client');
+    const { opencodeClient } = await import('@/lib/opencode/client');
+    const messagesSpy = spyOn(opencodeClient, 'getSessionMessages').mockImplementation(
+      async () => ({ items: [{ info: { id: 'msg_1', sessionID: 'ses_lead', role: 'assistant', time: { created: 1_700_000_000_000 } }, parts: [{ id: 'p1', sessionID: 'ses_lead', messageID: 'msg_1', type: 'text', text: 'The team reviewed the note and asks for the baseline' }] }], cursor: null }) as never,
+    );
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WorkspaceRunViewBody
+            teamRunId={leadView.teamRunId}
+            directory="/repo"
+            anchorSessionId={null}
+            live={live}
+            load={async () => leadView}
+            onSteer={async (input) => { steered.push(input); }}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    expect(container.textContent).toContain('The team reviewed the note and asks for the baseline');
+    const input = container.querySelector<HTMLInputElement>('[data-workspace-lead-chat-input]');
+    expect(input).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'Also analyze the GSpots folder');
+      input!.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    });
+    await act(async () => {
+      input!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
+    });
+    await flush();
+    expect(steered).toHaveLength(1);
+    expect(steered[0]).toMatchObject({ leadSessionId: 'ses_lead', directory: '/repo', text: 'Also analyze the GSpots folder' });
+    messagesSpy.mockRestore();
   });
 });
