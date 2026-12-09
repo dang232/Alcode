@@ -853,6 +853,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       resolveWorkspaceDirectory,
       getController: getWorkspaceController,
       getAgentLibrary,
+      stateDir: workspaceStateDir,
       createAnchorSession: ({ directory, title }) => createWorkspaceAnchorSession({
         openCodeSessionClient: capabilityClient,
         workspaceDirectory: directory,

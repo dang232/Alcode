@@ -14,6 +14,7 @@ import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
 import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
 import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
 import { applyWorkspaceDefaults } from './workspace-defaults.js';
+import { appendRoomEntry, readRoomEntries, ROOM_ERROR_CODES } from './room-store.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
 
@@ -156,7 +157,7 @@ const anchorTitle = (goal) => {
  * - createAnchorSession({ directory, title }): canonical sessions.js root.
  */
 export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
-  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary } = dependencies;
+  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary, stateDir } = dependencies;
   if (!(readSettings instanceof Function)
     || !(resolveWorkspaceDirectory instanceof Function)
     || !(getController instanceof Function)
@@ -184,6 +185,32 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
         });
         return res.json({ agentName: ULW_LEAD_AGENT });
       } catch (error) {
+        return respondWithError(res, error);
+      }
+    });
+  }
+
+  if (typeof stateDir === 'string' && stateDir.length > 0) {
+    app.get('/api/agent-workspace/runs/:teamRunId/room', (req, res) => {
+      const limit = Number.parseInt(String(req.query.limit ?? ''), 10);
+      try {
+        const entries = readRoomEntries(stateDir, req.params.teamRunId, {
+          limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
+        });
+        return res.json({ teamRunId: req.params.teamRunId, entries });
+      } catch (error) {
+        return respondWithError(res, error);
+      }
+    });
+
+    app.post('/api/agent-workspace/runs/:teamRunId/room', parseJsonBody, (req, res) => {
+      try {
+        const { entry, duplicate } = appendRoomEntry(stateDir, req.params.teamRunId, req.body ?? {});
+        return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
+      } catch (error) {
+        if (error?.code === ROOM_ERROR_CODES.invalid) {
+          return res.status(400).json({ error: error.message, code: ROOM_ERROR_CODES.invalid });
+        }
         return respondWithError(res, error);
       }
     });
