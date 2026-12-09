@@ -14,7 +14,8 @@ import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
 import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
 import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
 import { applyWorkspaceDefaults } from './workspace-defaults.js';
-import { appendRoomEntry, readRoomEntries, ROOM_ERROR_CODES } from './room-store.js';
+import { appendRoomEntry, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
+import { deliverRoomEntry } from './room-fanout.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
 
@@ -157,7 +158,7 @@ const anchorTitle = (goal) => {
  * - createAnchorSession({ directory, title }): canonical sessions.js root.
  */
 export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
-  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary, stateDir } = dependencies;
+  const { readSettings, resolveWorkspaceDirectory, getController, createAnchorSession, getAgentLibrary, stateDir, promptSession } = dependencies;
   if (!(readSettings instanceof Function)
     || !(resolveWorkspaceDirectory instanceof Function)
     || !(getController instanceof Function)
@@ -203,13 +204,29 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
       }
     });
 
-    app.post('/api/agent-workspace/runs/:teamRunId/room', parseJsonBody, (req, res) => {
+    app.post('/api/agent-workspace/runs/:teamRunId/room', parseJsonBody, async (req, res) => {
       try {
         const { entry, duplicate } = appendRoomEntry(stateDir, req.params.teamRunId, req.body ?? {});
-        return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
+        if (duplicate || typeof promptSession !== 'function') {
+          return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
+        }
+        const roster = readRunParticipants(stateDir, req.params.teamRunId) ?? [];
+        const delivery = await deliverRoomEntry({
+          entry,
+          participants: roster.map((participant) => ({
+            name: participant.name,
+            sessionId: participant.sessionId,
+            busy: participant.status === 'running',
+          })),
+          prompt: promptSession,
+        });
+        return res.status(201).json({ entry, duplicate, delivery });
       } catch (error) {
         if (error?.code === ROOM_ERROR_CODES.invalid) {
           return res.status(400).json({ error: error.message, code: ROOM_ERROR_CODES.invalid });
+        }
+        if (error?.code === ROOM_ERROR_CODES.notParticipant) {
+          return res.status(403).json({ error: error.message, code: ROOM_ERROR_CODES.notParticipant });
         }
         return respondWithError(res, error);
       }

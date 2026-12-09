@@ -11,6 +11,7 @@ const roots = [];
 const makeApp = () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alcode-room-routes-'));
   roots.push(stateDir);
+  const prompts = [];
   const app = express();
   registerWorkspaceStartRoutes(app, {
     readSettings: async () => ({}),
@@ -18,8 +19,25 @@ const makeApp = () => {
     getController: async () => ({ start: async () => ({}) }),
     createAnchorSession: async () => ({ sessionId: 'ses_1' }),
     stateDir,
+    promptSession: async ({ sessionId, text, delivery }) => {
+      prompts.push({ sessionId, text, delivery });
+    },
   });
+  app.locals.prompts = prompts;
+  app.locals.stateDir = stateDir;
   return app;
+};
+
+const seedRoster = (stateDir) => {
+  const file = path.join(stateDir, 'teams', 'runtime', RUN, 'state.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    leadSessionId: 'ses_lead',
+    members: [
+      { name: 'architect', sessionId: 'ses_arch', status: 'running' },
+      { name: 'tester', sessionId: 'ses_test', status: 'idle' },
+    ],
+  }));
 };
 
 afterEach(() => {
@@ -64,6 +82,29 @@ describe('workspace room routes', () => {
     expect(response.body.code).toBe('workspace_room_invalid_entry');
     const read = await request(app).get(`/api/agent-workspace/runs/${RUN}/room`);
     expect(read.body.entries).toEqual([]);
+  });
+
+  test('a posted line is delivered to every participant, steering the busy ones', async () => {
+    const app = makeApp();
+    seedRoster(app.locals.stateDir);
+    const response = await request(app).post(`/api/agent-workspace/runs/${RUN}/room`).send(message());
+    expect(response.status).toBe(201);
+    expect(app.locals.prompts).toEqual([
+      { sessionId: 'ses_lead', text: 'hi team', delivery: 'steer' },
+      { sessionId: 'ses_arch', text: 'hi team', delivery: 'steer' },
+      { sessionId: 'ses_test', text: 'hi team', delivery: 'followUp' },
+    ]);
+    expect(response.body.delivery.map((row) => row.delivered)).toEqual([true, true, true]);
+  });
+
+  test('a retried post does not deliver twice', async () => {
+    const app = makeApp();
+    seedRoster(app.locals.stateDir);
+    await request(app).post(`/api/agent-workspace/runs/${RUN}/room`).send(message());
+    const first = app.locals.prompts.length;
+    const retry = await request(app).post(`/api/agent-workspace/runs/${RUN}/room`).send(message());
+    expect(retry.status).toBe(200);
+    expect(app.locals.prompts.length).toBe(first);
   });
 
   test('the limit keeps the newest entries', async () => {

@@ -854,6 +854,11 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       getController: getWorkspaceController,
       getAgentLibrary,
       stateDir: workspaceStateDir,
+      promptSession: ({ sessionId, text, delivery }) => capabilityClient.session.prompt({
+        sessionID: sessionId,
+        text: `[room] ${text}`,
+        delivery,
+      }),
       createAnchorSession: ({ directory, title }) => createWorkspaceAnchorSession({
         openCodeSessionClient: capabilityClient,
         workspaceDirectory: directory,

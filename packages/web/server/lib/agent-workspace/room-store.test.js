@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ROOM_ERROR_CODES, ROOM_MAX_ENTRIES, appendRoomEntry, readRoomEntries } from './room-store.js';
+import { ROOM_ERROR_CODES, ROOM_MAX_ENTRIES, appendRoomEntry, appendRoomEntryForRun, readRoomEntries, readRunParticipants } from './room-store.js';
 
 const roots = [];
 const makeRoot = () => {
@@ -67,13 +67,46 @@ describe('workspace room store', () => {
     expect(readRoomEntries(root, RUN)).toEqual([]);
   });
 
-  test('a corrupt room file reads as empty instead of failing the run', () => {
-    const root = makeRoot();
+  test('a corrupt room file reads as empty instead of failing the run', () => {    const root = makeRoot();
     const file = path.join(root, 'teams', 'runtime', RUN, 'room.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, '{not json');
     expect(readRoomEntries(root, RUN)).toEqual([]);
     appendRoomEntry(root, RUN, { messageId: 'm1', authorKind: 'user', authorName: 'you', text: 'hi', at: 1 });
+    expect(readRoomEntries(root, RUN)).toHaveLength(1);
+  });
+
+  test('the roster comes from the run state, lead first', () => {
+    const root = makeRoot();
+    const file = path.join(root, 'teams', 'runtime', RUN, 'state.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({
+      leadSessionId: 'ses_lead',
+      members: [
+        { name: 'architect', sessionId: 'ses_arch', status: 'running' },
+        { name: 'no-session', status: 'idle' },
+      ],
+    }));
+    expect(readRunParticipants(root, RUN)).toEqual([
+      { name: 'team-lead', sessionId: 'ses_lead', status: 'running' },
+      { name: 'architect', sessionId: 'ses_arch', status: 'running' },
+    ]);
+    expect(readRunParticipants(root, 'missing-run')).toBeNull();
+  });
+
+  test('a session outside the run cannot post, a participant can', () => {
+    const root = makeRoot();
+    const file = path.join(root, 'teams', 'runtime', RUN, 'state.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ leadSessionId: 'ses_lead', members: [{ name: 'architect', sessionId: 'ses_arch' }] }));
+    expect(() => appendRoomEntryForRun(root, RUN, {
+      messageId: 'm1', authorKind: 'agent', authorName: 'architect', sessionId: 'ses_stranger', text: 'hi', at: 1,
+    })).toThrow(expect.objectContaining({ code: ROOM_ERROR_CODES.notParticipant }));
+    expect(readRoomEntries(root, RUN)).toEqual([]);
+    const posted = appendRoomEntryForRun(root, RUN, {
+      messageId: 'm1', authorKind: 'agent', authorName: 'architect', sessionId: 'ses_arch', text: 'hi', at: 1,
+    });
+    expect(posted.duplicate).toBe(false);
     expect(readRoomEntries(root, RUN)).toHaveLength(1);
   });
 });

@@ -767,7 +767,18 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         text: entry.text,
         at: entry.at,
       }));
-      setEntries(storedRows.length > 0 ? storedRows : transcriptRows);
+      // Both sources matter: the store holds authored room lines, the session
+      // transcripts hold what each participant actually said back. Merge, then
+      // drop exact repeats so the same line never shows twice.
+      const seen = new Set<string>();
+      const merged: RoomEntry[] = [];
+      for (const row of [...storedRows, ...transcriptRows].sort((left, right) => left.at - right.at)) {
+        const key = `${row.participant}|${row.at}|${row.text}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(row);
+      }
+      setEntries(merged);
     });
     return () => {
       cancelled = true;

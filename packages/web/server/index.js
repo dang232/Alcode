@@ -167,7 +167,7 @@ import { createAlcodeSessionService } from './lib/alcode-sessions/routes.js';
 import { createSessionMetadataStore, createOpenCodeSessionMetadata } from './lib/alcode-sessions/session-metadata-store.js';
 import { createOpenCodeClient } from './lib/alcode-sessions/opencode-client.js';
 import { createScheduledTaskService } from './lib/scheduled-tasks/service.js';
-import { appendRoomEntry, readRoomEntries } from './lib/agent-workspace/room-store.js';
+import { appendRoomEntry, readRoomEntries, appendRoomEntryForRun } from './lib/agent-workspace/room-store.js';
 import { createAlcodeControlService } from './lib/alcode-control/service.js';
 import { createPluginNotificationEmitter } from './lib/notifications/emit-route.js';
 import { AlcodeControlError } from './lib/alcode-control/error.js';
@@ -1995,7 +1995,7 @@ const pluginNotificationEmitter = createPluginNotificationEmitter({
 
 const alcodeControlService = createAlcodeControlService({
   roomStore: {
-    append: (teamRunId, entry) => appendRoomEntry(path.join(ALCODE_DATA_DIR, 'agent-workspace'), teamRunId, entry),
+    append: (teamRunId, entry) => appendRoomEntryForRun(path.join(ALCODE_DATA_DIR, 'agent-workspace'), teamRunId, entry),
     read: (teamRunId, options) => readRoomEntries(path.join(ALCODE_DATA_DIR, 'agent-workspace'), teamRunId, options),
   },
   readSettingsFromDiskMigrated,

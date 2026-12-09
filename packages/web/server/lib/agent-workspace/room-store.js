@@ -7,6 +7,7 @@ const MAX_TEXT_LENGTH = 8000;
 
 export const ROOM_ERROR_CODES = Object.freeze({
   invalid: 'workspace_room_invalid_entry',
+  notParticipant: 'workspace_room_not_participant',
 });
 
 const invalid = (message) => {
@@ -93,4 +94,42 @@ export const readRoomEntries = (rootDir, teamRunId, options = {}) => {
   const entries = readRoom(rootDir, teamRunId);
   const limit = Number.isFinite(options.limit) && options.limit > 0 ? Math.floor(options.limit) : undefined;
   return limit === undefined ? entries : entries.slice(-limit);
+};
+
+export const appendRoomEntryForRun = (rootDir, teamRunId, input) => {
+  const sessionId = input?.sessionId;
+  if (typeof sessionId === 'string') {
+    const roster = readRunParticipants(rootDir, teamRunId);
+    if (roster !== null && roster.length > 0 && !roster.some((participant) => participant.sessionId === sessionId)) {
+      const error = new Error('This session is not a participant of that run');
+      error.code = ROOM_ERROR_CODES.notParticipant;
+      error.status = 403;
+      throw error;
+    }
+  }
+  return appendRoomEntry(rootDir, teamRunId, input);
+};
+
+// The roster the engine actually started for this run, read from the run's own
+// state sidecar so membership is never inferred from a caller's claim.
+export const readRunParticipants = (rootDir, teamRunId) => {  let raw;
+  try {
+    raw = fs.readFileSync(path.join(rootDir, 'teams', 'runtime', teamRunId, 'state.json'), 'utf8');
+  } catch {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const members = Array.isArray(parsed?.members) ? parsed.members : [];
+  const participants = members
+    .filter((member) => typeof member?.sessionId === 'string' && member.sessionId.length > 0)
+    .map((member) => ({ name: String(member.name ?? 'member'), sessionId: member.sessionId, status: String(member.status ?? '') }));
+  if (typeof parsed?.leadSessionId === 'string' && parsed.leadSessionId.length > 0) {
+    participants.unshift({ name: 'team-lead', sessionId: parsed.leadSessionId, status: 'running' });
+  }
+  return participants;
 };
