@@ -105,6 +105,7 @@ export const WORKSPACE_CONTROLLER_ERROR_CODES = Object.freeze({
   runCorrupt: 'workspace_run_corrupt',
   unknownRuntimeStatus: 'unknown_team_runtime_status',
   autoSelectionFailed: 'workspace_auto_selection_failed',
+  capExceeded: 'workspace_cap_exceeded',
   conversationalInput: 'workspace_conversational_input',
   plannerUnavailable: 'workspace_planner_unavailable',
   startFailed: 'workspace_start_failed',
@@ -1446,6 +1447,10 @@ export function createWorkspaceController(deps = {}) {
   const emitEvent = isFunctionValue(deps.emitEvent) ? deps.emitEvent : () => undefined;
   const now = isFunctionValue(deps.now) ? deps.now : Date.now;
   const configBundle = resolveTeamRuntimeConfig(stateDir, deps.bounds);
+  // Optional accounting service (usage.js): the run-menu canContinue gate
+  // stops a run at its next member admission when the persisted caps are
+  // exceeded. Without it the caps stay recorded but unenforced.
+  const usageService = deps.usageService ?? null;
   const inFlight = new Map();
   const isolation = deps.isolation === false
     ? null
@@ -2233,7 +2238,30 @@ export function createWorkspaceController(deps = {}) {
       models[member.name] = toAdapterModel(member.model);
     }
 
+    let capStopReason = null;
     const starter = async (memberRequest) => {
+      if (usageService !== null) {
+        const admission = await usageService.canContinue(teamRunId);
+        if (!admission.allowed) {
+          // The engine boundary rewraps member-create failures, so the verdict
+          // travels in this closure, not on the error instance.
+          capStopReason = admission.reason;
+          try {
+            const failedState = await transitionRuntimeState(
+              teamRunId,
+              (state) => ({ ...state, status: 'failed' }),
+              activeBundle.config,
+            );
+            emitRun(teamRunId, failedState.status, request.goal.id, runWarnings);
+          } catch {
+            runWarnings.push('the cap-exceeded run transition failed; the run stays in its current status');
+          }
+          throw new WorkspaceControllerError(
+            WORKSPACE_CONTROLLER_ERROR_CODES.capExceeded,
+            admission.reason,
+          );
+        }
+      }
       const planned = plannedByName.get(memberRequest.memberName);
       if (planned === undefined) {
         throw new WorkspaceControllerError(
@@ -2286,10 +2314,12 @@ export function createWorkspaceController(deps = {}) {
       });
     } catch (error) {
       const settled = await failCreatedRun(teamRunId, anchorClient, request.anchorSessionId, runWarnings);
+      // A cap stop is a named domain verdict, not a broken start: keep its
+      // code so the route maps it to 409 and the composer shows the reason.
       throw attachCause(
         new WorkspaceControllerError(
-          WORKSPACE_CONTROLLER_ERROR_CODES.startFailed,
-          `the native team adapter could not start the run: ${errorMessage(error)}`,
+          capStopReason !== null ? WORKSPACE_CONTROLLER_ERROR_CODES.capExceeded : WORKSPACE_CONTROLLER_ERROR_CODES.startFailed,
+          capStopReason !== null ? capStopReason : `the native team adapter could not start the run: ${errorMessage(error)}`,
           { phase: 'spawn', warnings: [...runWarnings, ...settled.warnings] },
         ),
         error,

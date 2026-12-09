@@ -220,7 +220,7 @@ const plannerThatMustNotRun = async () => {
   throw new Error('the planner must not run for an Auto pack selection');
 };
 
-function controllerFor({ library, teamRegistry, workflowRegistry, planner = plannerThatMustNotRun, fake }) {
+function controllerFor({ library, teamRegistry, workflowRegistry, planner = plannerThatMustNotRun, fake, usageService }) {
   return createWorkspaceController({
     stateDir: root,
     workspaceDirectory: workspace,
@@ -237,6 +237,7 @@ function controllerFor({ library, teamRegistry, workflowRegistry, planner = plan
     isolation: false,
     now: () => NOW,
     bounds: { maxMembers: 8, maxParallelMembers: 4, maxWallClockMinutes: 60 },
+    usageService,
   });
 }
 
@@ -700,6 +701,45 @@ describe('shape-adaptive runs', () => {
     );
     expect(briefMessage).toBeDefined();
     expect(String(briefMessage.text)).toContain('Analyze the repository structure');
+  });
+
+  it('stops the run at the next admission when the usage cap is exceeded', async () => {
+    let admissions = 0;
+    const usageService = {
+      canContinue: async () => {
+        admissions += 1;
+        return admissions === 1
+          ? { allowed: true }
+          : { allowed: false, reason: 'token cap reached: 1000/1000 tokens' };
+      },
+    };
+    const controller = controllerFor({ library, teamRegistry, workflowRegistry, fake, usageService });
+
+    const outcome = await controller.start({
+      anchorSessionId: 'ses_anchor',
+      key: 'auto-cap-exceeded',
+      goal: goal('Analyze the repository structure and report the modules'),
+    }).then(
+      (result) => ({ started: true, result }),
+      (error) => ({ started: false, error }),
+    );
+
+    const agents = createdAgents();
+    expect(agents.has(agentFor('architect'))).toBe(true);
+    expect(agents.has(agentFor('reviewer'))).toBe(false);
+    if (!outcome.started) {
+      expect(outcome.error.code).toBe(WORKSPACE_CONTROLLER_ERROR_CODES.capExceeded);
+      expect(outcome.error.message).toContain('token cap reached');
+    }
+
+    const { loadRuntimeState } = await import('../../../../omo-engine/team-core/src/team-state-store/store.ts');
+    const config = resolveTeamRuntimeConfig(root, {
+      maxMembers: 8,
+      maxParallelMembers: 4,
+      maxWallClockMinutes: 60,
+    }).config;
+    const state = await loadRuntimeState(outcome.result?.teamRunId ?? deriveWorkspaceRunId(deriveWorkspaceRunKey({ anchorSessionId: 'ses_anchor', key: 'auto-cap-exceeded' })), config);
+    expect(state.status).toBe('failed');
   });
 
   it('leaves an explicit team whole even for an analysis goal', async () => {

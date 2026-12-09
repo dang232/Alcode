@@ -17,6 +17,26 @@ import { applyWorkspaceDefaults } from './workspace-defaults.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
 
+/** Retry idempotency: intentId -> the anchor its first attempt created. In
+ * process memory is deliberate — the window that matters is a lost HTTP
+ * response seconds ago, not a restart; a restart also loses the running
+ * engine, so the stale anchor could not resume the run anyway. */
+const startIntents = new Map();
+const INTENT_TTL_MS = 30 * 60 * 1000;
+const INTENT_MAX = 200;
+
+const pruneStartIntents = () => {
+  const cutoff = Date.now() - INTENT_TTL_MS;
+  for (const [key, entry] of startIntents) {
+    if (entry.at < cutoff) startIntents.delete(key);
+  }
+  while (startIntents.size >= INTENT_MAX) {
+    const oldest = [...startIntents.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+    if (oldest === undefined) break;
+    startIntents.delete(oldest[0]);
+  }
+};
+
 const CapsBodySchema = z.object({
   maxTokens: z.number().int().positive().optional(),
   maxCostUsd: z.number().positive().optional(),
@@ -62,6 +82,10 @@ const StartBodySchema = z.object({
   lead: LeadBodySchema.optional(),
   auto: z.boolean().optional(),
   model: z.string().trim().min(1).max(200).optional(),
+  /** Retry idempotency: the composer mints one per draft; a retry of the same
+   * draft reuses the anchor the first attempt created instead of forking a
+   * second team for the same goal. Transport metadata, never a run field. */
+  intentId: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
   caps: CapsBodySchema.optional(),
   baselineId: z.string().min(1).optional(),
   integrationCandidateId: z.string().min(1).optional(),
@@ -78,6 +102,7 @@ const STATUS_BY_CODE = Object.freeze({
   [WORKSPACE_CONTROLLER_ERROR_CODES.plannerFailed]: 502,
   [WORKSPACE_CONTROLLER_ERROR_CODES.autoSelectionFailed]: 502,
   [WORKSPACE_CONTROLLER_ERROR_CODES.conversationalInput]: 422,
+  [WORKSPACE_CONTROLLER_ERROR_CODES.capExceeded]: 409,
   [WORKSPACE_CONTROLLER_ERROR_CODES.startFailed]: 502,
   [WORKSPACE_SESSION_ERROR_CODES.sessionCreateFailed]: 502,
   [WORKSPACE_SESSION_ERROR_CODES.sessionReadbackFailed]: 502,
@@ -206,12 +231,29 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
       });
       delete resolved.directory;
       delete resolved.projectId;
+      const intentId = typeof resolved.intentId === 'string' ? resolved.intentId : null;
+      delete resolved.intentId;
 
+      // A retry of the same draft reuses the anchor the first attempt created:
+      // the run key includes the anchor id, so a fresh anchor would bypass the
+      // controller's existing-run check and start a second team.
+      if (intentId !== null) pruneStartIntents();
       let anchor;
-      try {
-        anchor = await createAnchorSession({ directory, title: anchorTitle(resolved.goal) });
-      } catch (error) {
-        return respondWithError(res, error);
+      if (intentId !== null) {
+        const prior = startIntents.get(intentId);
+        if (prior !== undefined && prior.directory === directory) {
+          anchor = { sessionID: prior.anchorSessionId };
+        }
+      }
+      if (anchor === undefined) {
+        try {
+          anchor = await createAnchorSession({ directory, title: anchorTitle(resolved.goal) });
+        } catch (error) {
+          return respondWithError(res, error);
+        }
+        if (intentId !== null) {
+          startIntents.set(intentId, { anchorSessionId: anchor.sessionID, directory, at: Date.now() });
+        }
       }
 
       const startSnapshotFields = {

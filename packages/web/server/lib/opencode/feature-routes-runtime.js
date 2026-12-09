@@ -40,6 +40,7 @@ import { registerAgentLifecycleRoutes } from '../agent-workspace/lifecycle-route
 import { createWorkspaceTeamRegistry } from '../agent-workspace/teams.js';
 import { registerWorkspaceTeamRoutes } from '../agent-workspace/teams-routes.js';
 import { createWorkspaceRunViewService, registerWorkspaceRunViewRoutes } from '../agent-workspace/run-view.js';
+import { createWorkspaceUsageService } from '../agent-workspace/usage.js';
 import { registerWorkspaceApprovalRoutes } from '../agent-workspace/approvals-routes.js';
 import { registerWorkspaceUsageRoutes } from '../agent-workspace/usage-routes.js';
 import { createWorkspaceWorkflowRegistry } from '../agent-workspace/workflows.js';
@@ -679,6 +680,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     // from their versioned workflow and never call the planner.
     const workspaceStateDir = path.join(alcodeDataDir, 'agent-workspace');
     const workspaceControllers = new Map();
+    const workspaceUsageServices = new Map();
     const plannerUnavailable = async () => {
       const error = new Error(
         'no workspace planner is configured; start a built-in team/workflow instead',
@@ -698,6 +700,31 @@ export const createFeatureRoutesRuntime = (dependencies) => {
         },
       },
     });
+    // The run-scoped accounting service (usage.js) is created beside the
+    // controller it enforces: the controller consults it before every member
+    // admission, so a configured token/cost cap stops the run instead of
+    // being recorded and ignored. Sessions are read through the same
+    // capability client the controller runs on.
+    const getUsageService = (projectDirectory) => {
+      const usageKey = projectDirectory ?? '';
+      let service = workspaceUsageServices.get(usageKey);
+      if (service === undefined) {
+        service = createWorkspaceUsageService({
+          stateDir: workspaceStateDir,
+          readSession: async (sessionID) => {
+            const client = await capabilityClient({ directory: projectDirectory });
+            return client.session.get({ sessionID });
+          },
+          readMessages: async (sessionID) => {
+            const client = await capabilityClient({ directory: projectDirectory });
+            const response = await client.message.list({ sessionID, limit: 200 });
+            return response?.data ?? response ?? [];
+          },
+        });
+        workspaceUsageServices.set(usageKey, service);
+      }
+      return service;
+    };
     const getWorkspaceController = async (projectDirectory) => {
       const key = projectDirectory ?? '';
       let controller = workspaceControllers.get(key);
@@ -717,6 +744,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
           workflowRegistry: workflowRegistryFor(projectDirectory),
           agentLibrary: getAgentLibrary(projectDirectory),
           aiHr: getAiHr(projectDirectory),
+          usageService: getUsageService(projectDirectory),
         });
         workspaceControllers.set(key, controller);
       }
