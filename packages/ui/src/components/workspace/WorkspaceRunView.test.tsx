@@ -489,4 +489,48 @@ describe('WorkspaceRunView', () => {
     expect(container.textContent).toContain('Architect here — the note is outdated');
     messagesSpy.mockRestore();
   });
+
+  test('the room card resizes by dragging its top edge and persists the height', async () => {
+    const view = doc();
+    const leadView: WorkspaceRunViewDoc = {
+      ...view,
+      actors: [
+        ...view.actors,
+        { actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', updatedAt: 1_800_000_000_001, sessionId: 'ses_arch' },
+      ],
+    };
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    const { createRoot } = await import('react-dom/client');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WorkspaceRunViewBody
+            teamRunId={leadView.teamRunId}
+            directory="/repo"
+            anchorSessionId={null}
+            live={emptyLive()}
+            load={async () => leadView}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    const handle = container.querySelector<HTMLElement>('[role="separator"][aria-label]');
+    expect(handle).not.toBeNull();
+    const before = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!.style.height;
+    const startY = 400;
+    handle!.dispatchEvent(new dom.window.PointerEvent('pointerdown', { pointerId: 7, clientY: startY, bubbles: true }) as unknown as Event);
+    handle!.dispatchEvent(new dom.window.PointerEvent('pointermove', { pointerId: 7, clientY: startY - 80, bubbles: true }) as unknown as Event);
+    handle!.dispatchEvent(new dom.window.PointerEvent('pointerup', { pointerId: 7, bubbles: true }) as unknown as Event);
+    await flush();
+    const after = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!.style.height;
+    expect(Number(after.replace('px', ''))).toBe(Number(before.replace('px', '')) + 80);
+    // Persisted per run in localStorage.
+    expect(dom.window.localStorage.getItem('workspace.room.height.11111111-1111-4111-8111-111111111111')).toBe(after.replace('px', ''));
+  });
 });

@@ -216,6 +216,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Send",
     "workspace.chat.steerEmpty": "The lead's conversation appears here. Say what to adjust, add or re-check — the lead relays it to the team.",
     "workspace.chat.noParticipant": "No participant matches that @name — the message went to the lead instead",
+    "workspace.chat.you": "You",
+    "workspace.chat.steerResizeAria": "Drag to resize the room",
   },
   de: {
     'chat.agentWorkspace.launcher.openAria': 'Agent-Arbeitsbereich öffnen',
@@ -433,6 +435,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Senden",
     "workspace.chat.steerEmpty": "Das Gespräch mit dem Lead erscheint hier. Sag, was angepasst, ergänzt oder neu geprüft werden soll — der Lead leitet es an das Team weiter.",
     "workspace.chat.noParticipant": "Kein Teilnehmer passt zu diesem @Namen — die Nachricht ging stattdessen an den Lead",
+    "workspace.chat.you": "Du",
+    "workspace.chat.steerResizeAria": "Ziehen, um den Raum zu skalieren",
   },
   fr: {
     'chat.agentWorkspace.launcher.openAria': "Ouvrir l’espace de travail d’agents",
@@ -650,6 +654,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Envoyer",
     "workspace.chat.steerEmpty": "La conversation avec le lead apparaît ici. Dites quoi ajuster, ajouter ou revérifier — le lead le transmet à l'équipe.",
     "workspace.chat.noParticipant": "Aucun participant ne correspond à ce @nom — le message est allé au lead",
+    "workspace.chat.you": "Vous",
+    "workspace.chat.steerResizeAria": "Glissez pour redimensionner la salle",
   },
   nl: {
     'chat.agentWorkspace.launcher.openAria': 'Agentwerkruimte openen',
@@ -867,6 +873,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Versturen",
     "workspace.chat.steerEmpty": "Het gesprek met de lead verschijnt hier. Zeg wat aangepast, toegevoegd of opnieuw gecheckt moet worden — de lead geeft het door aan het team.",
     "workspace.chat.noParticipant": "Geen deelnemer past bij die @naam — het bericht ging naar de lead",
+    "workspace.chat.you": "Jij",
+    "workspace.chat.steerResizeAria": "Sleep om de ruimte te schalen",
   },
   es: {
     'chat.agentWorkspace.launcher.openAria': 'Abrir el espacio de trabajo de agentes',
@@ -1084,6 +1092,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Enviar",
     "workspace.chat.steerEmpty": "La conversación con el lead aparece aquí. Di qué ajustar, añadir o revisar de nuevo — el lead se lo transmite al equipo.",
     "workspace.chat.noParticipant": "Ningún participante coincide con ese @nombre — el mensaje fue al lead",
+    "workspace.chat.you": "Tú",
+    "workspace.chat.steerResizeAria": "Arrastra para redimensionar la sala",
   },
   ja: {
     'chat.agentWorkspace.launcher.openAria': 'エージェントワークスペースを開く',
@@ -1301,6 +1311,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "送信",
     "workspace.chat.steerEmpty": "リードとの会話がここに表示されます。調整・追加・再確認したいことを伝えると、リードがチームに伝えます。",
     "workspace.chat.noParticipant": "その@名前に一致する参加者はいません — メッセージはリードに送られました",
+    "workspace.chat.you": "あなた",
+    "workspace.chat.steerResizeAria": "ドラッグでルームのサイズを変更",
   },
   'pt-BR': {
     'chat.agentWorkspace.launcher.openAria': 'Abrir a área de trabalho de agentes',
@@ -1518,6 +1530,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Enviar",
     "workspace.chat.steerEmpty": "A conversa com o lead aparece aqui. Diga o que ajustar, adicionar ou reverificar — o lead repassa ao time.",
     "workspace.chat.noParticipant": "Nenhum participante corresponde a esse @nome — a mensagem foi para o lead",
+    "workspace.chat.you": "Você",
+    "workspace.chat.steerResizeAria": "Arraste para redimensionar a sala",
   },
   uk: {
     'chat.agentWorkspace.launcher.openAria': 'Відкрити робочий простір агентів',
@@ -1735,6 +1749,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Надіслати",
     "workspace.chat.steerEmpty": "Розмова з лідом з'явиться тут. Скажіть, що змінити, додати чи перевірити знову — лід передасть це команді.",
     "workspace.chat.noParticipant": "Немає учасника з таким @іменем — повідомлення пішло ліду",
+    "workspace.chat.you": "Ви",
+    "workspace.chat.steerResizeAria": "Перетягніть, щоб змінити розмір кімнати",
   },
   ko: {
     'chat.agentWorkspace.launcher.openAria': '에이전트 워크스페이스 열기',
@@ -1952,6 +1968,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "보내기",
     "workspace.chat.steerEmpty": "리드와의 대화가 여기에 표시됩니다. 조정·추가·재확인할 내용을 말하면 리드가 팀에 전달합니다.",
     "workspace.chat.noParticipant": "그 @이름과 일치하는 참가자가 없습니다 — 메시지가 리드에게 전달되었습니다",
+    "workspace.chat.you": "나",
+    "workspace.chat.steerResizeAria": "드래그하여 방 크기 조정",
   },
   pl: {
     'chat.agentWorkspace.launcher.openAria': 'Otwórz przestrzeń pracy agentów',
@@ -2169,6 +2187,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Wyślij",
     "workspace.chat.steerEmpty": "Rozmowa z leadem pojawi się tutaj. Powiedz, co dostosować, dodać lub sprawdzić ponownie — lead przekaże to zespołowi.",
     "workspace.chat.noParticipant": "Żaden uczestnik nie pasuje do tej @nazwy — wiadomość poszła do leada",
+    "workspace.chat.you": "Ty",
+    "workspace.chat.steerResizeAria": "Przeciągnij, aby zmienić rozmiar pokoju",
   },
   'zh-CN': {
     'chat.agentWorkspace.launcher.openAria': '打开智能体工作区',
@@ -2386,6 +2406,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "发送",
     "workspace.chat.steerEmpty": "与 lead 的对话会显示在这里。说出需要调整、补充或重新检查的内容 — lead 会转达给团队。",
     "workspace.chat.noParticipant": "没有匹配该 @名字 的参与者 — 消息已发送给 lead",
+    "workspace.chat.you": "我",
+    "workspace.chat.steerResizeAria": "拖动以调整房间大小",
   },
   'zh-TW': {
     'chat.agentWorkspace.launcher.openAria': '開啟智慧代理工作區',
@@ -2603,6 +2625,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "傳送",
     "workspace.chat.steerEmpty": "與 lead 的對話會顯示在這裡。說出需要調整、補充或重新檢查的內容 — lead 會轉達給團隊。",
     "workspace.chat.noParticipant": "沒有符合該 @名字 的參與者 — 訊息已發送給 lead",
+    "workspace.chat.you": "我",
+    "workspace.chat.steerResizeAria": "拖曳以調整房間大小",
   },
   tr: {
     'chat.agentWorkspace.launcher.openAria': 'Ajan çalışma alanını aç',
@@ -2820,6 +2844,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "Gönder",
     "workspace.chat.steerEmpty": "Lead ile sohbet burada görünür. Neyin ayarlanacağını, ekleneceğini veya yeniden kontrol edileceğini söyle — lead ekibe iletir.",
     "workspace.chat.noParticipant": "Bu @isme uyan katılımcı yok — mesaj lead'e gitti",
+    "workspace.chat.you": "Sen",
+    "workspace.chat.steerResizeAria": "Odayı yeniden boyutlandırmak için sürükle",
   },
   ar: {
     'chat.agentWorkspace.launcher.openAria': 'فتح مساحة عمل الوكلاء',
@@ -3037,6 +3063,8 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "إرسال",
     "workspace.chat.steerEmpty": "محادثة القائد تظهر هنا. قل ما يجب تعديله أو إضافته أو إعادة فحصه — القائد يوصلها للفريق.",
     "workspace.chat.noParticipant": "لا يوجد مشارك يطابق هذا @الاسم — تم إرسال الرسالة إلى القائد",
+    "workspace.chat.you": "أنت",
+    "workspace.chat.steerResizeAria": "اسحب لتغيير حجم الغرفة",
   },
   he: {
     'chat.agentWorkspace.launcher.openAria': 'פתיחת סביבת העבודה של הסוכנים',
@@ -3254,5 +3282,7 @@ export const agentWorkspaceI18n = {
     "workspace.chat.steerSend": "שלח",
     "workspace.chat.steerEmpty": "השיחה עם המוביל תופיע כאן. אמר מה לכוון, להוסיף או לבדוק שוב — המוביל יעביר לצוות.",
     "workspace.chat.noParticipant": "אין משתתף שתואם ל@שם הזה — ההודעה נשלחה למוביל",
+    "workspace.chat.you": "אתה",
+    "workspace.chat.steerResizeAria": "גרור לשינוי גודל החדר",
   },
 } as const;
