@@ -235,9 +235,20 @@ export function WorkspaceRunViewContent(props: {
   anchorSessionId: string | null;
 }): React.ReactNode {
   const live = useWorkspaceLiveRows(props.teamRunId, props.directory);
+  const roomParticipants = React.useMemo(
+    () =>
+      (live.actors ?? [])
+        .filter((actor) => typeof actor.sessionId === 'string' && actor.sessionId.length > 0)
+        .map((actor) => ({ name: actor.name, sessionId: actor.sessionId as string, kind: actor.kind, isLead: actor.kind === 'team-lead' })),
+    [live.actors],
+  );
+  const roomLiveEntries = useRoomLiveEntries(props.directory, roomParticipants);
+  const roomTyping = useRoomTyping(props.directory, roomParticipants);
   return (
     <WorkspaceRunViewBody
       {...props}
+      roomLiveEntries={roomLiveEntries}
+      roomTyping={roomTyping}
       live={live}
       onOpenSession={(sessionId) => openChildSession(sessionId, props.directory)}
     />
@@ -263,6 +274,8 @@ export function WorkspaceRunViewBody({
   onOpenSession,
   decideApproval = defaultDecideApproval,
   onSteer = steerWorkspaceSession,
+  roomLiveEntries = [],
+  roomTyping = [],
   now = Date.now,
 }: {
   teamRunId: string;
@@ -273,6 +286,8 @@ export function WorkspaceRunViewBody({
   onOpenSession?: (sessionId: string) => void;
   decideApproval?: WorkspaceApprovalDecider;
   onSteer?: WorkspaceSessionSteerer;
+  roomLiveEntries?: RoomEntry[];
+  roomTyping?: string[];
   now?: () => number;
 }): React.ReactNode {
   const { t } = useI18n();
@@ -481,7 +496,7 @@ export function WorkspaceRunViewBody({
 
       <div className="min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
         {tab === 'chat' ? (
-          <ChatTab doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onSteer={onSteer} teamRunId={teamRunId} />
+          <ChatTab roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onSteer={onSteer} teamRunId={teamRunId} />
         ) : null}
         {tab === 'tasks' ? (
           <TasksTab doc={doc} limit={taskLimit} onMore={() => setTaskLimit((value) => value + WORKSPACE_RUN_ROW_LIMIT)} />
@@ -596,13 +611,15 @@ const ActorSummary: React.FC<{
   );
 };
 
-const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceSessionSteerer; teamRunId: string }> = ({
+const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceSessionSteerer; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
   doc,
   directory,
   anchorSessionId,
   refreshKey,
   onSteer,
   teamRunId,
+  roomLiveEntries,
+  roomTyping,
 }) => {
   const { t } = useI18n();
   const selection = doc.run.selection;
@@ -634,7 +651,7 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
       ) : null}
       {participants.length > 0 && directory.length > 0 ? (
         <Section title={t('workspace.chat.steerThread')}>
-          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onSteer={onSteer} teamRunId={teamRunId} />
+          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onSteer={onSteer} teamRunId={teamRunId} roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} />
         </Section>
       ) : null}
       {anchorSessionId !== null && directory.length > 0 ? (
@@ -690,6 +707,60 @@ const readRoomHeight = (teamRunId: string): number => {
   }
 };
 
+const ROOM_LIVE_LIMIT = 200;
+
+const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]): RoomEntry[] => {
+  const ids = React.useMemo(() => participants.map((participant) => participant.sessionId), [participants]);
+  const names = React.useMemo(
+    () => new Map(participants.map((participant) => [participant.sessionId, participant.name])),
+    [participants],
+  );
+  const rows = useDirectorySync(
+    React.useCallback((state) => {
+      const entries: RoomEntry[] = [];
+      for (const sessionId of ids) {
+        const messages = state.message[sessionId] ?? [];
+        for (const message of messages.slice(-ROOM_LIVE_LIMIT)) {
+          if (message.role !== 'user' && message.role !== 'assistant') continue;
+          const parts = state.part[message.id] ?? [];
+          const text = parts
+            .filter((part) => part.type === 'text')
+            .map((part) => part.text)
+            .join('\n')
+            .trim();
+          if (text.length === 0) continue;
+          entries.push({
+            participant: message.role === 'user' ? 'user' : names.get(sessionId) ?? 'member',
+            isUser: message.role === 'user',
+            text,
+            at: message.time.created,
+          });
+        }
+      }
+      return entries.sort((left, right) => left.at - right.at);
+    }, [ids, names]),
+    directory,
+  );
+  return rows ?? [];
+};
+
+const useRoomTyping = (directory: string, participants: RoomParticipant[]): string[] => {
+  const names = useDirectorySync(
+    React.useCallback(
+      (state) =>
+        participants
+          .filter((participant) => {
+            const status = state.session_status[participant.sessionId];
+            return status !== undefined && status.type !== 'idle';
+          })
+          .map((participant) => participant.name),
+      [participants],
+    ),
+    directory,
+  );
+  return names ?? [];
+};
+
 const formatRoomTime = (at: number): string => {
   try {
     return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -700,16 +771,20 @@ const formatRoomTime = (at: number): string => {
 
 const participantInitial = (name: string): string => (name.length > 0 ? name[0].toUpperCase() : '?');
 
-const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onSteer: WorkspaceSessionSteerer; teamRunId: string }> = ({
+const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onSteer: WorkspaceSessionSteerer; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
   participants,
   directory,
   refreshKey,
   onSteer,
   teamRunId,
+  roomLiveEntries,
+  roomTyping,
 }) => {
   const { t } = useI18n();
   const [height, setHeight] = React.useState(() => readRoomHeight(teamRunId));
   const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
+  const liveEntries = roomLiveEntries;
+  const typing = roomTyping;
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement | null>(null);
@@ -787,7 +862,21 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
 
   React.useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [entries, height]);
+  }, [entries, liveEntries, height]);
+
+  // Stored lines are the authored record; the live store is what each
+  // participant is saying right now. Neither replaces the other.
+  const merged = React.useMemo(() => {
+    const base = entries ?? [];
+    const seen = new Set(base.map((row) => `${row.participant}|${row.text}|${Math.round(row.at / 2000)}`));
+    const extra = liveEntries.filter((row) => {
+      const key = `${row.participant}|${row.text}|${Math.round(row.at / 2000)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return [...base, ...extra].sort((left, right) => left.at - right.at);
+  }, [entries, liveEntries]);
 
   const handleResizeStart = React.useCallback((event: React.PointerEvent) => {
     dragState.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: height };
@@ -906,12 +995,12 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         </span>
       </div>
       <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
-        {entries === null ? (
+        {merged.length === 0 ? (
           <Spinner className="size-4 self-center" />
-        ) : entries.length === 0 ? (
+        ) : false ? (
           <p className="typography-micro text-muted-foreground">{t('workspace.chat.steerEmpty')}</p>
         ) : (
-          entries.map((entry, index) => (
+          merged.map((entry, index) => (
             <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start')}>
               <span className="typography-micro text-muted-foreground">
                 {entry.isUser ? t('workspace.chat.you') : entry.participant}
@@ -933,6 +1022,12 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         )}
         {sending ? <Spinner className="size-3.5 self-end" /> : null}
       </div>
+      {typing.length > 0 ? (
+        <div className="flex shrink-0 items-center gap-1.5 px-3 pb-1 typography-micro text-muted-foreground" data-workspace-room-typing="">
+          <Spinner className="size-3" />
+          {`${typing.join(', ')} ${t('workspace.chat.typing')}`}
+        </div>
+      ) : null}
       <div className="flex shrink-0 items-end gap-2 border-t border-border px-3 py-2">
         <Input
           value={text}

@@ -373,6 +373,17 @@ export type SyncEvent =
   | { type: "workspace.artifact.updated"; properties: { teamRunId: string; artifact: WorkspaceArtifactRow } }
   | { type: "workspace.check.updated"; properties: { teamRunId: string; check: WorkspaceCheckRow } }
   | { type: "workspace.approval.updated"; properties: { teamRunId: string; approval: WorkspaceApprovalRow } }
+  | { type: "workspace.room.updated"; properties: { teamRunId: string; entry: WorkspaceRoomEntry } }
+
+export type WorkspaceRoomEntry = {
+  messageId: string
+  authorKind: "user" | "agent"
+  authorName: string
+  text: string
+  at: number
+  sessionId?: string
+  targetName?: string
+}
 
 /** Agent-completion / restart notices the Alcode server publishes for non-web runtimes. */
 export type AlcodeNotification = {

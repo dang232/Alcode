@@ -589,6 +589,19 @@ const workspaceEventSchema = z.discriminatedUnion("type", [
     approval: workspaceApprovalRowSchema,
     directory: z.string().optional(),
   }) }),
+  z.object({ type: z.literal("alcode:workspace.room.updated"), properties: z.object({
+    teamRunId: z.string().min(1),
+    entry: z.object({
+      messageId: z.string().min(1),
+      authorKind: z.enum(["user", "agent"]),
+      authorName: z.string().min(1),
+      text: z.string().min(1),
+      at: z.number(),
+      sessionId: z.string().min(1).optional(),
+      targetName: z.string().min(1).optional(),
+    }),
+    directory: z.string().optional(),
+  }) }),
 ])
 
 type WorkspaceEventPayload = z.infer<typeof workspaceEventSchema>
@@ -598,6 +611,11 @@ function mapWorkspaceEvent(data: WorkspaceEventPayload): WorkspaceEventTranslati
   switch (data.type) {
     case "alcode:workspace.run.updated":
       return { directory: data.properties.directory, event: { type: "workspace.run.updated", properties: data.properties } }
+    case "alcode:workspace.room.updated":
+      return {
+        directory: data.properties.directory,
+        event: { type: "workspace.room.updated", properties: { teamRunId: data.properties.teamRunId, entry: data.properties.entry } },
+      }
     case "alcode:workspace.task.updated":
       return { directory: data.properties.directory, event: { type: "workspace.task.updated", properties: data.properties } }
     case "alcode:workspace.agent.updated":

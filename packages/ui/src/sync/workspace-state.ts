@@ -7,6 +7,7 @@ import type {
   WorkspaceBaselineRow,
   WorkspaceCheckRow,
   WorkspaceIntegrationRow,
+  WorkspaceRoomEntry,
   WorkspaceRunRow,
   WorkspaceTaskRow,
   WorkspaceTaskStatesSnapshot,
@@ -36,6 +37,7 @@ export type WorkspaceState = {
   artifacts: Record<string, WorkspaceArtifactRow>
   checks: Record<string, WorkspaceCheckRow>
   approvals: Record<string, WorkspaceApprovalRow>
+  room: Record<string, WorkspaceRoomEntry & { teamRunId: string }>
 }
 
 export const EMPTY_WORKSPACE_STATE: WorkspaceState = Object.freeze({
@@ -50,6 +52,7 @@ export const EMPTY_WORKSPACE_STATE: WorkspaceState = Object.freeze({
   artifacts: {},
   checks: {},
   approvals: {},
+  room: {},
 })
 
 function upsert<T extends object>(
@@ -153,6 +156,13 @@ export function applyWorkspaceEvent(draft: State, event: SyncEvent): boolean {
       const next = upsert(workspace.approvals, approval.id, approval, (value) => value.decidedAt ?? value.requestedAt)
       if (next === null) return false
       draft.workspace = { ...workspace, approvals: next }
+      return true
+    }
+    case "workspace.room.updated": {
+      const { teamRunId, entry } = event.properties
+      const key = `${teamRunId}:${entry.messageId}`
+      if (workspace.room[key] !== undefined) return false
+      draft.workspace = { ...workspace, room: { ...workspace.room, [key]: { ...entry, teamRunId } } }
       return true
     }
     default:
