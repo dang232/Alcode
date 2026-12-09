@@ -24,8 +24,10 @@ export const steerWorkspaceSession = async (input: {
   if (providerID === '') {
     throw new AgentWorkspaceRequestError('That participant has no model bound to steer', 409, 'workspace_steer_no_model');
   }
+  // `sendMessage`'s `id` is the target SESSION id; the message id is minted
+  // inside it, so the steer lands on the participant's own session.
   await opencodeClient.sendMessage({
-    id: crypto.randomUUID(),
+    id: input.sessionId,
     text,
     providerID,
     directory: input.directory,
