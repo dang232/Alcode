@@ -719,7 +719,9 @@ const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]):
     for (const participant of participants) {
       const messages = messagesBySession?.[participant.sessionId] ?? [];
       for (const message of messages.slice(-ROOM_LIVE_LIMIT)) {
-        if (message.role !== 'user' && message.role !== 'assistant') continue;
+        // Only what a participant SAYS belongs in the room; their user-role
+        // lines are spawn briefs and copies of a user line already in the store.
+        if (message.role !== 'assistant') continue;
         const parts = partsById?.[message.id] ?? [];
         const text = parts
           .filter((part) => part.type === 'text')

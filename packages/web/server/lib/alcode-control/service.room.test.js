@@ -56,6 +56,39 @@ describe('room.post action', () => {
     expect(appended[0].targetName).toBe('tester');
   });
 
+  test('a member post is delivered to the rest of the roster, never echoed to the author', async () => {
+    const appended = [];
+    const sent = [];
+    const service = createAlcodeControlService({
+      readSettingsFromDiskMigrated: async () => ({}),
+      sanitizeProjects: (value) => value,
+      buildOpenCodeUrl: () => 'http://localhost',
+      getOpenCodeAuthHeaders: () => ({}),
+      waitForOpenCodeReady: async () => {},
+      sessionService: {},
+      scheduledTaskService: {},
+      sendSessionPrompt: async (action, input) => { sent.push({ action, sessionId: input.sessionId, prompt: input.prompt }); },
+      roomStore: {
+        append: (teamRunId, entry) => { appended.push(entry); return { entry, duplicate: false }; },
+        read: () => [],
+        readParticipants: () => [
+          { name: 'team-lead', sessionId: 'ses_lead' },
+          { name: 'architect', sessionId: 'ses_arch' },
+          { name: 'tester', sessionId: 'ses_test' },
+        ],
+      },
+    });
+    const result = await service.execute(
+      'room.post',
+      { teamRunId: 'run-1', text: 'is the baseline stale?' },
+      '/repo',
+      { contextSessionId: 'ses_arch' },
+    );
+    expect(sent.map((row) => row.sessionId)).toEqual(['ses_lead', 'ses_test']);
+    expect(sent[0]).toMatchObject({ action: 'session.send', prompt: '[room] is the baseline stale?' });
+    expect(result.delivery.every((row) => row.delivered)).toBe(true);
+  });
+
   test('a post without a run or text is refused, and an unwired room answers 503', async () => {
     const service = makeService({ append: () => ({ entry: {}, duplicate: false }), read: () => [] });
     await expect(service.execute('room.post', { text: 'x' }, '/repo', {})).rejects.toMatchObject({ statusCode: 400 });

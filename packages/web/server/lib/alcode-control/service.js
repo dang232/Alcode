@@ -239,6 +239,7 @@ export const createAlcodeControlService = (dependencies) => {
     // Session.time.archived — so an unwired store simply means nothing is archived.
     archiveStore = null,
     roomStore = null,
+    sendSessionPrompt = null,
     createClient = OpenCode.make,
     sleep = (duration) => new Promise((resolve) => setTimeout(resolve, duration)),
     now = Date.now,
@@ -805,7 +806,24 @@ export const createAlcodeControlService = (dependencies) => {
           text,
           at: now(),
         });
-        return { entry, duplicate };
+        // A member's question must reach the others - the lead answers it -
+        // so the stored line is also delivered to the rest of the roster.
+        const delivery = [];
+        const roster = duplicate || typeof roomStore.readParticipants !== 'function'
+          ? []
+          : roomStore.readParticipants(teamRunId) ?? [];
+        const send = sendSessionPrompt ?? executeSessionAction;
+        for (const participant of roster) {
+          if (participant.sessionId === sessionId) continue;
+          if (entry.targetName !== undefined && participant.name !== entry.targetName) continue;
+          try {
+            await send('session.send', { sessionId: participant.sessionId, prompt: `[room] ${text}` }, contextDirectory, options.signal, sessionId ?? undefined);
+            delivery.push({ sessionId: participant.sessionId, delivered: true });
+          } catch (error) {
+            delivery.push({ sessionId: participant.sessionId, delivered: false, error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        return { entry, duplicate, delivery };
       }
       if (OPENCHAMBER_KNOWLEDGE_ACTIONS.includes(action)) {
         return await knowledgeActions.execute(action, input, contextDirectory, options.contextSessionId);
