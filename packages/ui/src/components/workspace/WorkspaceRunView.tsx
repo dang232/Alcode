@@ -877,7 +877,15 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           ))}
         </span>
       </div>
-      <div ref={listRef} data-room-log="" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
+      <div
+        ref={listRef}
+        data-room-log=""
+        role="log"
+        aria-live="polite"
+        aria-busy={sending}
+        aria-label={t('workspace.chat.steerThread')}
+        className="mx-auto flex min-h-0 w-full max-w-[900px] flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3"
+      >
         {loadError !== null ? (
           <div className="flex flex-col items-start gap-2 self-center px-3 py-6" data-workspace-room-load-error="">
             <p className="typography-micro text-[var(--status-error)]">{loadError}</p>
@@ -907,7 +915,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
               && previous.isUser === entry.isUser
               && Math.abs(entry.at - previous.at) < 300_000;
             return (
-            <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start', burst ? 'mt-0.5' : 'mt-2')}>
+            <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start', burst ? 'mt-2' : 'mt-6')}>
               {burst ? null : (
               <span className="typography-micro text-muted-foreground">
                 {entry.isUser ? t('workspace.chat.you') : entry.participant}
@@ -937,7 +945,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           {`${typing.join(', ')} ${t('workspace.chat.typing')}`}
         </div>
       ) : null}
-      <div className="flex shrink-0 items-end gap-2 px-3 pt-1">
+      <div className="mx-auto flex w-full max-w-[900px] shrink-0 items-end gap-2 px-3 pt-1">
         <textarea
           value={text}
           rows={1}
@@ -950,7 +958,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           }}
           placeholder={participants.length === 0 ? t('workspace.chat.noParticipant') : t('workspace.chat.steerPlaceholder')}
           disabled={sending || participants.length === 0}
-          className="min-h-8 max-h-32 flex-1 resize-none rounded-md bg-[var(--surface-base)] px-2.5 py-1.5 typography-ui text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-8 max-h-64 flex-1 resize-none rounded-md bg-[var(--surface-base)] px-2.5 py-1.5 typography-ui text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
           data-workspace-team-chat-input=""
         />
         <Button size="sm" onClick={() => void submit()} disabled={sending || participants.length === 0 || text.trim().length === 0}>
@@ -958,11 +966,21 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         </Button>
       </div>
       <p
-        className="min-h-4 shrink-0 truncate px-3 pb-1.5 typography-micro text-[var(--status-error)]"
+        className="mx-auto flex min-h-6 w-full max-w-[900px] shrink-0 items-center gap-2 truncate px-3 pb-1.5 typography-micro text-[var(--status-error)]"
         title={sendError ?? undefined}
         data-workspace-room-error=""
       >
-        {sendError ?? ''}
+        <span className="min-w-0 flex-1 truncate">{sendError ?? ''}</span>
+        {sendError !== null && text.trim().length > 0 ? (
+          <Button variant="outline" size="sm" onClick={() => void submit()} disabled={sending}>
+            {t('workspace.chat.retry')}
+          </Button>
+        ) : null}
+        {sendError !== null ? (
+          <Button variant="ghost" size="sm" onClick={() => setSendError(null)}>
+            {t('workspace.common.dismiss')}
+          </Button>
+        ) : null}
       </p>
     </div>
   );
