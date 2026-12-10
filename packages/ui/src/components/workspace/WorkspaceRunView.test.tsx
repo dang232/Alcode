@@ -493,7 +493,7 @@ describe('WorkspaceRunView', () => {
     messagesSpy.mockRestore();
   });
 
-  test('the room card resizes by dragging its top edge and persists the height', async () => {
+  test('the room card moves by its header and resizes from its corner, persisted per run', async () => {
     const view = doc();
     const leadView: WorkspaceRunViewDoc = {
       ...view,
@@ -523,17 +523,32 @@ describe('WorkspaceRunView', () => {
       );
     });
     await flush();
-    const handle = container.querySelector<HTMLElement>('[role="separator"][aria-label]');
-    expect(handle).not.toBeNull();
-    const before = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!.style.height;
-    const startY = 400;
-    handle!.dispatchEvent(new dom.window.PointerEvent('pointerdown', { pointerId: 7, clientY: startY, bubbles: true }) as unknown as Event);
-    handle!.dispatchEvent(new dom.window.PointerEvent('pointermove', { pointerId: 7, clientY: startY - 80, bubbles: true }) as unknown as Event);
-    handle!.dispatchEvent(new dom.window.PointerEvent('pointerup', { pointerId: 7, bubbles: true }) as unknown as Event);
+    const card = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!;
+    const header = card.firstElementChild as HTMLElement;
+    const pointer = (type: string, x: number, y: number) =>
+      new dom.window.PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true }) as unknown as Event;
+
+    // Header drag moves the card.
+    const leftBefore = Number(card.style.left.replace('px', ''));
+    header.dispatchEvent(pointer('pointerdown', 200, 200));
+    header.dispatchEvent(pointer('pointermove', 240, 230));
+    header.dispatchEvent(pointer('pointerup', 240, 230));
     await flush();
-    const after = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!.style.height;
-    expect(Number(after.replace('px', ''))).toBe(Number(before.replace('px', '')) + 80);
-    // Persisted per run in localStorage.
-    expect(dom.window.localStorage.getItem('workspace.room.height.11111111-1111-4111-8111-111111111111')).toBe(after.replace('px', ''));
+    expect(Number(card.style.left.replace('px', ''))).toBe(leftBefore + 40);
+    expect(Number(card.style.top.replace('px', ''))).toBe(30);
+
+    // Corner drag resizes width and height.
+    const heightBefore = Number(card.style.height.replace('px', ''));
+    const widthBefore = Number(card.style.width.replace('px', ''));
+    const corner = card.querySelector<HTMLElement>('[role="separator"][aria-label]')!;
+    corner.dispatchEvent(pointer('pointerdown', 100, 100));
+    corner.dispatchEvent(pointer('pointermove', 160, 180));
+    corner.dispatchEvent(pointer('pointerup', 160, 180));
+    await flush();
+    expect(Number(card.style.height.replace('px', ''))).toBe(heightBefore + 80);
+    expect(Number(card.style.width.replace('px', ''))).toBe(widthBefore + 60);
+
+    const stored = JSON.parse(dom.window.localStorage.getItem('workspace.room.box.11111111-1111-4111-8111-111111111111')!);
+    expect(stored).toMatchObject({ x: 40, y: 30, h: heightBefore + 80, w: widthBefore + 60 });
   });
 });

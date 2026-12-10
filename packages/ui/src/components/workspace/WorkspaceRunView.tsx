@@ -1003,7 +1003,11 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   };
   const leadName = participants.find((participant) => participant.isLead)?.name;
   return (
-    <div className="relative min-h-0 w-full" style={{ height: `${ROOM_DEFAULT_HEIGHT + 60}px` }} data-room-frame="">
+    <div
+      className="relative min-h-0 w-full"
+      style={{ height: `${box.h + box.y + 16}px`, paddingBottom: '8px' }}
+      data-room-frame=""
+    >
     <div
       ref={cardRef}
       data-workspace-team-chat=""
@@ -1016,7 +1020,6 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         onPointerMove={handleMove}
         onPointerUp={handleMoveEnd}
         onPointerCancel={handleMoveEnd}
-        data-room-control=""
       >
         <span className="typography-micro font-semibold text-foreground">{t('workspace.chat.steerThread')}</span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
