@@ -733,6 +733,28 @@ const saveRoomBox = (teamRunId: string, box: RoomBox): void => {
   }
 };
 
+const ROOM_DUPLICATE_WINDOW_MS = 5_000;
+
+// A legacy fan-out wrote the owner's line once per participant; the room
+// shows one row per send, so identical neighbours inside the window collapse.
+export const collapseRoomRows = (rows: RoomEntry[]): RoomEntry[] => {
+  const ordered = [...rows].sort((left, right) => left.at - right.at);
+  const kept: RoomEntry[] = [];
+  for (const row of ordered) {
+    const last = kept[kept.length - 1];
+    if (
+      last !== undefined &&
+      last.participant === row.participant &&
+      last.text === row.text &&
+      Math.abs(row.at - last.at) < ROOM_DUPLICATE_WINDOW_MS
+    ) {
+      continue;
+    }
+    kept.push(row);
+  }
+  return kept;
+};
+
 const ROOM_LIVE_LIMIT = 200;
 
 const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]): RoomEntry[] => {
@@ -889,7 +911,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
       seen.add(key);
       return true;
     });
-    return [...base, ...extra].sort((left, right) => left.at - right.at);
+    return collapseRoomRows([...base, ...extra]);
   }, [entries, liveEntries]);
 
   const handleMoveStart = React.useCallback((event: React.PointerEvent) => {

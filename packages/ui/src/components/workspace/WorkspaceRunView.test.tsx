@@ -560,4 +560,21 @@ describe('WorkspaceRunView', () => {
     const stored = JSON.parse(dom.window.localStorage.getItem('workspace.room.box.11111111-1111-4111-8111-111111111111')!);
     expect(stored).toMatchObject({ x: 70, y: 50, h: heightBefore + 80, w: widthBefore + 60 });
   });
+
+  test('the room collapses the same line written once per participant', async () => {
+    const { collapseRoomRows } = await import('./WorkspaceRunView');
+    const at = 1_800_000_000_000;
+    const rows = [
+      { participant: 'You', isUser: true, text: 'hi team', at },
+      { participant: 'You', isUser: true, text: 'hi team', at: at + 300 },
+      { participant: 'You', isUser: true, text: 'hi team', at: at + 900 },
+      { participant: 'architect', isUser: false, text: 'hi team', at: at + 1200 },
+      { participant: 'You', isUser: true, text: 'later', at: at + 9000 },
+    ];
+    expect(collapseRoomRows(rows).map((row) => row.participant + ':' + row.text)).toEqual([
+      'You:hi team',
+      'architect:hi team',
+      'You:later',
+    ]);
+  });
 });
