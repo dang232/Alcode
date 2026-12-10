@@ -898,12 +898,22 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         ) : merged.length === 0 ? (
           <p className="self-center px-3 py-6 text-center typography-micro text-muted-foreground">{t('workspace.chat.steerEmpty')}</p>
         ) : (
-          merged.map((entry, index) => (
-            <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start')}>
+          merged.map((entry, index) => {
+            // One header per author burst: consecutive lines from the same
+            // participant within five minutes read as one turn.
+            const previous = index > 0 ? merged[index - 1] : undefined;
+            const burst = previous !== undefined
+              && previous.participant === entry.participant
+              && previous.isUser === entry.isUser
+              && Math.abs(entry.at - previous.at) < 300_000;
+            return (
+            <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start', burst ? 'mt-0.5' : 'mt-2')}>
+              {burst ? null : (
               <span className="typography-micro text-muted-foreground">
                 {entry.isUser ? t('workspace.chat.you') : entry.participant}
                 {entry.at > 0 ? ` · ${formatRoomTime(entry.at)}` : ''}
               </span>
+              )}
               <div
                 className={cn(
                   'max-w-[78%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 typography-ui leading-relaxed',
@@ -916,7 +926,8 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
                 {entry.text}
               </div>
             </div>
-          ))
+            );
+          })
         )}
         {sending ? <Spinner className="size-3.5 self-end" /> : null}
       </div>
@@ -927,15 +938,19 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         </div>
       ) : null}
       <div className="flex shrink-0 items-end gap-2 px-3 pt-1">
-        <Input
+        <textarea
           value={text}
+          rows={1}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') void submit();
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void submit();
+            }
           }}
           placeholder={participants.length === 0 ? t('workspace.chat.noParticipant') : t('workspace.chat.steerPlaceholder')}
           disabled={sending || participants.length === 0}
-          className="h-8 flex-1"
+          className="min-h-8 max-h-32 flex-1 resize-none rounded-md bg-[var(--surface-base)] px-2.5 py-1.5 typography-ui text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
           data-workspace-team-chat-input=""
         />
         <Button size="sm" onClick={() => void submit()} disabled={sending || participants.length === 0 || text.trim().length === 0}>

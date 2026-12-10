@@ -464,10 +464,10 @@ describe('WorkspaceRunView', () => {
     // copies of the owner's line) must never render as room rows.
     expect(container.textContent).not.toContain('The team reviewed the note and asks for the baseline');
     expect(transcriptCalls).toBe(0);
-    const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]');
+    const input = container.querySelector<HTMLTextAreaElement>('[data-workspace-team-chat-input]');
     expect(input).not.toBeNull();
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
       setter.call(input, 'Also analyze the GSpots folder');
       input!.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
     });
@@ -480,7 +480,7 @@ describe('WorkspaceRunView', () => {
     expect(posted).toEqual([{ text: 'Also analyze the GSpots folder' }]);
     // An @mention routes to that member's session instead of the lead.
     await act(async () => {
-      const setter2 = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter2 = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
       setter2.call(input, '@architect what did you find in the note');
       input!.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
     });
@@ -571,9 +571,9 @@ describe('WorkspaceRunView', () => {
       );
     });
     await flush();
-    const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]')!;
+    const input = container.querySelector<HTMLTextAreaElement>('[data-workspace-team-chat-input]')!;
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
       setter.call(input, 'this line must not look sent');
       input.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
     });
@@ -583,7 +583,7 @@ describe('WorkspaceRunView', () => {
     await flush();
     expect(container.querySelector('[data-workspace-room-error]')!.textContent).toContain('HTTP 403');
     expect(input.value).toBe('this line must not look sent');
-    expect(container.textContent).not.toContain('this line must not look sent');
+    expect(container.querySelector('[data-room-log]')!.textContent).not.toContain('this line must not look sent');
   });
 
   test('a stored line says which participants could not be woken', async () => {
@@ -622,9 +622,9 @@ describe('WorkspaceRunView', () => {
       );
     });
     await flush();
-    const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]')!;
+    const input = container.querySelector<HTMLTextAreaElement>('[data-workspace-team-chat-input]')!;
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
       setter.call(input, 'anyone there?');
       input.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
     });
@@ -675,6 +675,6 @@ describe('WorkspaceRunView', () => {
     await flush();
     const panel = container.querySelector<HTMLElement>('[data-workspace-team-chat]');
     expect(panel).not.toBeNull();
-    expect(panel!.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]')!.disabled).toBe(true);
+    expect(panel!.querySelector<HTMLTextAreaElement>('[data-workspace-team-chat-input]')!.disabled).toBe(true);
   });
 });
