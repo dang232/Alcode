@@ -39,6 +39,7 @@ import { registerAgentLibraryRoutes } from '../agent-workspace/routes.js';
 import { registerAgentLifecycleRoutes } from '../agent-workspace/lifecycle-routes.js';
 import { createWorkspaceTeamRegistry } from '../agent-workspace/teams.js';
 import { registerWorkspaceTeamRoutes } from '../agent-workspace/teams-routes.js';
+import { startRoomFormWatch } from '../agent-workspace/room-form-watch.js';
 import { createWorkspaceRunViewService, registerWorkspaceRunViewRoutes } from '../agent-workspace/run-view.js';
 import { createWorkspaceUsageService } from '../agent-workspace/usage.js';
 import { registerWorkspaceApprovalRoutes } from '../agent-workspace/approvals-routes.js';
@@ -848,17 +849,18 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     });
 
     // Registered after the same /api guard as every other feature route.
+    const promptRoomSession = ({ sessionId, text, delivery }) => capabilityClient.session.prompt({
+      sessionID: sessionId,
+      text: `[room] ${text}`,
+      delivery,
+    });
     registerWorkspaceStartRoutes(app, {
       readSettings: () => readSettingsFromDiskMigrated(),
       resolveWorkspaceDirectory,
       getController: getWorkspaceController,
       getAgentLibrary,
       stateDir: workspaceStateDir,
-      promptSession: ({ sessionId, text, delivery }) => capabilityClient.session.prompt({
-        sessionID: sessionId,
-        text: `[room] ${text}`,
-        delivery,
-      }),
+      promptSession: promptRoomSession,
       broadcastRoomEntry: (teamRunId, entry) => broadcastGlobalUiEvent({
         type: 'alcode:workspace.room.updated',
         properties: { teamRunId, entry },
@@ -867,6 +869,20 @@ export const createFeatureRoutesRuntime = (dependencies) => {
         openCodeSessionClient: capabilityClient,
         workspaceDirectory: directory,
         title,
+      }),
+    });
+
+    startRoomFormWatch({
+      rootDir: workspaceStateDir,
+      listForms: async () => {
+        const client = await capabilityClient({ directory: resolveOptionalProjectDirectory?.() ?? '' });
+        const listed = await client.form.list();
+        return Array.isArray(listed) ? listed : [];
+      },
+      promptSession: promptRoomSession,
+      broadcastRoomEntry: (teamRunId, entry) => broadcastGlobalUiEvent({
+        type: 'alcode:workspace.room.updated',
+        properties: { teamRunId, entry },
       }),
     });
 
