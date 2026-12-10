@@ -3738,6 +3738,8 @@ export const dict = {
   'settings.mcp.page.connection.hintLink': 'Se connecte à un serveur hébergé par quelqu’un d’autre. Collez son adresse https.',
   'chat.formCard.inputNeeded': 'Réponse requise',
   'chat.formCard.fromSubagent': 'd’un sous-agent',
+  'chat.formCard.routedToLead': "envoyé au lead",
+  'chat.formCard.routedNotice': "Cette question revient au lead, qui y répond pour le sous-agent. Elle reste ici seulement en secours si le lead vous sollicite.",
   'chat.formCard.required': 'Obligatoire',
   'chat.formCard.openLink': 'Ouvrir le lien',
   'chat.formCard.yes': 'Oui',

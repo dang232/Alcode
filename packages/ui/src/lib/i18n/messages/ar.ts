@@ -3657,6 +3657,8 @@ export const dict = {
   'chat.workStatus.mcp.authorizeFailed': 'تعذّر التفويض',
   'chat.formCard.inputNeeded': 'مطلوب إدخال',
   'chat.formCard.fromSubagent': 'من وكيل فرعي',
+  'chat.formCard.routedToLead': "أُرسل إلى الرئيس",
+  'chat.formCard.routedNotice': "هذا السؤال للرئيس الذي يجيب عنه نيابة عن الوكيل الفرعي. يبقى هنا كخيار احتياطي فقط.",
   'chat.formCard.required': 'مطلوب',
   'chat.formCard.openLink': 'فتح الرابط',
   'chat.formCard.yes': 'نعم',

@@ -3740,6 +3740,8 @@ export const dict: Record<I18nKey, string> = {
   'gitView.toast.pulledFromRemote': 'Alterações trazidas de {name}',
   'chat.formCard.inputNeeded': 'Resposta necessária',
   'chat.formCard.fromSubagent': 'de um subagente',
+  'chat.formCard.routedToLead': "enviado ao lead",
+  'chat.formCard.routedNotice': "Esta pergunta é do lead da equipe, que responde pelo subagente. Fica aqui apenas como reserva.",
   'chat.formCard.required': 'Obrigatório',
   'chat.formCard.openLink': 'Abrir link',
   'chat.formCard.yes': 'Sim',

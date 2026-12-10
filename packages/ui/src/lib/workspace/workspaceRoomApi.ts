@@ -18,6 +18,16 @@ export interface WorkspaceRoomPostResult {
 const roomUrl = (teamRunId: string, query = ''): string =>
   `/api/agent-workspace/runs/${encodeURIComponent(teamRunId)}/room${query}`;
 
+// A session that belongs to a run has a lead to answer its question; the owner
+// is the escalation, not the first responder.
+export const fetchRunForSession = async (sessionId: string): Promise<string | null> => {
+  const response = await runtimeFetch(`/api/agent-workspace/runs/by-session/${encodeURIComponent(sessionId)}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Could not resolve the run for that session (HTTP ${response.status})`);
+  const body = (await response.json()) as { teamRunId?: string };
+  return typeof body.teamRunId === 'string' && body.teamRunId.length > 0 ? body.teamRunId : null;
+};
+
 // A failed request must reach the panel as a failure, never as an empty room or
 // a swallowed send: the server's own message is more useful than a status code.
 const roomError = async (response: Response, action: 'read' | 'send'): Promise<Error> => {

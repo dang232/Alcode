@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ROOM_ERROR_CODES, ROOM_MAX_ENTRIES, appendRoomEntry, appendRoomEntryForRun, readRoomEntries, readRunParticipants } from './room-store.js';
+import { ROOM_ERROR_CODES, ROOM_MAX_ENTRIES, appendRoomEntry, appendRoomEntryForRun, readRoomEntries, readRunParticipants, findRunBySession } from './room-store.js';
 
 const roots = [];
 const makeRoot = () => {
@@ -108,5 +108,20 @@ describe('workspace room store', () => {
     });
     expect(posted.duplicate).toBe(false);
     expect(readRoomEntries(root, RUN)).toHaveLength(1);
+  });
+
+  test('names the run that owns a session, and nothing for a stranger', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'room-owner-'));
+    const runDir = path.join(root, 'teams', 'runtime', 'run-owner');
+    fs.mkdirSync(runDir, { recursive: true });
+    fs.writeFileSync(path.join(runDir, 'state.json'), JSON.stringify({
+      status: 'active',
+      leadSessionId: 'ses_lead',
+      members: [{ name: 'architect', sessionId: 'ses_child', status: 'running' }],
+    }), 'utf8');
+    expect(findRunBySession(root, 'ses_child')).toBe('run-owner');
+    expect(findRunBySession(root, 'ses_lead')).toBe('run-owner');
+    expect(findRunBySession(root, 'ses_stranger')).toBeNull();
+    expect(findRunBySession(root, '')).toBeNull();
   });
 });

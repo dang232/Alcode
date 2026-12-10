@@ -3739,6 +3739,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': '다른 곳에서 호스팅하는 서버에 연결합니다. https 주소를 붙여넣으세요.',
   'chat.formCard.inputNeeded': '입력이 필요합니다',
   'chat.formCard.fromSubagent': '하위 에이전트에서',
+  'chat.formCard.routedToLead': "리드에게 전달됨",
+  'chat.formCard.routedNotice': "이 질문은 팀 리드가 서브에이전트를 대신해 답합니다. 여기에는 리드가 물을 경우의 대비로만 남습니다.",
   'chat.formCard.required': '필수',
   'chat.formCard.openLink': '링크 열기',
   'chat.formCard.yes': '예',

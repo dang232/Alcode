@@ -14,7 +14,7 @@ import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
 import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
 import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
 import { applyWorkspaceDefaults } from './workspace-defaults.js';
-import { appendRoomEntryForRun, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
+import { appendRoomEntryForRun, findRunBySession, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
 import { deliverRoomEntry } from './room-fanout.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
@@ -192,6 +192,16 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
   }
 
   if (typeof stateDir === 'string' && stateDir.length > 0) {
+    app.get('/api/agent-workspace/runs/by-session/:sessionId', (req, res) => {
+      try {
+        const teamRunId = findRunBySession(stateDir, String(req.params.sessionId ?? ''));
+        if (teamRunId === null) return res.status(404).json({ error: 'No run owns that session' });
+        return res.json({ teamRunId });
+      } catch (error) {
+        return respondWithError(res, error);
+      }
+    });
+
     app.get('/api/agent-workspace/runs/:teamRunId/room', (req, res) => {
       const limit = Number.parseInt(String(req.query.limit ?? ''), 10);
       try {

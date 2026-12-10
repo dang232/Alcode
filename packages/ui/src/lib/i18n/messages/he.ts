@@ -3657,6 +3657,8 @@ export const dict = {
   'chat.workStatus.mcp.authorizeFailed': 'ההרשאה נכשלה',
   'chat.formCard.inputNeeded': 'נדרש קלט',
   'chat.formCard.fromSubagent': 'מסוכן משנה',
+  'chat.formCard.routedToLead': "נשלח למוביל",
+  'chat.formCard.routedNotice': "השאלה הזו שייכת למוביל הצוות, שעונה עליה עבור הסוכן המשנה. היא נשארת כאן רק כגיבוי.",
   'chat.formCard.required': 'חובה',
   'chat.formCard.openLink': 'פתח קישור',
   'chat.formCard.yes': 'כן',

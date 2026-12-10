@@ -3739,6 +3739,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': '連線到他人代管的伺服器。貼上其 https 位址。',
   'chat.formCard.inputNeeded': '需要輸入',
   'chat.formCard.fromSubagent': '來自子代理',
+  'chat.formCard.routedToLead': "已轉交主代理",
+  'chat.formCard.routedNotice': "這個問題由主代理代替子代理回答；這裡僅作為主代理詢問你時的備援。",
   'chat.formCard.required': '必填',
   'chat.formCard.openLink': '開啟連結',
   'chat.formCard.yes': '是',

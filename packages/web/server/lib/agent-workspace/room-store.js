@@ -112,6 +112,23 @@ export const appendRoomEntryForRun = (rootDir, teamRunId, input) => {
 
 // The roster the engine actually started for this run, read from the run's own
 // state sidecar so membership is never inferred from a caller's claim.
+// Which active run owns this session, if any. Used to keep a subagent's
+// question with its lead instead of putting it in front of the owner.
+export const findRunBySession = (rootDir, sessionId) => {
+  if (typeof sessionId !== 'string' || sessionId.length === 0) return null;
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(rootDir, 'teams', 'runtime'));
+  } catch {
+    return null;
+  }
+  for (const teamRunId of names) {
+    const roster = readRunParticipants(rootDir, teamRunId) ?? [];
+    if (roster.some((participant) => participant.sessionId === sessionId)) return teamRunId;
+  }
+  return null;
+};
+
 export const readRunParticipants = (rootDir, teamRunId) => {  let raw;
   try {
     raw = fs.readFileSync(path.join(rootDir, 'teams', 'runtime', teamRunId, 'state.json'), 'utf8');

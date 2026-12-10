@@ -3737,6 +3737,8 @@ export const dict = {
   'settings.mcp.page.connection.hintLink': 'Verbindet sich mit einem fremd gehosteten Server. Fügen Sie dessen https-Adresse ein.',
   'chat.formCard.inputNeeded': 'Eingabe erforderlich',
   'chat.formCard.fromSubagent': 'von einem Subagenten',
+  'chat.formCard.routedToLead': "an den Lead gesendet",
+  'chat.formCard.routedNotice': "Diese Frage gehört dem Team-Lead; er beantwortet sie für den Subagenten. Sie steht hier nur als Rückfall, falls der Lead dich fragt.",
   'chat.formCard.required': 'Pflichtfeld',
   'chat.formCard.openLink': 'Link öffnen',
   'chat.formCard.yes': 'Ja',

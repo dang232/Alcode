@@ -20,6 +20,7 @@ import { useMobileAutocompleteMaxHeight } from './useMobileAutocompleteMaxHeight
 import { FormFieldControl } from './FormFieldControl';
 import { WebSearchConsentDock } from './WebSearchConsent';
 import { FormMarkdown } from './FormMarkdown';
+import { fetchRunForSession } from '@/lib/workspace/workspaceRoomApi';
 import { serializeFormAsJson, serializeFormAsMarkdown } from './formSerializers';
 import {
     type FormValues,
@@ -145,6 +146,18 @@ const FormDockPanel: React.FC<{ form: FormRequest; forms: FormRequest[] }> = ({ 
         const source = sessions.find((session) => session.id === form.sessionID);
         return Boolean(source?.parentID);
     }, [form.sessionID, sessions]);
+    const [routedToLead, setRoutedToLead] = React.useState<string | null>(null);
+    React.useEffect(() => {
+        if (!isFromSubagent) {
+            setRoutedToLead(null);
+            return;
+        }
+        let cancelled = false;
+        fetchRunForSession(form.sessionID)
+            .then((teamRunId) => { if (!cancelled) setRoutedToLead(teamRunId); })
+            .catch(() => { if (!cancelled) setRoutedToLead(null); });
+        return () => { cancelled = true; };
+    }, [form.sessionID, isFromSubagent]);
 
     const shown = React.useMemo(() => visibleFields(fields, values), [fields, values]);
     const missing = React.useMemo(() => missingRequiredKeys(fields, values), [fields, values]);
@@ -270,7 +283,7 @@ const FormDockPanel: React.FC<{ form: FormRequest; forms: FormRequest[] }> = ({ 
                     <span className="typography-ui-label min-w-0 truncate text-foreground">{title}</span>
                     {isFromSubagent ? (
                         <span className="typography-micro shrink-0 rounded bg-foreground/5 px-1.5 py-0.5 text-muted-foreground">
-                            {t('chat.formCard.fromSubagent')}
+                            {routedToLead === null ? t('chat.formCard.fromSubagent') : t('chat.formCard.routedToLead')}
                         </span>
                     ) : null}
                     <span className="typography-micro shrink-0 tabular-nums text-muted-foreground">
@@ -325,6 +338,11 @@ const FormDockPanel: React.FC<{ form: FormRequest; forms: FormRequest[] }> = ({ 
                         className="max-h-[50vh] overflow-y-auto overscroll-contain px-1.5"
                         style={availableMaxHeight === undefined ? undefined : { maxHeight: Math.max(120, availableMaxHeight - 96) }}
                     >
+                        {routedToLead !== null ? (
+                            <p className="mx-1.5 mb-2 rounded bg-foreground/5 px-2 py-1.5 typography-micro text-muted-foreground" data-form-routed-to-lead="">
+                                {t('chat.formCard.routedNotice')}
+                            </p>
+                        ) : null}
                         {currentField ? (
                             currentField.type === 'external' ? (
                                 <div className="px-1.5 py-1">

@@ -3739,6 +3739,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': '他者がホストするサーバーに接続します。その https アドレスを貼り付けてください。',
   'chat.formCard.inputNeeded': '入力が必要です',
   'chat.formCard.fromSubagent': 'サブエージェントから',
+  'chat.formCard.routedToLead': "リードに送信済み",
+  'chat.formCard.routedNotice': "この質問はチームリードがサブエージェントの代わりに回答します。ここはリードがあなたに尋ねた場合の控えです。",
   'chat.formCard.required': '必須',
   'chat.formCard.openLink': 'リンクを開く',
   'chat.formCard.yes': 'はい',

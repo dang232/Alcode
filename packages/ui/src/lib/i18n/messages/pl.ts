@@ -3744,6 +3744,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': 'Łączy się z serwerem hostowanym przez kogoś innego. Wklej jego adres https.',
   'chat.formCard.inputNeeded': 'Wymagana odpowiedź',
   'chat.formCard.fromSubagent': 'od podagenta',
+  'chat.formCard.routedToLead': "wysłano do leada",
+  'chat.formCard.routedNotice': "To pytanie należy do leada zespołu, który odpowiada za subagenta. Zostaje tu tylko awaryjnie.",
   'chat.formCard.required': 'Wymagane',
   'chat.formCard.openLink': 'Otwórz link',
   'chat.formCard.yes': 'Tak',

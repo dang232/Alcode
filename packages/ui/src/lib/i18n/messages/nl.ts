@@ -3718,6 +3718,8 @@ export const dict = {
   'chat.workStatus.mcp.authorizeFailed': 'Kan niet autoriseren',
   'chat.formCard.inputNeeded': 'Invoer nodig',
   'chat.formCard.fromSubagent': 'van een subagent',
+  'chat.formCard.routedToLead': "naar de lead gestuurd",
+  'chat.formCard.routedNotice': "Deze vraag is van de teamlead, die hem voor de subagent beantwoordt. Hij staat hier alleen als terugval.",
   'chat.formCard.required': 'Verplicht',
   'chat.formCard.openLink': 'Link openen',
   'chat.formCard.yes': 'Ja',

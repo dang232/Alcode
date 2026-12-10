@@ -3738,6 +3738,8 @@ export const dict: Record<I18nKey, string> = {
   'session.newWorktree.trust.confirmation': 'Bu worktree başka birinin fork’undan gelen kod içeriyor. Bu komutlar o kodu bilgisayarınızda çalıştırır:\n\n{actions}\n\nAtla, worktree’yi bunları çalıştırmadan oluşturur. Kodu inceledikten sonra kendiniz çalıştırabilirsiniz.',
   'chat.formCard.inputNeeded': 'Giriş gerekli',
   'chat.formCard.fromSubagent': 'bir alt ajandan',
+  'chat.formCard.routedToLead': "lidere iletildi",
+  'chat.formCard.routedNotice': "Bu soru, alt temsilci adına lidere aittir. Yalnızca lider size sorarsa diye burada durur.",
   'chat.formCard.required': 'Zorunlu',
   'chat.formCard.openLink': 'Bağlantıyı aç',
   'chat.formCard.yes': 'Evet',

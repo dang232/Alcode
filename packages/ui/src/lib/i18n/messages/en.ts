@@ -3727,6 +3727,8 @@ export const dict = {
   'chat.workStatus.mcp.authorizeFailed': 'Authorization failed',
   'chat.formCard.inputNeeded': 'Input needed',
   'chat.formCard.fromSubagent': 'from a subagent',
+  'chat.formCard.routedToLead': "sent to the lead",
+  'chat.formCard.routedNotice': "This question belongs to the team lead, who answers it for the subagent. It stays here only as a fallback if the lead asks you.",
   'chat.formCard.required': 'Required',
   'chat.formCard.openLink': 'Open link',
   'chat.formCard.yes': 'Yes',
