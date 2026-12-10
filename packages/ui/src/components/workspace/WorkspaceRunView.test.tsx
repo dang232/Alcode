@@ -544,6 +544,52 @@ describe('WorkspaceRunView', () => {
     expect(panel.querySelector('[data-workspace-team-chat-input]')).not.toBeNull();
   });
 
+  test('a failed send is shown, the fake row is gone and the text comes back', async () => {
+    const view = doc();
+    const leadView: WorkspaceRunViewDoc = {
+      ...view,
+      actors: [
+        ...view.actors,
+        { actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', updatedAt: 1_800_000_000_001, sessionId: 'ses_arch' },
+      ],
+    };
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    const { createRoot } = await import('react-dom/client');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WorkspaceRunViewBody
+            teamRunId={leadView.teamRunId}
+            directory="/repo"
+            anchorSessionId={null}
+            live={emptyLive()}
+            load={async () => leadView}
+            onPostRoom={async () => { throw new Error('Covered by the run policy (HTTP 403)'); }}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'this line must not look sent');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    });
+    await act(async () => {
+      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
+    });
+    await flush();
+    expect(container.querySelector('[data-workspace-room-error]')!.textContent).toContain('HTTP 403');
+    expect(input.value).toBe('this line must not look sent');
+    expect(container.textContent).not.toContain('this line must not look sent');
+  });
+
   test('the room collapses the same line written once per participant', async () => {
     const { collapseRoomRows } = await import('./WorkspaceRunView');
     const at = 1_800_000_000_000;

@@ -927,7 +927,22 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; refreshKey:
         </span>
       </div>
       <div ref={listRef} data-room-log="" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
-        {entries === null ? (
+        {loadError !== null ? (
+          <div className="flex flex-col items-start gap-2 self-center px-3 py-6" data-workspace-room-load-error="">
+            <p className="typography-micro text-[var(--status-error)]">{loadError}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(null);
+                setEntries(null);
+                setReloadToken((token) => token + 1);
+              }}
+            >
+              {t('workspace.chat.retry')}
+            </Button>
+          </div>
+        ) : entries === null ? (
           <Spinner className="size-4 self-center" />
         ) : merged.length === 0 ? (
           <p className="self-center px-3 py-6 text-center typography-micro text-muted-foreground">{t('workspace.chat.steerEmpty')}</p>
