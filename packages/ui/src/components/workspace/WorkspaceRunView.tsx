@@ -730,8 +730,8 @@ const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]):
           .trim();
         if (text.length === 0) continue;
         entries.push({
-          participant: message.role === 'user' ? 'user' : participant.name,
-          isUser: message.role === 'user',
+          participant: participant.name,
+          isUser: false,
           text,
           at: message.time.created,
         });
