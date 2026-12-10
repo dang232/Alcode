@@ -849,11 +849,16 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     });
 
     // Registered after the same /api guard as every other feature route.
-    const promptRoomSession = ({ sessionId, text, delivery }) => capabilityClient.session.prompt({
-      sessionID: sessionId,
-      text: `[room] ${text}`,
-      delivery,
-    });
+    const promptRoomSession = async ({ sessionId, text, delivery }) => {
+      // capabilityClient is a factory: calling it yields the engine client. Using
+      // it as if it were the client threw "reading 'prompt'" for every room line.
+      const client = await capabilityClient({ directory: resolveOptionalProjectDirectory?.() ?? '' });
+      return client.session.prompt({
+        sessionID: sessionId,
+        text: `[room] ${text}`,
+        delivery,
+      });
+    };
     registerWorkspaceStartRoutes(app, {
       readSettings: () => readSettingsFromDiskMigrated(),
       resolveWorkspaceDirectory,
