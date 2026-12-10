@@ -40,10 +40,10 @@ import {
   type WorkspaceStatusItem,
 } from '@/lib/workspace/workspaceLabels';
 import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/events';
-import { opencodeClient } from '@/lib/opencode/client';
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
-import { postWorkspaceRoomEntry, fetchWorkspaceRoom, type WorkspaceRoomEntry } from '@/lib/workspace/workspaceRoomApi';
+import { postWorkspaceRoomEntry, fetchWorkspaceRoom } from '@/lib/workspace/workspaceRoomApi';
+import { collapseRoomRows } from '@/lib/workspace/roomRows';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -242,12 +242,10 @@ export function WorkspaceRunViewContent(props: {
         .map((actor) => ({ name: actor.name, sessionId: actor.sessionId as string, kind: actor.kind, isLead: actor.kind === 'team-lead' })),
     [live.actors],
   );
-  const roomLiveEntries = useRoomLiveEntries(props.directory, roomParticipants);
-  const roomTyping = useRoomTyping(props.directory, roomParticipants);
+    const roomTyping = useRoomTyping(props.directory, roomParticipants);
   return (
     <WorkspaceRunViewBody
       {...props}
-      roomLiveEntries={roomLiveEntries}
       roomTyping={roomTyping}
       live={live}
       onOpenSession={(sessionId) => openChildSession(sessionId, props.directory)}
@@ -278,11 +276,9 @@ export function WorkspaceRunViewBody({
   load = defaultLoad,
   onOpenSession,
   decideApproval = defaultDecideApproval,
-  onSteer = steerWorkspaceSession,
   onPostRoom = async (input) => {
     await postWorkspaceRoomEntry(input);
   },
-  roomLiveEntries = [],
   roomTyping = [],
   now = Date.now,
 }: {
@@ -293,9 +289,7 @@ export function WorkspaceRunViewBody({
   load?: WorkspaceRunViewLoader;
   onOpenSession?: (sessionId: string) => void;
   decideApproval?: WorkspaceApprovalDecider;
-  onSteer?: WorkspaceSessionSteerer;
   onPostRoom?: WorkspaceRoomPoster;
-  roomLiveEntries?: RoomEntry[];
   roomTyping?: string[];
   now?: () => number;
 }): React.ReactNode {
@@ -505,7 +499,7 @@ export function WorkspaceRunViewBody({
 
       <div className="min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
         {tab === 'chat' ? (
-          <ChatTab roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onSteer={onSteer} onPostRoom={onPostRoom} teamRunId={teamRunId} />
+          <ChatTab roomTyping={roomTyping} doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onPostRoom={onPostRoom} teamRunId={teamRunId} />
         ) : null}
         {tab === 'tasks' ? (
           <TasksTab doc={doc} limit={taskLimit} onMore={() => setTaskLimit((value) => value + WORKSPACE_RUN_ROW_LIMIT)} />
@@ -620,15 +614,13 @@ const ActorSummary: React.FC<{
   );
 };
 
-const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceSessionSteerer; onPostRoom: WorkspaceRoomPoster; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
+const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onPostRoom: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[] }> = ({
   doc,
   directory,
   anchorSessionId,
   refreshKey,
-  onSteer,
   onPostRoom,
   teamRunId,
-  roomLiveEntries,
   roomTyping,
 }) => {
   const { t } = useI18n();
@@ -661,7 +653,7 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
       ) : null}
       {directory.length > 0 ? (
         <Section title={t('workspace.chat.steerThread')}>
-          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} />
+          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomTyping={roomTyping} />
         </Section>
       ) : null}
       {anchorSessionId !== null && directory.length > 0 ? (
@@ -682,14 +674,6 @@ interface RoomEntry {
   at: number;
 }
 
-const roomText = (parts: unknown): string => {
-  if (!Array.isArray(parts)) return '';
-  return parts
-    .filter((part): part is { type: string; text: string } => (part as { type?: string })?.type === 'text' && typeof (part as { text?: unknown })?.text === 'string')
-    .map((part) => part.text)
-    .join('\n')
-    .trim();
-};
 
 /**
  * The run's room: a resizable chat card shared by every participant of the
@@ -700,52 +684,7 @@ const roomText = (parts: unknown): string => {
  * just a message the lead re-plans from. The card's height is dragged from
  * its top edge and persisted per run.
  */
-const ROOM_DUPLICATE_WINDOW_MS = 5_000;
-
-// A legacy fan-out wrote the owner's line once per participant; the room shows
-// one row per send, so identical neighbours inside the window collapse.
-export const collapseRoomRows = (rows: RoomEntry[]): RoomEntry[] => {
-  const ordered = [...rows].sort((left, right) => left.at - right.at);
-  const kept: RoomEntry[] = [];
-  for (const row of ordered) {
-    const last = kept[kept.length - 1];
-    if (
-      last !== undefined &&
-      last.participant === row.participant &&
-      last.text === row.text &&
-      Math.abs(row.at - last.at) < ROOM_DUPLICATE_WINDOW_MS
-    ) {
-      continue;
-    }
-    kept.push(row);
-  }
-  return kept;
-};
-
-const ROOM_LIVE_LIMIT = 200;
-
-const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]): RoomEntry[] => {
-  const messagesBySession = useDirectorySync(React.useCallback((state) => state.message, []), directory);
-  const partsById = useDirectorySync(React.useCallback((state) => state.part, []), directory);
-  return React.useMemo(() => {
-    const entries: RoomEntry[] = [];
-    for (const participant of participants) {
-      const messages = messagesBySession?.[participant.sessionId] ?? [];
-      for (const message of messages.slice(-ROOM_LIVE_LIMIT)) {
-        if (message.role !== 'assistant') continue;
-        const parts = partsById?.[message.id] ?? [];
-        const text = parts
-          .filter((part) => part.type === 'text')
-          .map((part) => part.text)
-          .join('\n')
-          .trim();
-        if (text.length === 0) continue;
-        entries.push({ participant: participant.name, isUser: false, text, at: message.time.created });
-      }
-    }
-    return entries.sort((left, right) => left.at - right.at);
-  }, [messagesBySession, partsById, participants]);
-};
+const NO_ROOM_ROWS: RoomEntry[] = [];
 
 const useRoomTyping = (directory: string, participants: RoomParticipant[]): string[] => {
   const statuses = useDirectorySync(React.useCallback((state) => state.session_status, []), directory);
@@ -771,7 +710,7 @@ const formatRoomTime = (at: number): string => {
 
 const participantInitial = (name: string): string => (name.length > 0 ? name[0].toUpperCase() : '?');
 
-const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
+const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[] }> = ({
   participants,
   directory,
   refreshKey,
@@ -779,7 +718,6 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     await postWorkspaceRoomEntry(input);
   },
   teamRunId,
-  roomLiveEntries,
   roomTyping,
 }) => {
   const { t } = useI18n();
@@ -789,16 +727,11 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
   // AIGIT-style: the room is its own log, not a view of each participant's
   // session transcript (those carry spawn briefs and echo the owner's line).
-  const liveEntries: RoomEntry[] = [];
+  const liveEntries = NO_ROOM_ROWS;
   const typing = roomTyping;
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement | null>(null);
-  const bySession = React.useMemo(
-    () => new Map(participants.map((participant) => [participant.sessionId, participant])),
-    [participants],
-  );
-
   const participantKey = participants.map((participant) => participant.sessionId).join(',');
 
   React.useEffect(() => {
@@ -807,9 +740,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
       .then((stored) => {
         if (cancelled) return;
         const rows: RoomEntry[] = stored.map((entry) => ({
-          participant: entry.authorKind === 'user'
-            ? 'user'
-            : participants.find((participant) => participant.sessionId === entry.sessionId)?.name ?? entry.authorName,
+          participant: entry.authorKind === 'user' ? 'user' : entry.authorName,
           isUser: entry.authorKind === 'user',
           text: entry.text,
           at: entry.at,
@@ -910,7 +841,6 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
       setSending(false);
     }
   };
-  const leadName = participants.find((participant) => participant.isLead)?.name;
   return (
     <div
       data-workspace-team-chat=""
@@ -960,8 +890,8 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
                 className={cn(
                   'max-w-[78%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 typography-ui leading-relaxed',
                   entry.isUser
-                    ? 'bg-[var(--surface-active)] text-foreground rounded-br-sm'
-                    : 'bg-[var(--surface-elevated)] text-foreground rounded-bl-sm',
+                    ? 'bg-[var(--surface-active)] text-foreground rounded-ee-sm'
+                    : 'bg-[var(--surface-elevated)] text-foreground rounded-es-sm',
                 )}
                 dir="auto"
               >

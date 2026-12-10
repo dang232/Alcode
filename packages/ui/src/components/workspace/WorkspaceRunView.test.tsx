@@ -426,7 +426,6 @@ describe('WorkspaceRunView', () => {
         { version: 1, teamRunId: '11111111-1111-4111-8111-111111111111', actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', sessionId: 'ses_arch', updatedAt: 1_800_000_000_001 },
       ],
     };
-    const steered: Array<{ sessionId: string; directory: string; text: string }> = [];
     const posted: Array<{ text: string; targetName?: string }> = [];
     const { I18nProvider } = await import('@/lib/i18n');
     const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
@@ -455,8 +454,7 @@ describe('WorkspaceRunView', () => {
             anchorSessionId={null}
             live={live}
             load={async () => leadView}
-            onSteer={async (input) => { steered.push(input); }}
-            onPostRoom={async ({ entry }) => { posted.push({ text: entry.text, ...(entry.targetName ? { targetName: entry.targetName } : {}) }); }}
+            onPostRoom={async ({ entry }: { entry: { text: string; targetName?: string } }) => { posted.push({ text: entry.text, ...(entry.targetName ? { targetName: entry.targetName } : {}) }); }}
           />
         </I18nProvider>,
       );
@@ -479,7 +477,6 @@ describe('WorkspaceRunView', () => {
     await flush();
     // One send is one stored line; the server fans it out, so the UI must not
     // steer anyone itself - doing both woke every participant twice.
-    expect(steered).toHaveLength(0);
     expect(posted).toEqual([{ text: 'Also analyze the GSpots folder' }]);
     // An @mention routes to that member's session instead of the lead.
     await act(async () => {
@@ -492,7 +489,6 @@ describe('WorkspaceRunView', () => {
     });
     await flush();
     // An @mention is carried as targetName so the server wakes that one member.
-    expect(steered).toHaveLength(0);
     expect(posted[1]).toEqual({ text: '@architect what did you find in the note', targetName: 'architect' });
     expect(container.textContent).not.toContain('Architect here — the note is outdated');
     messagesSpy.mockRestore();
@@ -591,7 +587,7 @@ describe('WorkspaceRunView', () => {
   });
 
   test('the room collapses the same line written once per participant', async () => {
-    const { collapseRoomRows } = await import('./WorkspaceRunView');
+    const { collapseRoomRows } = await import('@/lib/workspace/roomRows');
     const at = 1_800_000_000_000;
     const rows = [
       { participant: 'You', isUser: true, text: 'hi team', at },
