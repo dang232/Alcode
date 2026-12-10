@@ -10,6 +10,8 @@
 // `/api` guard as the other workspace routes.
 import express from 'express';
 import { z } from 'zod';
+import { appendFileSync } from 'node:fs';
+import path from 'node:path';
 import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
 import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
 import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
@@ -245,6 +247,15 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
               text: `Room transcript:\n${digest}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant. If the owner's line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply. If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.`,
             }),
         });
+        try {
+          appendFileSync(
+            path.join(stateDir, 'room-delivery.log'),
+            `${JSON.stringify({ at: Date.now(), teamRunId: req.params.teamRunId, messageId: entry.messageId, roster: roster.length, delivery })}\n`,
+            'utf8',
+          );
+        } catch {
+          // The log is diagnostic; a failed write must not fail the post.
+        }
         return res.status(201).json({ entry, duplicate, delivery });
       } catch (error) {
         if (error?.code === ROOM_ERROR_CODES.invalid) {

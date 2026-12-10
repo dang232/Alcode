@@ -729,6 +729,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
 }) => {
   const { t } = useI18n();
   const [sendError, setSendError] = React.useState<string | null>(null);
+  const [mention, setMention] = React.useState<{ query: string; start: number; index: number } | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [reloadToken, setReloadToken] = React.useState(0);
   const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
@@ -788,6 +789,22 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     });
     return collapseRoomRows([...base, ...extra]);
   }, [entries, liveEntries]);
+
+  const suggestions = mention === null
+    ? []
+    : participants.filter((participant) => participant.name.toLowerCase().startsWith(mention.query.toLowerCase())).slice(0, 6);
+
+  const applyMention = (name: string) => {
+    if (mention === null) return;
+    const next = `${text.slice(0, mention.start)}@${name} ${text.slice(mention.start + 1 + mention.query.length)}`;
+    setText(next);
+    setMention(null);
+  };
+
+  const syncMention = (value: string, caret: number) => {
+    const match = /(^|\s)@([\w-]*)$/.exec(value.slice(0, caret));
+    setMention(match === null ? null : { query: match[2], start: caret - match[2].length - 1, index: 0 });
+  };
 
   const route = (message: string): Array<{ sessionId: string; name: string; text: string }> => {
     const mentionMatch = message.startsWith('@') ? message.slice(1) : null;
@@ -945,12 +962,57 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           {`${typing.join(', ')} ${t('workspace.chat.typing')}`}
         </div>
       ) : null}
+      {mention !== null && suggestions.length > 0 ? (
+        <div
+          className="mx-auto mb-1 flex w-full max-w-[900px] flex-wrap gap-1 px-3"
+          data-workspace-room-mention=""
+        >
+          {suggestions.map((participant, index) => (
+            <button
+              key={participant.sessionId}
+              type="button"
+              onMouseDown={(event) => { event.preventDefault(); applyMention(participant.name); }}
+              className={cn(
+                'rounded-full px-2 py-0.5 typography-micro',
+                index === mention.index ? 'bg-[var(--surface-active)] text-foreground' : 'bg-[var(--surface-elevated)] text-muted-foreground',
+              )}
+            >
+              @{participant.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="mx-auto flex w-full max-w-[900px] shrink-0 items-end gap-2 px-3 pt-1">
         <textarea
           value={text}
           rows={1}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            syncMention(event.target.value, event.target.selectionStart ?? event.target.value.length);
+          }}
           onKeyDown={(event) => {
+            if (mention !== null && suggestions.length > 0) {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setMention({ ...mention, index: (mention.index + 1) % suggestions.length });
+                return;
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setMention({ ...mention, index: (mention.index - 1 + suggestions.length) % suggestions.length });
+                return;
+              }
+              if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                applyMention(suggestions[Math.min(mention.index, suggestions.length - 1)].name);
+                return;
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setMention(null);
+                return;
+              }
+            }
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void submit();
@@ -1632,3 +1694,4 @@ const formatDateTime = (value: number): string => {
     return '';
   }
 };
+

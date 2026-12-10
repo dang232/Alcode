@@ -638,6 +638,47 @@ describe('WorkspaceRunView', () => {
     expect(input.value).toBe('');
   });
 
+  test('typing @ suggests the room and Enter inserts the name', async () => {
+    const view = doc();
+    const leadView: WorkspaceRunViewDoc = {
+      ...view,
+      actors: [
+        ...view.actors,
+        { actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', updatedAt: 1_800_000_000_001, sessionId: 'ses_arch' },
+      ],
+    };
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    const { createRoot } = await import('react-dom/client');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WorkspaceRunViewBody teamRunId={leadView.teamRunId} directory="/repo" anchorSessionId={null} live={emptyLive()} load={async () => leadView} />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    const input = container.querySelector<HTMLTextAreaElement>('[data-workspace-team-chat-input]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(input, 'hello @arc');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    });
+    await flush();
+    const menu = container.querySelector('[data-workspace-room-mention]');
+    expect(menu).not.toBeNull();
+    expect(menu!.textContent).toContain('@architect');
+    await act(async () => {
+      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
+    });
+    await flush();
+    expect(input.value).toBe('hello @architect ');
+  });
+
   test('the room collapses the same line written once per participant', async () => {
     const { collapseRoomRows } = await import('@/lib/workspace/roomRows');
     const at = 1_800_000_000_000;
