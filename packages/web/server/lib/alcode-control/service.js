@@ -835,7 +835,7 @@ export const createAlcodeControlService = (dependencies) => {
               : `[${entry.authorName}] ${text}`;
             await send('session.send', {
               sessionId: participant.sessionId,
-              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by posting with room_post (teamRunId ${teamRunId}). Mention @name to ask a specific participant.`,
+              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by posting with room_post (teamRunId ${teamRunId}). Mention @name to ask a specific participant. If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
             }, contextDirectory, options.signal, sessionId ?? undefined);
             delivery.push({ sessionId: participant.sessionId, delivered: true });
           } catch (error) {

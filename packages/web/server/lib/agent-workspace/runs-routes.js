@@ -232,7 +232,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             promptSession({
               sessionId,
               delivery: mode,
-              text: `Room transcript:\n${digest}\n\nAnswer in the room by posting with room_post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant.`,
+              text: `Room transcript:\n${digest}\n\nAnswer in the room by posting with room_post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant. If the owner's line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
             }),
         });
         return res.status(201).json({ entry, duplicate, delivery });
