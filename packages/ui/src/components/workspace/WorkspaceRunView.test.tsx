@@ -431,8 +431,10 @@ describe('WorkspaceRunView', () => {
     const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
     const { createRoot } = await import('react-dom/client');
     const { opencodeClient } = await import('@/lib/opencode/client');
+    let transcriptCalls = 0;
     const messagesSpy = spyOn(opencodeClient, 'getSessionMessages').mockImplementation(
       (async (id: string) => ({
+        ...(transcriptCalls += 1, {}),
         items: [
           { info: { id: `msg_${id}`, sessionID: id, role: 'assistant', time: { created: 1_700_000_000_000 } }, parts: [{ id: 'p1', sessionID: id, messageID: `msg_${id}`, type: 'text', text: id === 'ses_lead' ? 'The team reviewed the note and asks for the baseline' : 'Architect here — the note is outdated' }] },
         ],
@@ -458,7 +460,10 @@ describe('WorkspaceRunView', () => {
       );
     });
     await flush();
-    expect(container.textContent).toContain('The team reviewed the note and asks for the baseline');
+    // The room is its own log: session transcripts (spawn briefs, per-session
+    // copies of the owner's line) must never render as room rows.
+    expect(container.textContent).not.toContain('The team reviewed the note and asks for the baseline');
+    expect(transcriptCalls).toBe(0);
     const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]');
     expect(input).not.toBeNull();
     await act(async () => {
@@ -488,12 +493,11 @@ describe('WorkspaceRunView', () => {
     expect(steered).toHaveLength(3);
     expect(steered[2].sessionId).toBe('ses_arch');
     expect(steered[2].text).toBe('what did you find in the note');
-    // The room renders both participants' threads merged.
-    expect(container.textContent).toContain('Architect here — the note is outdated');
+    expect(container.textContent).not.toContain('Architect here — the note is outdated');
     messagesSpy.mockRestore();
   });
 
-  test('the room card moves by its header and resizes from its corner, persisted per run', async () => {
+  test('the room is a full panel: no drag chrome, a scrolling log and a reserved error line', async () => {
     const view = doc();
     const leadView: WorkspaceRunViewDoc = {
       ...view,
@@ -523,49 +527,20 @@ describe('WorkspaceRunView', () => {
       );
     });
     await flush();
-    const card = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!;
-    const header = card.firstElementChild as HTMLElement;
-    const pointer = (type: string, x: number, y: number) =>
-      new dom.window.PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true }) as unknown as Event;
-
-    // Header drag moves the card.
-    const leftBefore = Number(card.style.left.replace('px', ''));
-    header.dispatchEvent(pointer('pointerdown', 200, 200));
-    header.dispatchEvent(pointer('pointermove', 240, 230));
-    header.dispatchEvent(pointer('pointerup', 240, 230));
-    await flush();
-    expect(Number(card.style.left.replace('px', ''))).toBe(leftBefore + 40);
-    expect(Number(card.style.top.replace('px', ''))).toBe(30);
-
-    // Corner drag resizes width and height.
-    const heightBefore = Number(card.style.height.replace('px', ''));
-    const widthBefore = Number(card.style.width.replace('px', ''));
-    const corner = card.querySelector<HTMLElement>('[role="separator"][aria-label]')!;
-    corner.dispatchEvent(pointer('pointerdown', 100, 100));
-    corner.dispatchEvent(pointer('pointermove', 160, 180));
-    corner.dispatchEvent(pointer('pointerup', 160, 180));
-    await flush();
-    expect(Number(card.style.height.replace('px', ''))).toBe(heightBefore + 80);
-    expect(Number(card.style.width.replace('px', ''))).toBe(widthBefore + 60);
-
-    // The message log scrolls; a drag on it must not move the card.
-    const log = card.querySelector('[data-room-log]') as HTMLElement;
-    log.dispatchEvent(pointer('pointerdown', 300, 300));
-    log.dispatchEvent(pointer('pointermove', 330, 320));
-    log.dispatchEvent(pointer('pointerup', 330, 320));
-    await flush();
-    expect(Number(card.style.left.replace('px', ''))).toBe(40);
-    expect(Number(card.style.top.replace('px', ''))).toBe(30);
-    // The header still drags the whole card.
-    header.dispatchEvent(pointer('pointerdown', 300, 300));
-    header.dispatchEvent(pointer('pointermove', 330, 320));
-    header.dispatchEvent(pointer('pointerup', 330, 320));
-    await flush();
-    expect(Number(card.style.left.replace('px', ''))).toBe(70);
-    expect(Number(card.style.top.replace('px', ''))).toBe(50);
-
-    const stored = JSON.parse(dom.window.localStorage.getItem('workspace.room.box.11111111-1111-4111-8111-111111111111')!);
-    expect(stored).toMatchObject({ x: 70, y: 50, h: heightBefore + 80, w: widthBefore + 60 });
+    const panel = container.querySelector<HTMLElement>('[data-workspace-team-chat]')!;
+    expect(panel).not.toBeNull();
+    // The ad-hoc drag/resize card is gone; the panel fills its surface.
+    expect(panel.className).toContain('h-[clamp(420px,62vh,760px)]');
+    expect(panel.querySelector('[role="separator"]')).toBeNull();
+    expect(panel.querySelector('[data-room-frame]')).toBeNull();
+    // The log owns its own scroll region.
+    const log = panel.querySelector<HTMLElement>('[data-room-log]')!;
+    expect(log.className).toContain('overflow-y-auto');
+    // A reserved status line carries a failed send instead of swallowing it.
+    const errorLine = panel.querySelector<HTMLElement>('[data-workspace-room-error]')!;
+    expect(errorLine).not.toBeNull();
+    expect(errorLine.textContent).toBe('');
+    expect(panel.querySelector('[data-workspace-team-chat-input]')).not.toBeNull();
   });
 
   test('the room collapses the same line written once per participant', async () => {
@@ -583,5 +558,28 @@ describe('WorkspaceRunView', () => {
       'architect:hi team',
       'You:later',
     ]);
+  });
+
+  test('the room renders with no roster, so it can be opened on any run', async () => {
+    const view = doc();
+    const bare: WorkspaceRunViewDoc = { ...view, actors: view.actors.filter((actor) => actor.sessionId === undefined) };
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    const { createRoot } = await import('react-dom/client');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WorkspaceRunViewBody teamRunId={bare.teamRunId} directory="/repo" anchorSessionId={null} live={emptyLive()} load={async () => bare} />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    const panel = container.querySelector<HTMLElement>('[data-workspace-team-chat]');
+    expect(panel).not.toBeNull();
+    expect(panel!.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]')!.disabled).toBe(true);
   });
 });
