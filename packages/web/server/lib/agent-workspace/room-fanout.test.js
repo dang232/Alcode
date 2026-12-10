@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ROOM_DELIVERY_MODES, deliverRoomEntry, planRoomDelivery } from './room-fanout.js';
+import { ROOM_DELIVERY_MODES, buildRoomWakeText, deliverRoomEntry, planRoomDelivery } from './room-fanout.js';
 
 const PARTICIPANTS = [
   { name: 'team-lead', sessionId: 'ses_lead', busy: true },
@@ -15,6 +15,16 @@ describe('room fan-out', () => {
       { name: 'architect', sessionId: 'ses_arch', delivery: ROOM_DELIVERY_MODES.idle },
       { name: 'tester', sessionId: 'ses_test', delivery: ROOM_DELIVERY_MODES.busy },
     ]);
+  });
+
+  test('the wake text tells a member to answer first and to read with native tools', () => {
+    const text = buildRoomWakeText({
+      transcript: '[owner] status?',
+      teamRunId: 'run-1',
+    });
+    expect(text).toContain('room.post (teamRunId run-1)');
+    expect(text).toContain('before you continue working');
+    expect(text).toContain('read, glob and grep tools');
   });
 
   test('an addressed message goes only to its target', () => {

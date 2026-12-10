@@ -1,4 +1,18 @@
 export const ROOM_DELIVERY_MODES = Object.freeze({ busy: 'steer', idle: 'followUp' });
+
+/**
+ * The room rule every workspace agent carries in its own prompt, not only in
+ * the wake message. Without it a specialist answers the owner in its private
+ * transcript, or not at all, because nothing in its standing instructions says
+ * a room exists.
+ */
+export const WORKSPACE_ROOM_GUIDE = [
+  'You work inside a team room shared with the owner and the other members.',
+  'Answer there with the alcode tool action room.post (teamRunId is given in every room message).',
+  'When the owner or the lead asks you something, post a short answer first, before you continue working.',
+  'Mention @name to ask one member; a line with no mention goes to the lead.',
+  'Use the read, glob and grep tools to inspect files, and the shell only for commands that need a terminal.',
+].join(' ');
 // AIGIT's bound, borrowed: six agent-to-agent wakes since the owner's last line,
 // then the room goes quiet so two agents cannot ping-pong forever.
 export const ROOM_AGENT_HOP_LIMIT = 6;
@@ -57,6 +71,21 @@ export const planRoomDelivery = ({ entry, participants, agentHops = 0 }) => {
   }
   return targets;
 };
+
+/**
+ * The wake text every room member receives. It names the room, asks for an
+ * immediate short answer before the work continues, and keeps file inspection
+ * on the native tools instead of shell Get-Content/cat.
+ */
+export const buildRoomWakeText = ({ transcript, teamRunId }) => [
+  `Room transcript:\n${transcript}`,
+  `Answer in the room with the alcode tool action room.post (teamRunId ${teamRunId}).`,
+  'Answer the owner or the lead first, in one or two sentences, before you continue working; do not wait for the task to finish.',
+  'Mention @name to ask a specific participant.',
+  'Use the read, glob and grep tools to inspect files, and the shell only for commands that need a terminal.',
+  'If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.',
+  'If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.',
+].join('\n\n');
 
 export const deliverRoomEntry = async ({ entry, participants, prompt, agentHops = 0 }) => {
   const targets = planRoomDelivery({ entry, participants, agentHops });

@@ -4,7 +4,7 @@ import { OpenCode } from '@opencode/client';
 import { AlcodeControlError, asControlError } from './error.js';
 import { ALCODE_ALL_ACTIONS, OPENCHAMBER_ALL_ACTIONS, OPENCHAMBER_KNOWLEDGE_ACTIONS } from './actions.js';
 import { appendRoomEntry } from '../agent-workspace/room-store.js';
-import { mentionedRoomNames } from '../agent-workspace/room-fanout.js';
+import { buildRoomWakeText, mentionedRoomNames } from '../agent-workspace/room-fanout.js';
 import { writeScreenshot } from './screenshots.js';
 import { createProjectKnowledgeActions } from './project-knowledge.js';
 import { createPageAnswers, createRenderPageAction } from './render-page.js';
@@ -798,10 +798,19 @@ export const createAlcodeControlService = (dependencies) => {
         }
         const sessionId = asNonEmptyString(options.contextSessionId);
         const messageId = asNonEmptyString(input.messageId);
+        // The agent tool has no idea which lane it runs in; resolve the author
+        // from the calling session so the room shows `architect`, not `member`.
+        const declaredAuthor = asNonEmptyString(input.authorName);
+        const rosterForAuthor = declaredAuthor === null && typeof roomStore.readParticipants === 'function'
+          ? roomStore.readParticipants(teamRunId) ?? []
+          : [];
+        const authorName = declaredAuthor
+          ?? rosterForAuthor.find((participant) => participant?.sessionId === sessionId)?.name
+          ?? 'member';
         const { entry, duplicate } = roomStore.append(teamRunId, {
           messageId: messageId ?? `${sessionId ?? 'agent'}-${now()}`,
           authorKind: 'agent',
-          authorName: asNonEmptyString(input.authorName) ?? 'member',
+          authorName,
           ...(sessionId !== null ? { sessionId } : {}),
           ...(asNonEmptyString(input.targetName) !== null ? { targetName: asNonEmptyString(input.targetName) } : {}),
           text,
@@ -833,7 +842,7 @@ export const createAlcodeControlService = (dependencies) => {
               : `[${entry.authorName}] ${text}`;
             await send('session.send', {
               sessionId: participant.sessionId,
-              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${teamRunId}). Mention @name to ask a specific participant. If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply. If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.`,
+              prompt: buildRoomWakeText({ transcript, teamRunId }),
             }, contextDirectory, options.signal, sessionId ?? undefined);
             delivery.push({ sessionId: participant.sessionId, delivered: true });
           } catch (error) {

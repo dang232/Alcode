@@ -21,6 +21,7 @@
  * that never configured a workspace default.
  */
 import { NATIVE_AGENT_MODEL_CHAINS } from '../agents/omo-native-catalog.bundle.js';
+import { WORKSPACE_ROOM_GUIDE } from './room-fanout.js';
 import { asNonEmptyString } from '../shared/guards.js';
 
 const WORKSPACE_AGENT_PREFIX = 'workspace';
@@ -121,20 +122,39 @@ export const ensureWorkspaceAgents = async ({
   const label = asNonEmptyString(packDisplayName) ?? asNonEmptyString(pack) ?? 'Workspace';
   const created = [];
   const reused = [];
+  const updated = [];
 
   for (const role of roles) {
     const agentName = asNonEmptyString(role?.agentName);
-    const prompt = asNonEmptyString(role?.prompt);
+    const rolePrompt = asNonEmptyString(role?.prompt);
     const title = asNonEmptyString(role?.title) ?? agentName;
-    if (agentName === null || prompt === null) {
+    if (agentName === null || rolePrompt === null) {
       throw new WorkspaceAgentProvisionError(
         `the ${label} pack has a role without an agent name or prompt`,
         'workspace_agents_invalid_roles',
         { pack, role: role?.key ?? null },
       );
     }
+    const prompt = `${rolePrompt} ${WORKSPACE_ROOM_GUIDE}`;
     if (existing.has(agentName)) {
       reused.push(agentName);
+      // A definition still at version 1 and untouched since creation is the
+      // text this function wrote, not the user's. Rewriting only that case
+      // moves the room rule into existing installs without clobbering an edit.
+      if (agentLibrary.updateDefinition instanceof Function && agentLibrary.getDefinition instanceof Function) {
+        const record = await agentLibrary.getDefinition(agentName);
+        const untouched = record !== null
+          && record !== undefined
+          && record.definitionVersion === 1
+          && record.updatedAt === record.createdAt;
+        if (untouched) {
+          await agentLibrary.updateDefinition(agentName, {
+            config: { system: prompt },
+            description: `${title} for the ${label} workspace team.`,
+          });
+          updated.push(agentName);
+        }
+      }
       continue;
     }
     const model = modelForRole(role, defaultModel);
@@ -161,5 +181,5 @@ export const ensureWorkspaceAgents = async ({
     created.push(agentName);
   }
 
-  return { created, reused };
+  return { created, reused, updated };
 };
