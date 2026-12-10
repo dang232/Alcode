@@ -254,10 +254,17 @@ export function WorkspaceRunViewContent(props: {
 }
 
 export type WorkspaceLeadSteerer = (input: { leadSessionId: string; directory: string; text: string }) => Promise<void>;
+export interface RoomDeliveryRow {
+  name?: string;
+  sessionId: string;
+  delivered: boolean;
+  error?: string;
+}
+
 export type WorkspaceRoomPoster = (input: {
   teamRunId: string;
   entry: { messageId: string; authorKind: 'user'; authorName: string; text: string; at: number; targetName?: string };
-}) => Promise<unknown>;
+}) => Promise<{ delivery?: RoomDeliveryRow[] } | void>;
 
 export type WorkspaceSessionSteerer = (input: { sessionId: string; directory: string; text: string }) => Promise<void>;
 
@@ -820,7 +827,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
       // One delivery path: the store append fans out to the roster on the
       // server. Steering here as well woke every participant twice, which read
       // as "one send, many messages".
-      await onPostRoom({
+      const stored = await onPostRoom({
         teamRunId,
         entry: {
           messageId: crypto.randomUUID(),
@@ -831,6 +838,17 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           ...(targets.length === 1 && targets[0].text !== message ? { targetName: targets[0].name } : {}),
         },
       });
+      // The line is stored even when a participant could not be woken; say so
+      // instead of leaving the room looking like nobody heard it.
+      const rows = stored?.delivery ?? [];
+      const unreached = rows.filter((row) => row.delivered === false);
+      if (unreached.length > 0) {
+        setSendError(t('workspace.chat.deliveryFailed', {
+          failed: unreached.length,
+          total: rows.length,
+          names: unreached.map((row) => row.name ?? row.sessionId).join(', '),
+        }));
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       setEntries((current) => (current ?? []).filter((row) => row.at !== at));

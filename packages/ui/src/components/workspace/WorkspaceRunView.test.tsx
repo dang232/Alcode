@@ -586,6 +586,58 @@ describe('WorkspaceRunView', () => {
     expect(container.textContent).not.toContain('this line must not look sent');
   });
 
+  test('a stored line says which participants could not be woken', async () => {
+    const view = doc();
+    const leadView: WorkspaceRunViewDoc = {
+      ...view,
+      actors: [
+        ...view.actors,
+        { actorId: 'member-11111111-1111-4111-8111-111111111111', kind: 'specialist', name: 'architect', status: 'running', updatedAt: 1_800_000_000_001, sessionId: 'ses_arch' },
+      ],
+    };
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    const { createRoot } = await import('react-dom/client');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WorkspaceRunViewBody
+            teamRunId={leadView.teamRunId}
+            directory="/repo"
+            anchorSessionId={null}
+            live={emptyLive()}
+            load={async () => leadView}
+            onPostRoom={async () => ({
+              delivery: [
+                { name: 'team-lead', sessionId: 'ses_lead', delivered: false, error: 'host refused' },
+                { name: 'architect', sessionId: 'ses_arch', delivered: true },
+              ],
+            })}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    const input = container.querySelector<HTMLInputElement>('[data-workspace-team-chat-input]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'anyone there?');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    });
+    await act(async () => {
+      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
+    });
+    await flush();
+    const line = container.querySelector('[data-workspace-room-error]')!.textContent ?? '';
+    expect(line).toContain('could not be woken');
+    expect(line).toContain('team-lead');
+    expect(input.value).toBe('');
+  });
+
   test('the room collapses the same line written once per participant', async () => {
     const { collapseRoomRows } = await import('@/lib/workspace/roomRows');
     const at = 1_800_000_000_000;
