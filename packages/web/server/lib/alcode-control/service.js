@@ -833,7 +833,7 @@ export const createAlcodeControlService = (dependencies) => {
               : `[${entry.authorName}] ${text}`;
             await send('session.send', {
               sessionId: participant.sessionId,
-              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${teamRunId}). Mention @name to ask a specific participant. If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
+              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${teamRunId}). Mention @name to ask a specific participant. If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply. If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.`,
             }, contextDirectory, options.signal, sessionId ?? undefined);
             delivery.push({ sessionId: participant.sessionId, delivered: true });
           } catch (error) {
@@ -841,6 +841,25 @@ export const createAlcodeControlService = (dependencies) => {
           }
         }
         return { entry, duplicate, delivery };
+      }
+      if (action === 'form.list') {
+        const client = await getClient(asNonEmptyString(input.directory) ?? contextDirectory ?? '');
+        const listed = await client.form.list();
+        const rows = Array.isArray(listed) ? listed : [];
+        const sessionID = asNonEmptyString(input.sessionId);
+        return { forms: sessionID === null ? rows : rows.filter((form) => form?.sessionID === sessionID) };
+      }
+      if (action === 'session.form.reply') {
+        const sessionID = asNonEmptyString(input.sessionId) ?? asNonEmptyString(options.contextSessionId);
+        const formID = asNonEmptyString(input.formId);
+        if (sessionID === null || formID === null || input.answer === undefined) {
+          throw new AlcodeControlError('session.form.reply requires sessionId, formId and answer', 400);
+        }
+        const client = await getClient(asNonEmptyString(input.directory) ?? contextDirectory ?? '');
+        // A lead answers a subagent's question here rather than handing the
+        // decision to the owner; the room is only for what truly needs them.
+        await client.session.form.reply({ sessionID, formID, answer: input.answer });
+        return { sessionId: sessionID, formId: formID, replied: true };
       }
       if (OPENCHAMBER_KNOWLEDGE_ACTIONS.includes(action)) {
         return await knowledgeActions.execute(action, input, contextDirectory, options.contextSessionId);

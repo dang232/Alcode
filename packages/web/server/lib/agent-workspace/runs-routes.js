@@ -232,7 +232,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             promptSession({
               sessionId,
               delivery: mode,
-              text: `Room transcript:\n${digest}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant. If the owner's line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
+              text: `Room transcript:\n${digest}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant. If the owner's line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply. If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.`,
             }),
         });
         return res.status(201).json({ entry, duplicate, delivery });
