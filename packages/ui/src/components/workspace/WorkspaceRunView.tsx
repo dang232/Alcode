@@ -256,6 +256,11 @@ export function WorkspaceRunViewContent(props: {
 }
 
 export type WorkspaceLeadSteerer = (input: { leadSessionId: string; directory: string; text: string }) => Promise<void>;
+export type WorkspaceRoomPoster = (input: {
+  teamRunId: string;
+  entry: { messageId: string; authorKind: 'user'; authorName: string; text: string; at: number; targetName?: string };
+}) => Promise<unknown>;
+
 export type WorkspaceSessionSteerer = (input: { sessionId: string; directory: string; text: string }) => Promise<void>;
 
 interface RoomParticipant {
@@ -274,6 +279,9 @@ export function WorkspaceRunViewBody({
   onOpenSession,
   decideApproval = defaultDecideApproval,
   onSteer = steerWorkspaceSession,
+  onPostRoom = async (input) => {
+    await postWorkspaceRoomEntry(input);
+  },
   roomLiveEntries = [],
   roomTyping = [],
   now = Date.now,
@@ -286,6 +294,7 @@ export function WorkspaceRunViewBody({
   onOpenSession?: (sessionId: string) => void;
   decideApproval?: WorkspaceApprovalDecider;
   onSteer?: WorkspaceSessionSteerer;
+  onPostRoom?: WorkspaceRoomPoster;
   roomLiveEntries?: RoomEntry[];
   roomTyping?: string[];
   now?: () => number;
@@ -496,7 +505,7 @@ export function WorkspaceRunViewBody({
 
       <div className="min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
         {tab === 'chat' ? (
-          <ChatTab roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onSteer={onSteer} teamRunId={teamRunId} />
+          <ChatTab roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onSteer={onSteer} onPostRoom={onPostRoom} teamRunId={teamRunId} />
         ) : null}
         {tab === 'tasks' ? (
           <TasksTab doc={doc} limit={taskLimit} onMore={() => setTaskLimit((value) => value + WORKSPACE_RUN_ROW_LIMIT)} />
@@ -611,12 +620,13 @@ const ActorSummary: React.FC<{
   );
 };
 
-const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceSessionSteerer; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
+const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onSteer: WorkspaceSessionSteerer; onPostRoom: WorkspaceRoomPoster; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
   doc,
   directory,
   anchorSessionId,
   refreshKey,
   onSteer,
+  onPostRoom,
   teamRunId,
   roomLiveEntries,
   roomTyping,
@@ -651,7 +661,7 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
       ) : null}
       {directory.length > 0 ? (
         <Section title={t('workspace.chat.steerThread')}>
-          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onSteer={onSteer} teamRunId={teamRunId} roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} />
+          <WorkspaceTeamChat participants={participants} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} />
         </Section>
       ) : null}
       {anchorSessionId !== null && directory.length > 0 ? (
@@ -761,17 +771,20 @@ const formatRoomTime = (at: number): string => {
 
 const participantInitial = (name: string): string => (name.length > 0 ? name[0].toUpperCase() : '?');
 
-const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onSteer: WorkspaceSessionSteerer; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
+const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
   participants,
-  directory,
   refreshKey,
-  onSteer,
+  onPostRoom = async (input) => {
+    await postWorkspaceRoomEntry(input);
+  },
   teamRunId,
   roomLiveEntries,
   roomTyping,
 }) => {
   const { t } = useI18n();
   const [sendError, setSendError] = React.useState<string | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [reloadToken, setReloadToken] = React.useState(0);
   const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
   // AIGIT-style: the room is its own log, not a view of each participant's
   // session transcript (those carry spawn briefs and echo the owner's line).
@@ -790,8 +803,6 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     fetchWorkspaceRoom({ teamRunId, limit: 200 })
       .then((stored) => {
         if (cancelled) return;
-        // The room is its own log. Session transcripts carry spawn briefs and
-        // per-session copies of the owner's line, and they are never room rows.
         const rows: RoomEntry[] = stored.map((entry) => ({
           participant: entry.authorKind === 'user'
             ? 'user'
@@ -801,17 +812,26 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           at: entry.at,
         }));
         setEntries(rows);
+        setLoadError(null);
       })
-      .catch(() => {
-        if (!cancelled) setEntries([]);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        // A failed read is a failure, never an empty room.
+        setEntries(null);
+        setLoadError(error instanceof Error ? error.message : String(error));
       });
     return () => {
       cancelled = true;
     };
-  }, [directory, refreshKey, teamRunId, participants]);
+  }, [reloadToken, teamRunId, participants]);
 
   React.useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+    const list = listRef.current;
+    if (list === null) return;
+    // Follow the tail only when the reader is already there; a background
+    // refresh must not yank them away from the message they are reading.
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    if (nearBottom) list.scrollTo({ top: list.scrollHeight });
   }, [entries, liveEntries]);
 
   // Stored lines are the authored record; the live store is what each
@@ -828,7 +848,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     return collapseRoomRows([...base, ...extra]);
   }, [entries, liveEntries]);
 
-  const route = (message: string): Array<{ sessionId: string; text: string }> => {
+  const route = (message: string): Array<{ sessionId: string; name: string; text: string }> => {
     const mentionMatch = message.startsWith('@') ? message.slice(1) : null;
     const spaceIdx = mentionMatch === null ? -1 : mentionMatch.indexOf(' ');
     const mentionName = mentionMatch === null || spaceIdx <= 0 ? null : mentionMatch.slice(0, spaceIdx);
@@ -836,14 +856,14 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     if (mentionName !== null && mentionRest !== null) {
       const matches = participants.filter((participant) => participant.name.toLowerCase().startsWith(mentionName.toLowerCase()));
       // A named participant answers alone; an unknown name falls through to the room.
-      if (matches.length === 1) return [{ sessionId: matches[0].sessionId, text: mentionRest }];
+      if (matches.length === 1) return [{ sessionId: matches[0].sessionId, name: matches[0].name, text: mentionRest }];
     }
     // No name: the whole room hears it, so every participant can answer in
     // the shared thread instead of the exchange collapsing into a 1:1 with
     // the lead.
     const lead = participants.find((participant) => participant.isLead);
     const ordered = lead === undefined ? participants : [lead, ...participants.filter((participant) => !participant.isLead)];
-    return ordered.map((participant) => ({ sessionId: participant.sessionId, text: message }));
+    return ordered.map((participant) => ({ sessionId: participant.sessionId, name: participant.name, text: message }));
   };
 
   const submit = async () => {
@@ -856,37 +876,33 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     }
     setSending(true);
     setText('');
+    setSendError(null);
     const at = Date.now();
     setEntries((current) => [
       ...(current ?? []),
       { participant: 'user', isUser: true, text: message, at },
     ]);
-    // The room store keeps the authored thread; delivery stays the steer below.
-    setSendError(null);
-    void postWorkspaceRoomEntry({
-      teamRunId,
-      entry: {
-        messageId: crypto.randomUUID(),
-        authorKind: 'user',
-        authorName: 'you',
-        text: message,
-        at,
-      },
-    }).catch((error: unknown) => {
+    try {
+      // One delivery path: the store append fans out to the roster on the
+      // server. Steering here as well woke every participant twice, which read
+      // as "one send, many messages".
+      await onPostRoom({
+        teamRunId,
+        entry: {
+          messageId: crypto.randomUUID(),
+          authorKind: 'user',
+          authorName: 'you',
+          text: message,
+          at,
+          ...(targets.length === 1 && targets[0].text !== message ? { targetName: targets[0].name } : {}),
+        },
+      });
+    } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
+      setEntries((current) => (current ?? []).filter((row) => row.at !== at));
+      setText(message);
       setSendError(detail);
       toast.error(t('workspace.view.steer.failed', { detail }));
-    });
-    try {
-      const results = await Promise.allSettled(
-        targets.map((target) => onSteer({ sessionId: target.sessionId, directory, text: target.text })),
-      );
-      const failures = results.filter((result) => result.status === 'rejected');
-      if (failures.length > 0) {
-        const first = failures[0] as PromiseRejectedResult;
-        const detail = first.reason instanceof Error ? first.reason.message : String(first.reason);
-        toast.error(t('workspace.view.steer.failed', { detail: failures.length === targets.length ? detail : `${failures.length}/${targets.length} — ${detail}` }));
-      }
     } finally {
       setSending(false);
     }

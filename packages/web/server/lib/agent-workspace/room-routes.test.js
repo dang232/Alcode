@@ -102,7 +102,7 @@ describe('workspace room routes', () => {
     // The delivery carries the room digest, not a bare echo of the line.
     expect(app.locals.prompts[0].text).toContain('Room transcript:');
     expect(app.locals.prompts[0].text).toContain('[owner] hi team');
-    expect(app.locals.prompts[0].text).toContain('room_post');
+    expect(app.locals.prompts[0].text).toContain('action room.post');
     expect(response.body.delivery.map((row) => row.delivered)).toEqual([true, true, true]);
   });
 

@@ -427,6 +427,7 @@ describe('WorkspaceRunView', () => {
       ],
     };
     const steered: Array<{ sessionId: string; directory: string; text: string }> = [];
+    const posted: Array<{ text: string; targetName?: string }> = [];
     const { I18nProvider } = await import('@/lib/i18n');
     const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
     const { createRoot } = await import('react-dom/client');
@@ -455,6 +456,7 @@ describe('WorkspaceRunView', () => {
             live={live}
             load={async () => leadView}
             onSteer={async (input) => { steered.push(input); }}
+            onPostRoom={async ({ entry }) => { posted.push({ text: entry.text, ...(entry.targetName ? { targetName: entry.targetName } : {}) }); }}
           />
         </I18nProvider>,
       );
@@ -475,10 +477,10 @@ describe('WorkspaceRunView', () => {
       input!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
     });
     await flush();
-    // A message with no @name reaches the whole room, lead first.
-    expect(steered).toHaveLength(2);
-    expect(steered[0]).toMatchObject({ sessionId: 'ses_lead', directory: '/repo', text: 'Also analyze the GSpots folder' });
-    expect(steered[1]).toMatchObject({ sessionId: 'ses_arch', directory: '/repo', text: 'Also analyze the GSpots folder' });
+    // One send is one stored line; the server fans it out, so the UI must not
+    // steer anyone itself - doing both woke every participant twice.
+    expect(steered).toHaveLength(0);
+    expect(posted).toEqual([{ text: 'Also analyze the GSpots folder' }]);
     // An @mention routes to that member's session instead of the lead.
     await act(async () => {
       const setter2 = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
@@ -489,10 +491,9 @@ describe('WorkspaceRunView', () => {
       input!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }) as unknown as KeyboardEvent);
     });
     await flush();
-    // An @mention answers alone, so the room does not fan out.
-    expect(steered).toHaveLength(3);
-    expect(steered[2].sessionId).toBe('ses_arch');
-    expect(steered[2].text).toBe('what did you find in the note');
+    // An @mention is carried as targetName so the server wakes that one member.
+    expect(steered).toHaveLength(0);
+    expect(posted[1]).toEqual({ text: '@architect what did you find in the note', targetName: 'architect' });
     expect(container.textContent).not.toContain('Architect here — the note is outdated');
     messagesSpy.mockRestore();
   });

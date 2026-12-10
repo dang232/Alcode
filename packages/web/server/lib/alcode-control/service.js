@@ -4,6 +4,7 @@ import { OpenCode } from '@opencode/client';
 import { AlcodeControlError, asControlError } from './error.js';
 import { ALCODE_ALL_ACTIONS, OPENCHAMBER_ALL_ACTIONS, OPENCHAMBER_KNOWLEDGE_ACTIONS } from './actions.js';
 import { appendRoomEntry } from '../agent-workspace/room-store.js';
+import { mentionedRoomNames } from '../agent-workspace/room-fanout.js';
 import { writeScreenshot } from './screenshots.js';
 import { createProjectKnowledgeActions } from './project-knowledge.js';
 import { createPageAnswers, createRenderPageAction } from './render-page.js';
@@ -817,12 +818,9 @@ export const createAlcodeControlService = (dependencies) => {
           : roomStore.readParticipants(teamRunId) ?? [];
         // Mirror AIGIT: a member's line wakes only who it @-mentions, and the
         // lead when it mentions nobody - never the whole room.
-        const named = (roster ?? []).filter((participant) => {
-          const name = String(participant?.name ?? '');
-          if (name.length === 0 || !text.toLowerCase().includes('@' + name.toLowerCase())) return false;
-          return true;
-        });
-        const mentionTargets = named.length > 0 ? named : roster.slice(0, 1);
+        const mentionTargets = mentionedRoomNames(text, roster ?? []).length > 0
+          ? (roster ?? []).filter((participant) => mentionedRoomNames(text, roster ?? []).includes(String(participant?.name ?? '')))
+          : roster.slice(0, 1);
         const send = sendSessionPrompt ?? executeSessionAction;
         for (const participant of mentionTargets) {
           if (participant.sessionId === sessionId) continue;
@@ -830,12 +828,12 @@ export const createAlcodeControlService = (dependencies) => {
           try {
             const transcript = typeof roomStore.read === 'function'
               ? (roomStore.read(teamRunId, { limit: 12 }) ?? [])
-                .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${row.text}`)
+                .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${String(row.text).slice(0, 600)}`)
                 .join('\n')
               : `[${entry.authorName}] ${text}`;
             await send('session.send', {
               sessionId: participant.sessionId,
-              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by posting with room_post (teamRunId ${teamRunId}). Mention @name to ask a specific participant. If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
+              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${teamRunId}). Mention @name to ask a specific participant. If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
             }, contextDirectory, options.signal, sessionId ?? undefined);
             delivery.push({ sessionId: participant.sessionId, delivered: true });
           } catch (error) {

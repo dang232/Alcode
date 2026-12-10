@@ -17,7 +17,7 @@ export const mentionedRoomNames = (text, participants) => {
     .sort((left, right) => right.length - left.length);
   const hits = [];
   for (const name of names) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\export const planRoomDelivery = ({ entry, participants, agentHops = 0 }) => {');
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (new RegExp(`(^|[^\\w-])@${escaped}(?![\\w-])`, 'i').test(raw) && !hits.includes(name)) hits.push(name);
   }
   return hits;

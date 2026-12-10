@@ -114,7 +114,7 @@ describe('room.post action', () => {
     expect(sent[0].action).toBe('session.send');
     expect(sent[0].prompt).toContain('Room transcript:');
     expect(sent[0].prompt).toContain('[architect] is the baseline stale?');
-    expect(sent[0].prompt).toContain('room_post');
+    expect(sent[0].prompt).toContain('action room.post');
     expect(result.delivery.every((row) => row.delivered)).toBe(true);
   });
 

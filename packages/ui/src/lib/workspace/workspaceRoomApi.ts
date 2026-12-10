@@ -18,13 +18,27 @@ export interface WorkspaceRoomPostResult {
 const roomUrl = (teamRunId: string, query = ''): string =>
   `/api/agent-workspace/runs/${encodeURIComponent(teamRunId)}/room${query}`;
 
+// A failed request must reach the panel as a failure, never as an empty room or
+// a swallowed send: the server's own message is more useful than a status code.
+const roomError = async (response: Response, action: 'read' | 'send'): Promise<Error> => {
+  let detail = '';
+  try {
+    const body = (await response.json()) as { error?: string; message?: string };
+    detail = body.error ?? body.message ?? '';
+  } catch {
+    detail = '';
+  }
+  const fallback = action === 'read' ? 'Could not read the room' : 'Could not send to the room';
+  return new Error(`${fallback} (HTTP ${response.status})${detail ? `: ${detail}` : ''}`);
+};
+
 export const fetchWorkspaceRoom = async (input: {
   teamRunId: string;
   limit?: number;
 }): Promise<WorkspaceRoomEntry[]> => {
   const query = typeof input.limit === 'number' && input.limit > 0 ? `?limit=${Math.floor(input.limit)}` : '';
   const response = await runtimeFetch(roomUrl(input.teamRunId, query), { method: 'GET' });
-  if (!response.ok) return [];
+  if (!response.ok) throw await roomError(response, 'read');
   const body = (await response.json()) as { entries?: WorkspaceRoomEntry[] };
   return Array.isArray(body.entries) ? body.entries : [];
 };
@@ -32,13 +46,14 @@ export const fetchWorkspaceRoom = async (input: {
 export const postWorkspaceRoomEntry = async (input: {
   teamRunId: string;
   entry: WorkspaceRoomEntry;
-}): Promise<WorkspaceRoomPostResult | null> => {
+}): Promise<WorkspaceRoomPostResult> => {
   const response = await runtimeFetch(roomUrl(input.teamRunId), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(input.entry),
   });
-  if (!response.ok) return null;
+  if (!response.ok) throw await roomError(response, 'send');
   const body = (await response.json()) as WorkspaceRoomPostResult;
-  return body && body.entry ? body : null;
+  if (!body || !body.entry) throw new Error('The room returned no stored entry');
+  return body;
 };

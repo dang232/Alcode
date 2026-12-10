@@ -25,17 +25,24 @@ describe('workspace room api', () => {
     expect(JSON.parse(String(calls[0].init?.body))).toEqual(entry);
   });
 
-  test('a rejected post answers null instead of throwing into the composer', async () => {
+  test('a rejected post throws the server message so the composer can show it', async () => {
     spy = spyOn(runtimeFetchModule, 'runtimeFetch').mockImplementation((async () =>
       new Response(JSON.stringify({ error: 'bad', code: 'workspace_room_invalid_entry' }), { status: 400 })) as never);
-    const result = await postWorkspaceRoomEntry({
-      teamRunId: RUN,
-      entry: { messageId: 'm1', authorKind: 'user', authorName: 'you', text: ' ', at: 1 },
-    });
-    expect(result).toBeNull();
+    await expect(
+      postWorkspaceRoomEntry({
+        teamRunId: RUN,
+        entry: { messageId: 'm1', authorKind: 'user', authorName: 'you', text: ' ', at: 1 },
+      }),
+    ).rejects.toThrow('HTTP 400');
   });
 
-  test('the read applies the newest-N limit and tolerates an absent deck', async () => {
+  test('a failed read throws instead of reporting an empty room', async () => {
+    spy = spyOn(runtimeFetchModule, 'runtimeFetch').mockImplementation((async () =>
+      new Response(JSON.stringify({ error: 'nope' }), { status: 500 })) as never);
+    await expect(fetchWorkspaceRoom({ teamRunId: RUN })).rejects.toThrow('HTTP 500');
+  });
+
+  test('the read applies the newest-N limit and reports a missing room as a failure', async () => {
     const urls: string[] = [];
     spy = spyOn(runtimeFetchModule, 'runtimeFetch').mockImplementation((async (url: string) => {
       urls.push(url);
@@ -46,6 +53,6 @@ describe('workspace room api', () => {
     spy.mockRestore();
     spy = spyOn(runtimeFetchModule, 'runtimeFetch').mockImplementation((async () =>
       new Response('not json', { status: 404 })) as never);
-    expect(await fetchWorkspaceRoom({ teamRunId: RUN })).toEqual([]);
+    await expect(fetchWorkspaceRoom({ teamRunId: RUN })).rejects.toThrow('HTTP 404');
   });
 });

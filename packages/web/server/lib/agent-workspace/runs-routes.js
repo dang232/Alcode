@@ -14,7 +14,7 @@ import { WORKSPACE_CONTROLLER_ERROR_CODES } from './controller.js';
 import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
 import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
 import { applyWorkspaceDefaults } from './workspace-defaults.js';
-import { appendRoomEntry, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
+import { appendRoomEntryForRun, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
 import { deliverRoomEntry } from './room-fanout.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
@@ -206,7 +206,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
 
     app.post('/api/agent-workspace/runs/:teamRunId/room', parseJsonBody, async (req, res) => {
       try {
-        const { entry, duplicate } = appendRoomEntry(stateDir, req.params.teamRunId, req.body ?? {});
+        const { entry, duplicate } = appendRoomEntryForRun(stateDir, req.params.teamRunId, req.body ?? {});
         if (!duplicate && typeof broadcastRoomEntry === 'function') {
           broadcastRoomEntry(req.params.teamRunId, entry);
         }
@@ -218,7 +218,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
         let agentHops = 0;
         for (let index = history.length - 1; index >= 0 && history[index].authorKind === 'agent'; index -= 1) agentHops += 1;
         const digest = readRoomEntries(stateDir, req.params.teamRunId, { limit: 12 })
-          .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${row.text}`)
+          .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${String(row.text).slice(0, 600)}`)
           .join('\n');
         const delivery = await deliverRoomEntry({
           entry,
@@ -232,7 +232,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             promptSession({
               sessionId,
               delivery: mode,
-              text: `Room transcript:\n${digest}\n\nAnswer in the room by posting with room_post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant. If the owner's line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
+              text: `Room transcript:\n${digest}\n\nAnswer in the room by calling the alcode tool with action room.post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant. If the owner's line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.`,
             }),
         });
         return res.status(201).json({ entry, duplicate, delivery });
