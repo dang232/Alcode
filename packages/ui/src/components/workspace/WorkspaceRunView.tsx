@@ -661,7 +661,7 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
       ) : null}
       {directory.length > 0 ? (
         <Section title={t('workspace.chat.steerThread')}>
-          <WorkspaceTeamChat participants={participants} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} />
+          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomLiveEntries={roomLiveEntries} roomTyping={roomTyping} />
         </Section>
       ) : null}
       {anchorSessionId !== null && directory.length > 0 ? (
@@ -771,8 +771,9 @@ const formatRoomTime = (at: number): string => {
 
 const participantInitial = (name: string): string => (name.length > 0 ? name[0].toUpperCase() : '?');
 
-const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
+const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomLiveEntries: RoomEntry[]; roomTyping: string[] }> = ({
   participants,
+  directory,
   refreshKey,
   onPostRoom = async (input) => {
     await postWorkspaceRoomEntry(input);
@@ -797,6 +798,8 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; refreshKey:
     () => new Map(participants.map((participant) => [participant.sessionId, participant])),
     [participants],
   );
+
+  const participantKey = participants.map((participant) => participant.sessionId).join(',');
 
   React.useEffect(() => {
     let cancelled = false;
@@ -823,7 +826,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; refreshKey:
     return () => {
       cancelled = true;
     };
-  }, [reloadToken, teamRunId, participants]);
+  }, [directory, participantKey, refreshKey, reloadToken, teamRunId]);
 
   React.useEffect(() => {
     const list = listRef.current;
