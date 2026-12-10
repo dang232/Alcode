@@ -691,11 +691,11 @@ const roomText = (parts: unknown): string => {
  * its top edge and persisted per run.
  */
 const ROOM_MIN_WIDTH = 380;
-const ROOM_MAX_WIDTH = 1400;
-const ROOM_MIN_HEIGHT = 280;
-const ROOM_MAX_HEIGHT = 900;
-const ROOM_DEFAULT_HEIGHT = 460;
-const ROOM_DEFAULT_WIDTH = 720;
+const ROOM_MAX_WIDTH = 1600;
+const ROOM_MIN_HEIGHT = 360;
+const ROOM_MAX_HEIGHT = 1100;
+const ROOM_DEFAULT_HEIGHT = 640;
+const ROOM_DEFAULT_WIDTH = 980;
 
 type RoomBox = { x: number; y: number; w: number; h: number };
 
@@ -915,7 +915,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   }, [entries, liveEntries]);
 
   const handleMoveStart = React.useCallback((event: React.PointerEvent) => {
-    if ((event.target as HTMLElement).closest('button,input,textarea,a,select,[role="separator"],[data-room-control]') !== null) return;
+    if ((event.target as HTMLElement).closest('button,input,textarea,a,select,[role="separator"],[data-room-control],[data-room-log]') !== null) return;
     moveState.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, box: boxRef.current };
     event.currentTarget.setPointerCapture?.(event.pointerId);
     event.preventDefault();
@@ -1033,7 +1033,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     <div
       ref={cardRef}
       data-workspace-team-chat=""
-      className="absolute z-10 flex cursor-move touch-none flex-col overflow-hidden rounded-[10px] border border-border bg-background oc-panel-edge shadow-sm"
+      className="absolute z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background oc-panel-edge shadow-sm"
       onPointerDown={handleMoveStart}
       onPointerMove={handleMove}
       onPointerUp={handleMoveEnd}
@@ -1051,7 +1051,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           ))}
         </span>
       </div>
-      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
+      <div ref={listRef} data-room-log="" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
         {merged.length === 0 ? (
           <Spinner className="size-4 self-center" />
         ) : false ? (

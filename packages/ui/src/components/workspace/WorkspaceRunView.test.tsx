@@ -548,11 +548,18 @@ describe('WorkspaceRunView', () => {
     expect(Number(card.style.height.replace('px', ''))).toBe(heightBefore + 80);
     expect(Number(card.style.width.replace('px', ''))).toBe(widthBefore + 60);
 
-    // The owner's ask: the body itself drags, not only the header row.
-    const body = card.children[1] as HTMLElement;
-    body.dispatchEvent(pointer('pointerdown', 300, 300));
-    body.dispatchEvent(pointer('pointermove', 330, 320));
-    body.dispatchEvent(pointer('pointerup', 330, 320));
+    // The message log scrolls; a drag on it must not move the card.
+    const log = card.querySelector('[data-room-log]') as HTMLElement;
+    log.dispatchEvent(pointer('pointerdown', 300, 300));
+    log.dispatchEvent(pointer('pointermove', 330, 320));
+    log.dispatchEvent(pointer('pointerup', 330, 320));
+    await flush();
+    expect(Number(card.style.left.replace('px', ''))).toBe(40);
+    expect(Number(card.style.top.replace('px', ''))).toBe(30);
+    // The header still drags the whole card.
+    header.dispatchEvent(pointer('pointerdown', 300, 300));
+    header.dispatchEvent(pointer('pointermove', 330, 320));
+    header.dispatchEvent(pointer('pointerup', 330, 320));
     await flush();
     expect(Number(card.style.left.replace('px', ''))).toBe(70);
     expect(Number(card.style.top.replace('px', ''))).toBe(50);

@@ -809,11 +809,22 @@ export const createAlcodeControlService = (dependencies) => {
         // A member's question must reach the others - the lead answers it -
         // so the stored line is also delivered to the rest of the roster.
         const delivery = [];
-        const roster = duplicate || typeof roomStore.readParticipants !== 'function'
+        const history = !duplicate && typeof roomStore.read === 'function' ? roomStore.read(teamRunId) ?? [] : [];
+        let agentHops = 0;
+        for (let index = history.length - 1; index >= 0 && history[index].authorKind === 'agent'; index -= 1) agentHops += 1;
+        const roster = duplicate || agentHops >= 6 || typeof roomStore.readParticipants !== 'function'
           ? []
           : roomStore.readParticipants(teamRunId) ?? [];
+        // Mirror AIGIT: a member's line wakes only who it @-mentions, and the
+        // lead when it mentions nobody - never the whole room.
+        const named = (roster ?? []).filter((participant) => {
+          const name = String(participant?.name ?? '');
+          if (name.length === 0 || !text.toLowerCase().includes('@' + name.toLowerCase())) return false;
+          return true;
+        });
+        const mentionTargets = named.length > 0 ? named : roster.slice(0, 1);
         const send = sendSessionPrompt ?? executeSessionAction;
-        for (const participant of roster) {
+        for (const participant of mentionTargets) {
           if (participant.sessionId === sessionId) continue;
           if (entry.targetName !== undefined && participant.name !== entry.targetName) continue;
           try {

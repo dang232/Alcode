@@ -214,6 +214,9 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
           return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
         }
         const roster = readRunParticipants(stateDir, req.params.teamRunId) ?? [];
+        const history = readRoomEntries(stateDir, req.params.teamRunId);
+        let agentHops = 0;
+        for (let index = history.length - 1; index >= 0 && history[index].authorKind === 'agent'; index -= 1) agentHops += 1;
         const digest = readRoomEntries(stateDir, req.params.teamRunId, { limit: 12 })
           .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${row.text}`)
           .join('\n');
@@ -224,6 +227,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             sessionId: participant.sessionId,
             busy: participant.status === 'running',
           })),
+          agentHops,
           prompt: ({ sessionId, text, delivery: mode }) =>
             promptSession({
               sessionId,

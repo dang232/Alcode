@@ -56,6 +56,31 @@ describe('room.post action', () => {
     expect(appended[0].targetName).toBe('tester');
   });
 
+  test('an @mention wakes exactly that participant', async () => {
+    const sent = [];
+    const service = createAlcodeControlService({
+      readSettingsFromDiskMigrated: async () => ({}),
+      sanitizeProjects: (value) => value,
+      buildOpenCodeUrl: () => 'http://localhost',
+      getOpenCodeAuthHeaders: () => ({}),
+      waitForOpenCodeReady: async () => {},
+      sessionService: {},
+      scheduledTaskService: {},
+      sendSessionPrompt: async (action, input) => { sent.push({ action, sessionId: input.sessionId, prompt: input.prompt }); },
+      roomStore: {
+        append: (teamRunId, entry) => ({ entry, duplicate: false }),
+        read: () => [],
+        readParticipants: () => [
+          { name: 'team-lead', sessionId: 'ses_lead' },
+          { name: 'architect', sessionId: 'ses_arch' },
+          { name: 'tester', sessionId: 'ses_test' },
+        ],
+      },
+    });
+    await service.execute('room.post', { teamRunId: 'run-1', text: '@tester is the suite green?' }, '/repo', 1000, { contextSessionId: 'ses_arch' });
+    expect(sent.map((row) => row.sessionId)).toEqual(['ses_test']);
+  });
+
   test('a member post is delivered to the rest of the roster, never echoed to the author', async () => {
     const appended = [];
     const sent = [];
@@ -84,7 +109,8 @@ describe('room.post action', () => {
       '/repo',
       { contextSessionId: 'ses_arch' },
     );
-    expect(sent.map((row) => row.sessionId)).toEqual(['ses_lead', 'ses_test']);
+    // AIGIT gate: an unmentioned member line wakes the lead alone.
+    expect(sent.map((row) => row.sessionId)).toEqual(['ses_lead']);
     expect(sent[0].action).toBe('session.send');
     expect(sent[0].prompt).toContain('Room transcript:');
     expect(sent[0].prompt).toContain('[architect] is the baseline stale?');

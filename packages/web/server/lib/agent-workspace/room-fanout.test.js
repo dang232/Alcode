@@ -25,12 +25,12 @@ describe('room fan-out', () => {
     expect(targets.map((target) => target.sessionId)).toEqual(['ses_test']);
   });
 
-  test('a member never receives its own message', () => {
+  test('a member never receives its own message, and an unaddressed line goes to the lead only', () => {
     const targets = planRoomDelivery({
       entry: { authorKind: 'agent', authorName: 'architect' },
       participants: PARTICIPANTS,
     });
-    expect(targets.map((target) => target.name)).toEqual(['team-lead', 'tester']);
+    expect(targets.map((target) => target.name)).toEqual(['team-lead']);
   });
 
   test('missing or duplicated sessions are dropped, not guessed', () => {
@@ -63,5 +63,38 @@ describe('room fan-out', () => {
       ['ses_test', true],
     ]);
     expect(results[0].error).toBe('provider down');
+  });
+
+  test('a member line wakes only the participants it mentions', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'agent', authorName: 'architect', text: '@tester is the suite green?' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets.map((target) => target.name)).toEqual(['tester']);
+  });
+
+  test('a member line with no mention wakes the lead alone, never the whole room', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'agent', authorName: 'tester', text: 'baseline is stale' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets.map((target) => target.name)).toEqual(['team-lead']);
+  });
+
+  test('an owner line still wakes everyone', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'user', authorName: 'you', text: 'scope changed' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets.map((target) => target.name)).toEqual(['team-lead', 'architect', 'tester']);
+  });
+
+  test('the room goes quiet after six agent-to-agent wakes since the owner spoke', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'agent', authorName: 'tester', text: '@team-lead done' },
+      participants: PARTICIPANTS,
+      agentHops: 6,
+    });
+    expect(targets).toEqual([]);
   });
 });
