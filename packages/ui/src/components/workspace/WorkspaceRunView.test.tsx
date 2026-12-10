@@ -548,7 +548,16 @@ describe('WorkspaceRunView', () => {
     expect(Number(card.style.height.replace('px', ''))).toBe(heightBefore + 80);
     expect(Number(card.style.width.replace('px', ''))).toBe(widthBefore + 60);
 
+    // The owner's ask: the body itself drags, not only the header row.
+    const body = card.children[1] as HTMLElement;
+    body.dispatchEvent(pointer('pointerdown', 300, 300));
+    body.dispatchEvent(pointer('pointermove', 330, 320));
+    body.dispatchEvent(pointer('pointerup', 330, 320));
+    await flush();
+    expect(Number(card.style.left.replace('px', ''))).toBe(70);
+    expect(Number(card.style.top.replace('px', ''))).toBe(50);
+
     const stored = JSON.parse(dom.window.localStorage.getItem('workspace.room.box.11111111-1111-4111-8111-111111111111')!);
-    expect(stored).toMatchObject({ x: 40, y: 30, h: heightBefore + 80, w: widthBefore + 60 });
+    expect(stored).toMatchObject({ x: 70, y: 50, h: heightBefore + 80, w: widthBefore + 60 });
   });
 });

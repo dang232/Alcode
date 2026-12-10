@@ -893,7 +893,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   }, [entries, liveEntries]);
 
   const handleMoveStart = React.useCallback((event: React.PointerEvent) => {
-    if ((event.target as HTMLElement).closest('[data-room-control]') !== null) return;
+    if ((event.target as HTMLElement).closest('button,input,textarea,a,select,[role="separator"],[data-room-control]') !== null) return;
     moveState.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, box: boxRef.current };
     event.currentTarget.setPointerCapture?.(event.pointerId);
     event.preventDefault();
@@ -1011,16 +1011,14 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     <div
       ref={cardRef}
       data-workspace-team-chat=""
-      className="absolute z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background oc-panel-edge shadow-sm"
+      className="absolute z-10 flex cursor-move touch-none flex-col overflow-hidden rounded-[10px] border border-border bg-background oc-panel-edge shadow-sm"
+      onPointerDown={handleMoveStart}
+      onPointerMove={handleMove}
+      onPointerUp={handleMoveEnd}
+      onPointerCancel={handleMoveEnd}
       style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}
     >
-      <div
-        className="flex shrink-0 cursor-move touch-none items-center gap-2 border-b border-border px-3 py-2"
-        onPointerDown={handleMoveStart}
-        onPointerMove={handleMove}
-        onPointerUp={handleMoveEnd}
-        onPointerCancel={handleMoveEnd}
-      >
+      <div className="flex shrink-0 cursor-move touch-none items-center gap-2 border-b border-border px-3 py-2">
         <span className="typography-micro font-semibold text-foreground">{t('workspace.chat.steerThread')}</span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {participants.map((participant) => (
