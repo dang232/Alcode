@@ -817,7 +817,15 @@ export const createAlcodeControlService = (dependencies) => {
           if (participant.sessionId === sessionId) continue;
           if (entry.targetName !== undefined && participant.name !== entry.targetName) continue;
           try {
-            await send('session.send', { sessionId: participant.sessionId, prompt: `[room] ${text}` }, contextDirectory, options.signal, sessionId ?? undefined);
+            const transcript = typeof roomStore.read === 'function'
+              ? (roomStore.read(teamRunId, { limit: 12 }) ?? [])
+                .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${row.text}`)
+                .join('\n')
+              : `[${entry.authorName}] ${text}`;
+            await send('session.send', {
+              sessionId: participant.sessionId,
+              prompt: `Room transcript:\n${transcript}\n\nAnswer in the room by posting with room_post (teamRunId ${teamRunId}). Mention @name to ask a specific participant.`,
+            }, contextDirectory, options.signal, sessionId ?? undefined);
             delivery.push({ sessionId: participant.sessionId, delivered: true });
           } catch (error) {
             delivery.push({ sessionId: participant.sessionId, delivered: false, error: error instanceof Error ? error.message : String(error) });

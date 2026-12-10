@@ -94,11 +94,15 @@ describe('workspace room routes', () => {
     seedRoster(app.locals.stateDir);
     const response = await request(app).post(`/api/agent-workspace/runs/${RUN}/room`).send(message());
     expect(response.status).toBe(201);
-    expect(app.locals.prompts).toEqual([
-      { sessionId: 'ses_lead', text: 'hi team', delivery: 'steer' },
-      { sessionId: 'ses_arch', text: 'hi team', delivery: 'steer' },
-      { sessionId: 'ses_test', text: 'hi team', delivery: 'followUp' },
+    expect(app.locals.prompts.map((row) => [row.sessionId, row.delivery])).toEqual([
+      ['ses_lead', 'steer'],
+      ['ses_arch', 'steer'],
+      ['ses_test', 'followUp'],
     ]);
+    // The delivery carries the room digest, not a bare echo of the line.
+    expect(app.locals.prompts[0].text).toContain('Room transcript:');
+    expect(app.locals.prompts[0].text).toContain('[owner] hi team');
+    expect(app.locals.prompts[0].text).toContain('room_post');
     expect(response.body.delivery.map((row) => row.delivered)).toEqual([true, true, true]);
   });
 

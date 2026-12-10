@@ -690,27 +690,51 @@ const roomText = (parts: unknown): string => {
  * just a message the lead re-plans from. The card's height is dragged from
  * its top edge and persisted per run.
  */
+const ROOM_MIN_WIDTH = 380;
+const ROOM_MAX_WIDTH = 1400;
 const ROOM_MIN_HEIGHT = 280;
-const ROOM_MAX_HEIGHT = 760;
+const ROOM_MAX_HEIGHT = 900;
 const ROOM_DEFAULT_HEIGHT = 460;
+const ROOM_DEFAULT_WIDTH = 720;
 
-const roomHeightKey = (teamRunId: string): string => `workspace.room.height.${teamRunId}`;
+type RoomBox = { x: number; y: number; w: number; h: number };
 
-const clampRoomHeight = (height: number): number => Math.min(ROOM_MAX_HEIGHT, Math.max(ROOM_MIN_HEIGHT, Math.round(height)));
+const roomBoxKey = (teamRunId: string): string => `workspace.room.box.${teamRunId}`;
 
-const readRoomHeight = (teamRunId: string): number => {
+const clampRoomBox = (box: RoomBox): RoomBox => ({
+  x: Math.max(0, Math.min(400, Math.round(box.x))),
+  y: Math.max(0, Math.min(400, Math.round(box.y))),
+  w: Math.min(ROOM_MAX_WIDTH, Math.max(ROOM_MIN_WIDTH, Math.round(box.w))),
+  h: Math.min(ROOM_MAX_HEIGHT, Math.max(ROOM_MIN_HEIGHT, Math.round(box.h))),
+});
+
+const readRoomBox = (teamRunId: string): RoomBox => {
+  const fallback: RoomBox = { x: 0, y: 0, w: ROOM_DEFAULT_WIDTH, h: ROOM_DEFAULT_HEIGHT };
   try {
-    const stored = window.localStorage.getItem(roomHeightKey(teamRunId));
-    return stored === null ? ROOM_DEFAULT_HEIGHT : clampRoomHeight(Number(stored));
+    const raw = window.localStorage.getItem(roomBoxKey(teamRunId));
+    if (raw === null) return fallback;
+    const parsed = JSON.parse(raw) as Partial<RoomBox>;
+    return clampRoomBox({
+      x: Number(parsed.x ?? 0),
+      y: Number(parsed.y ?? 0),
+      w: Number(parsed.w ?? fallback.w),
+      h: Number(parsed.h ?? fallback.h),
+    });
   } catch {
-    return ROOM_DEFAULT_HEIGHT;
+    return fallback;
+  }
+};
+
+const saveRoomBox = (teamRunId: string, box: RoomBox): void => {
+  try {
+    window.localStorage.setItem(roomBoxKey(teamRunId), JSON.stringify(box));
+  } catch {
+    // Persistence is best-effort: the drag result stays for this session.
   }
 };
 
 const ROOM_LIVE_LIMIT = 200;
 
-// Selectors must return the store's own references: a fresh array on every
-// call defeats useSyncExternalStore's snapshot check and loops the render.
 const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]): RoomEntry[] => {
   const messagesBySession = useDirectorySync(React.useCallback((state) => state.message, []), directory);
   const partsById = useDirectorySync(React.useCallback((state) => state.part, []), directory);
@@ -719,8 +743,6 @@ const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]):
     for (const participant of participants) {
       const messages = messagesBySession?.[participant.sessionId] ?? [];
       for (const message of messages.slice(-ROOM_LIVE_LIMIT)) {
-        // Only what a participant SAYS belongs in the room; their user-role
-        // lines are spawn briefs and copies of a user line already in the store.
         if (message.role !== 'assistant') continue;
         const parts = partsById?.[message.id] ?? [];
         const text = parts
@@ -729,12 +751,7 @@ const useRoomLiveEntries = (directory: string, participants: RoomParticipant[]):
           .join('\n')
           .trim();
         if (text.length === 0) continue;
-        entries.push({
-          participant: participant.name,
-          isUser: false,
-          text,
-          at: message.time.created,
-        });
+        entries.push({ participant: participant.name, isUser: false, text, at: message.time.created });
       }
     }
     return entries.sort((left, right) => left.at - right.at);
@@ -775,25 +792,28 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   roomTyping,
 }) => {
   const { t } = useI18n();
-  const [height, setHeight] = React.useState(() => readRoomHeight(teamRunId));
+  const [box, setBox] = React.useState(() => readRoomBox(teamRunId));
+  const boxRef = React.useRef(box);
   const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
-  const liveEntries = roomLiveEntries;
+  // AIGIT-style: the room is its own log, not a view of each participant's
+  // session transcript (those carry spawn briefs and echo the owner's line).
+  const liveEntries: RoomEntry[] = [];
   const typing = roomTyping;
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const cardRef = React.useRef<HTMLDivElement | null>(null);
-  const dragState = React.useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
-  // The live height during a drag: callbacks fired within the same act batch
-  // capture stale state, so the final write reads from here, not the closure.
-  const resizingHeightRef = React.useRef<number>(height);
+  const moveState = React.useRef<{ pointerId: number; x: number; y: number; box: RoomBox } | null>(null);
+  const sizeState = React.useRef<{ pointerId: number; x: number; y: number; box: RoomBox } | null>(null);
   const bySession = React.useMemo(
     () => new Map(participants.map((participant) => [participant.sessionId, participant])),
     [participants],
   );
 
   React.useEffect(() => {
-    setHeight(readRoomHeight(teamRunId));
+    const next = readRoomBox(teamRunId);
+    boxRef.current = next;
+    setBox(next);
   }, [teamRunId]);
 
   React.useEffect(() => {
@@ -856,7 +876,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
 
   React.useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [entries, liveEntries, height]);
+  }, [entries, liveEntries, box.h]);
 
   // Stored lines are the authored record; the live store is what each
   // participant is saying right now. Neither replaces the other.
@@ -872,33 +892,55 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     return [...base, ...extra].sort((left, right) => left.at - right.at);
   }, [entries, liveEntries]);
 
-  const handleResizeStart = React.useCallback((event: React.PointerEvent) => {
-    dragState.current = { pointerId: event.pointerId, startY: event.clientY, startHeight: height };
-    // Pointer capture is unavailable on some embedded hosts (happy-dom tests);
-    // the move handler listens on the handle itself, so capture is an
-    // optimization, not a requirement.
+  const handleMoveStart = React.useCallback((event: React.PointerEvent) => {
+    if ((event.target as HTMLElement).closest('[data-room-control]') !== null) return;
+    moveState.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, box: boxRef.current };
     event.currentTarget.setPointerCapture?.(event.pointerId);
     event.preventDefault();
-  }, [height]);
+  }, []);
+
+  const handleMove = React.useCallback((event: React.PointerEvent) => {
+    const drag = moveState.current;
+    if (drag === null || drag.pointerId !== event.pointerId) return;
+    const next = clampRoomBox({
+      ...drag.box,
+      x: drag.box.x + (event.clientX - drag.x),
+      y: drag.box.y + (event.clientY - drag.y),
+    });
+    boxRef.current = next;
+    setBox(next);
+  }, []);
+
+  const handleMoveEnd = React.useCallback((event: React.PointerEvent) => {
+    const drag = moveState.current;
+    if (drag === null || drag.pointerId !== event.pointerId) return;
+    moveState.current = null;
+    saveRoomBox(teamRunId, boxRef.current);
+  }, [teamRunId]);
+
+  const handleResizeStart = React.useCallback((event: React.PointerEvent) => {
+    sizeState.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, box: boxRef.current };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  }, []);
 
   const handleResizeMove = React.useCallback((event: React.PointerEvent) => {
-    const drag = dragState.current;
+    const drag = sizeState.current;
     if (drag === null || drag.pointerId !== event.pointerId) return;
-    // Dragging the top edge up grows the room; down shrinks it.
-    const next = clampRoomHeight(drag.startHeight - (event.clientY - drag.startY));
-    resizingHeightRef.current = next;
-    setHeight(next);
+    const next = clampRoomBox({
+      ...drag.box,
+      w: drag.box.w + (event.clientX - drag.x),
+      h: drag.box.h + (event.clientY - drag.y),
+    });
+    boxRef.current = next;
+    setBox(next);
   }, []);
 
   const handleResizeEnd = React.useCallback((event: React.PointerEvent) => {
-    const drag = dragState.current;
+    const drag = sizeState.current;
     if (drag === null || drag.pointerId !== event.pointerId) return;
-    dragState.current = null;
-    try {
-      window.localStorage.setItem(roomHeightKey(teamRunId), String(resizingHeightRef.current));
-    } catch {
-      // Persistence is best-effort: the drag result stays for this session.
-    }
+    sizeState.current = null;
+    saveRoomBox(teamRunId, boxRef.current);
   }, [teamRunId]);
 
   const route = (message: string): Array<{ sessionId: string; text: string }> => {
@@ -961,23 +1003,21 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   };
   const leadName = participants.find((participant) => participant.isLead)?.name;
   return (
+    <div className="relative min-h-0 w-full" style={{ height: `${ROOM_DEFAULT_HEIGHT + 60}px` }} data-room-frame="">
     <div
       ref={cardRef}
       data-workspace-team-chat=""
-      className="relative flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-border bg-background oc-panel-edge"
-      style={{ height: `${height}px` }}
+      className="absolute z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background oc-panel-edge shadow-sm"
+      style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}
     >
       <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label={t('workspace.chat.steerResizeAria')}
-        className="absolute inset-x-0 top-0 z-20 h-2 cursor-row-resize"
-        onPointerDown={handleResizeStart}
-        onPointerMove={handleResizeMove}
-        onPointerUp={handleResizeEnd}
-        onPointerCancel={handleResizeEnd}
-      />
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+        className="flex shrink-0 cursor-move touch-none items-center gap-2 border-b border-border px-3 py-2"
+        onPointerDown={handleMoveStart}
+        onPointerMove={handleMove}
+        onPointerUp={handleMoveEnd}
+        onPointerCancel={handleMoveEnd}
+        data-room-control=""
+      >
         <span className="typography-micro font-semibold text-foreground">{t('workspace.chat.steerThread')}</span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {participants.map((participant) => (
@@ -1022,6 +1062,16 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           {`${typing.join(', ')} ${t('workspace.chat.typing')}`}
         </div>
       ) : null}
+      <div
+        role="separator"
+        aria-label={t('workspace.chat.steerResizeAria')}
+        className="absolute bottom-0 right-0 z-20 size-4 cursor-nwse-resize"
+        onPointerDown={handleResizeStart}
+        onPointerMove={handleResizeMove}
+        onPointerUp={handleResizeEnd}
+        onPointerCancel={handleResizeEnd}
+        data-room-control=""
+      />
       <div className="flex shrink-0 items-end gap-2 border-t border-border px-3 py-2">
         <Input
           value={text}
@@ -1038,6 +1088,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           {t('workspace.chat.steerSend')}
         </Button>
       </div>
+    </div>
     </div>
   );
 };

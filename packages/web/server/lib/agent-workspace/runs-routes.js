@@ -214,6 +214,9 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
           return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
         }
         const roster = readRunParticipants(stateDir, req.params.teamRunId) ?? [];
+        const digest = readRoomEntries(stateDir, req.params.teamRunId, { limit: 12 })
+          .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${row.text}`)
+          .join('\n');
         const delivery = await deliverRoomEntry({
           entry,
           participants: roster.map((participant) => ({
@@ -221,7 +224,12 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             sessionId: participant.sessionId,
             busy: participant.status === 'running',
           })),
-          prompt: promptSession,
+          prompt: ({ sessionId, text, delivery: mode }) =>
+            promptSession({
+              sessionId,
+              delivery: mode,
+              text: `Room transcript:\n${digest}\n\nAnswer in the room by posting with room_post (teamRunId ${req.params.teamRunId}). Mention @name to ask a specific participant.`,
+            }),
         });
         return res.status(201).json({ entry, duplicate, delivery });
       } catch (error) {

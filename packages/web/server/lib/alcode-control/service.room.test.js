@@ -70,7 +70,7 @@ describe('room.post action', () => {
       sendSessionPrompt: async (action, input) => { sent.push({ action, sessionId: input.sessionId, prompt: input.prompt }); },
       roomStore: {
         append: (teamRunId, entry) => { appended.push(entry); return { entry, duplicate: false }; },
-        read: () => [],
+        read: () => [{ authorKind: 'agent', authorName: 'architect', text: 'is the baseline stale?' }],
         readParticipants: () => [
           { name: 'team-lead', sessionId: 'ses_lead' },
           { name: 'architect', sessionId: 'ses_arch' },
@@ -85,7 +85,10 @@ describe('room.post action', () => {
       { contextSessionId: 'ses_arch' },
     );
     expect(sent.map((row) => row.sessionId)).toEqual(['ses_lead', 'ses_test']);
-    expect(sent[0]).toMatchObject({ action: 'session.send', prompt: '[room] is the baseline stale?' });
+    expect(sent[0].action).toBe('session.send');
+    expect(sent[0].prompt).toContain('Room transcript:');
+    expect(sent[0].prompt).toContain('[architect] is the baseline stale?');
+    expect(sent[0].prompt).toContain('room_post');
     expect(result.delivery.every((row) => row.delivered)).toBe(true);
   });
 
