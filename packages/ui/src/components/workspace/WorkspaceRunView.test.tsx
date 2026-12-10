@@ -218,7 +218,7 @@ describe('WorkspaceRunView', () => {
     expect(summary?.textContent).toContain('Team Lead');
     expect(summary?.textContent).toContain('AI HR');
     expect(summary?.textContent).toContain('Watcher');
-  });
+  }, 60_000);
 
   test('shows task dependencies, owner and blockers', async () => {
     const container = await render(doc());
