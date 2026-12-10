@@ -28,6 +28,14 @@ export const planRoomDelivery = ({ entry, participants, agentHops = 0 }) => {
   const roster = participants ?? [];
   const targets = [];
   const seen = new Set();
+  // The room shows each participant by its lane name, while the state file names
+  // the lead `team-lead`. When a mention names nobody the roster knows, waking
+  // no one hides the question forever, so it addresses the lead instead.
+  const knownTarget = isNonEmptyString(entry?.targetName)
+    ? (roster.some((participant) => participant?.name === entry.targetName)
+      ? entry.targetName
+      : (roster.find((participant) => isNonEmptyString(participant?.name))?.name ?? null))
+    : null;
   const mentions = entry?.authorKind === 'agent' ? mentionedRoomNames(entry?.text, roster) : [];
   const leadOnly = entry?.authorKind === 'agent' && mentions.length === 0;
   const leadName = leadOnly ? roster.find((participant) => isNonEmptyString(participant?.name))?.name : undefined;
@@ -38,7 +46,7 @@ export const planRoomDelivery = ({ entry, participants, agentHops = 0 }) => {
       if (leadOnly && participant.name !== leadName) continue;
       if (!leadOnly && !mentions.includes(participant.name)) continue;
     }
-    if (isNonEmptyString(entry?.targetName) && participant.name !== entry.targetName) continue;
+    if (knownTarget !== null && participant.name !== knownTarget) continue;
     if (seen.has(participant.sessionId)) continue;
     seen.add(participant.sessionId);
     targets.push({

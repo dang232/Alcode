@@ -25,6 +25,14 @@ describe('room fan-out', () => {
     expect(targets.map((target) => target.sessionId)).toEqual(['ses_test']);
   });
 
+  test('a mention the roster does not know reaches the lead instead of nobody', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'user', authorName: 'you', targetName: 'workspace-software-team-lead' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets.map((target) => target.name)).toEqual(['team-lead']);
+  });
+
   test('a member never receives its own message, and an unaddressed line goes to the lead only', () => {
     const targets = planRoomDelivery({
       entry: { authorKind: 'agent', authorName: 'architect' },
