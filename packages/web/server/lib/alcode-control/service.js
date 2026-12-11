@@ -240,9 +240,11 @@ export const createAlcodeControlService = (dependencies) => {
     // Session.time.archived — so an unwired store simply means nothing is archived.
     archiveStore = null,
     roomStore = null,
-    // Pushes a stored room line to every open window; without it an agent's
-    // post only appeared after a manual refresh, because the HTTP route that
-    // broadcasts is not the path agents use.
+    // Pushes a stored room line to every open window, tagged with the run's
+    // directory; an untagged line lands in the `global` store, which is not the
+    // store the run view reads. Without it an agent's post only appeared after
+    // a manual refresh, because the HTTP route that broadcasts is not the path
+    // agents use.
     broadcastRoomEntry = null,
     sendSessionPrompt = null,
     createClient = OpenCode.make,
@@ -823,7 +825,7 @@ export const createAlcodeControlService = (dependencies) => {
         // A member's question must reach the others - the lead answers it -
         // so the stored line is also delivered to the rest of the roster.
         if (!duplicate && typeof broadcastRoomEntry === 'function') {
-          broadcastRoomEntry(teamRunId, entry);
+          broadcastRoomEntry(teamRunId, entry, contextDirectory);
         }
         const delivery = [];
         const history = !duplicate && typeof roomStore.read === 'function' ? roomStore.read(teamRunId) ?? [] : [];

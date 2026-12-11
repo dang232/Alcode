@@ -48,7 +48,7 @@ describe('room.post action', () => {
       waitForOpenCodeReady: async () => {},
       sessionService: {},
       scheduledTaskService: {},
-      broadcastRoomEntry: (teamRunId, entry) => broadcast.push({ teamRunId, messageId: entry.messageId }),
+      broadcastRoomEntry: (teamRunId, entry, directory) => broadcast.push({ teamRunId, messageId: entry.messageId, directory }),
       roomStore: {
         append: (teamRunId, entry) => ({ entry, duplicate: entry.text === 'again' }),
         read: () => [],
@@ -58,6 +58,9 @@ describe('room.post action', () => {
     await service.execute('room.post', { teamRunId: 'run-1', text: 'again' }, '/repo', { contextSessionId: 'ses_arch' });
     expect(broadcast).toHaveLength(1);
     expect(broadcast[0].teamRunId).toBe('run-1');
+    // The frame must carry the run's directory; `global` lands in a store the
+    // run view never reads, which is why a manual refresh was needed.
+    expect(broadcast[0].directory).toBe('/repo');
   });
 
   test('an addressed post carries the participant name', async () => {

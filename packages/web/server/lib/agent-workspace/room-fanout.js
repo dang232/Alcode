@@ -11,7 +11,8 @@ export const WORKSPACE_ROOM_GUIDE = [
   'Answer there with the alcode tool action room.post (teamRunId is given in every room message).',
   'When the owner or the lead asks you something, post a short answer first, before you continue working.',
   'Mention @name to ask one member; a line with no mention goes to the lead.',
-  'Use the read, glob and grep tools to inspect files, and the shell only for commands that need a terminal.',
+  'Use the read, glob and grep tools to inspect files, and the shell tool for commands that need a terminal.',
+  'There is no Script API called tools.bash or tools.bash.run; call the shell tool directly.',
 ].join(' ');
 // AIGIT's bound, borrowed: six agent-to-agent wakes since the owner's last line,
 // then the room goes quiet so two agents cannot ping-pong forever.
@@ -82,7 +83,8 @@ export const buildRoomWakeText = ({ transcript, teamRunId }) => [
   `Answer in the room with the alcode tool action room.post (teamRunId ${teamRunId}).`,
   'Answer the owner or the lead first, in one or two sentences, before you continue working; do not wait for the task to finish.',
   'Mention @name to ask a specific participant.',
-  'Use the read, glob and grep tools to inspect files, and the shell only for commands that need a terminal.',
+  'Use the read, glob and grep tools to inspect files, and the shell tool for commands that need a terminal.',
+  'There is no Script API called tools.bash or tools.bash.run; call the shell tool directly.',
   'If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.',
   'If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.',
 ].join('\n\n');

@@ -263,6 +263,7 @@ export interface RoomDeliveryRow {
 
 export type WorkspaceRoomPoster = (input: {
   teamRunId: string;
+  directory?: string;
   entry: { messageId: string; authorKind: 'user'; authorName: string; text: string; at: number; targetName?: string };
 }) => Promise<{ delivery?: RoomDeliveryRow[] } | void>;
 
@@ -284,7 +285,7 @@ export function WorkspaceRunViewBody({
   onOpenSession,
   decideApproval = defaultDecideApproval,
   onPostRoom = async (input) => {
-    await postWorkspaceRoomEntry(input);
+    await postWorkspaceRoomEntry({ ...input, directory });
   },
   roomTyping = [],
   now = Date.now,
@@ -721,7 +722,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   directory,
   refreshKey,
   onPostRoom = async (input) => {
-    await postWorkspaceRoomEntry(input);
+    await postWorkspaceRoomEntry({ ...input, directory });
   },
   teamRunId,
   roomTyping,
@@ -785,6 +786,23 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     if (nearBottom) list.scrollTo({ top: list.scrollHeight });
   }, [entries, liveEntries]);
+
+  // The room must be live even when the event stream misses a line: a window
+  // that is open polls the stored log every few seconds and refetches on
+  // focus. Switching tabs used to be the only way to see an agent's answer.
+  React.useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setReloadToken((value) => value + 1);
+    };
+    const interval = window.setInterval(refresh, 4_000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   // Stored lines are the authored record; the live store is what each
   // participant is saying right now. Neither replaces the other.

@@ -56,11 +56,14 @@ export const fetchWorkspaceRoom = async (input: {
 export const postWorkspaceRoomEntry = async (input: {
   teamRunId: string;
   entry: WorkspaceRoomEntry;
+  /** The run's project directory. The server tags the live event with it so the
+   *  update lands in that directory's store, not the `global` one. */
+  directory?: string;
 }): Promise<WorkspaceRoomPostResult> => {
   const response = await runtimeFetch(roomUrl(input.teamRunId), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input.entry),
+    body: JSON.stringify(input.directory ? { ...input.entry, directory: input.directory } : input.entry),
   });
   if (!response.ok) throw await roomError(response, 'send');
   const body = (await response.json()) as WorkspaceRoomPostResult;

@@ -220,7 +220,13 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
       try {
         const { entry, duplicate } = appendRoomEntryForRun(stateDir, req.params.teamRunId, req.body ?? {});
         if (!duplicate && typeof broadcastRoomEntry === 'function') {
-          broadcastRoomEntry(req.params.teamRunId, entry);
+          // Tag the live event with the run's directory; an untagged frame lands
+          // in the `global` store, which the run view never reads.
+          broadcastRoomEntry(
+            req.params.teamRunId,
+            entry,
+            typeof req.body?.directory === 'string' && req.body.directory.length > 0 ? req.body.directory : null,
+          );
         }
         if (duplicate || typeof promptSession !== 'function') {
           return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
