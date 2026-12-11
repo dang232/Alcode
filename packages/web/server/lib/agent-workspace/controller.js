@@ -2426,6 +2426,31 @@ export function createWorkspaceController(deps = {}) {
      * the member is the whole hire; creating a brand-new agent stays outside
      * this path (it changes the team's shape and needs the owner's approval).
      */
+    /** Library specialists a lead could still hire into this run. `team.roster`
+     * shows them beside the current members so a hire can name its target. */
+    hireCandidates: async ({ teamRunId } = {}) => {
+      const id = asNonEmptyString(teamRunId);
+      if (id === null) throw invalidRequest('teamRunId is required');
+      if (!isPlainObject(deps.agentLibrary) || !isFunctionValue(deps.agentLibrary.listDefinitions)) return [];
+      const state = await loadRuntimeState(id, configBundle.config);
+      const taken = new Set(
+        state.members
+          .map((member) => asNonEmptyString(member.subagent_type))
+          .filter((name) => name !== null),
+      );
+      const definitions = await deps.agentLibrary.listDefinitions();
+      return (Array.isArray(definitions) ? definitions : [])
+        .filter((definition) => isPlainObject(definition)
+          && definition.lifecycle === 'active'
+          && typeof definition.agentName === 'string'
+          && definition.agentName.startsWith('workspace-')
+          && !taken.has(definition.agentName))
+        .map((definition) => ({
+          agentName: definition.agentName,
+          displayName: asNonEmptyString(definition.displayName) ?? definition.agentName,
+        }))
+        .slice(0, 40);
+    },
     hire: async ({ teamRunId, agentName, name } = {}) => {
       const id = asNonEmptyString(teamRunId);
       if (id === null) throw invalidRequest('teamRunId is required');

@@ -241,6 +241,7 @@ export const createAlcodeControlService = (dependencies) => {
     archiveStore = null,
     roomStore = null,
     hireMember = null,
+    listHireCandidates = null,
     // Pushes a stored room line to every open window, tagged with the run's
     // directory; an untagged line lands in the `global` store, which is not the
     // store the run view reads. Without it an agent's post only appeared after
@@ -872,6 +873,9 @@ export const createAlcodeControlService = (dependencies) => {
           throw new AlcodeControlError('The run roster is unavailable on this server', 503);
         }
         const participants = roomStore.readParticipants(teamRunId) ?? [];
+        const available = typeof listHireCandidates === 'function'
+          ? await listHireCandidates({ teamRunId, directory: contextDirectory ?? undefined }).catch(() => [])
+          : [];
         return {
           teamRunId,
           members: participants.map((participant, index) => ({
@@ -879,6 +883,7 @@ export const createAlcodeControlService = (dependencies) => {
             sessionId: asNonEmptyString(participant?.sessionId),
             lead: index === 0,
           })),
+          available: Array.isArray(available) ? available : [],
         };
       }
       if (action === 'team.hire') {

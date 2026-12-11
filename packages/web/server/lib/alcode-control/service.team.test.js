@@ -15,6 +15,7 @@ const makeService = (overrides = {}) => createAlcodeControlService({
 describe('team.roster and team.hire', () => {
   test('the roster names the lead first and every member with its session', async () => {
     const service = makeService({
+      listHireCandidates: async () => [{ agentName: 'workspace-software-security', displayName: 'Software · Security' }],
       roomStore: {
         readParticipants: () => [
           { name: 'team-lead', sessionId: 'ses_lead' },
@@ -27,6 +28,7 @@ describe('team.roster and team.hire', () => {
       { name: 'team-lead', sessionId: 'ses_lead', lead: true },
       { name: 'architect', sessionId: 'ses_arch', lead: false },
     ]);
+    expect(roster.available).toEqual([{ agentName: 'workspace-software-security', displayName: 'Software · Security' }]);
   });
 
   test('a hire calls the controller for this run and directory, then announces it once', async () => {

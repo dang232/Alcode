@@ -2016,6 +2016,12 @@ const alcodeControlService = createAlcodeControlService({
     const controller = await readWorkspaceController(directory ?? '');
     return controller.hire({ teamRunId, agentName, name });
   },
+  listHireCandidates: async ({ teamRunId, directory }) => {
+    if (typeof readWorkspaceController !== 'function') return [];
+    const controller = await readWorkspaceController(directory ?? '');
+    if (typeof controller.hireCandidates !== 'function') return [];
+    return controller.hireCandidates({ teamRunId });
+  },
   readSettingsFromDiskMigrated,
   sanitizeProjects,
   buildOpenCodeUrl,
