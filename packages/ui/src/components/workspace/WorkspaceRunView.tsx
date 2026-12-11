@@ -719,6 +719,27 @@ const formatRoomTime = (at: number): string => {
 const participantInitial = (name: string): string => (name.length > 0 ? name[0].toUpperCase() : '?');
 
 /**
+ * The circular agent avatar used everywhere a member is named: the member
+ * strip, a message header and an inline @mention. Same colour the picker
+ * gives that agent, initial as the glyph.
+ */
+const RoomAvatar: React.FC<{ name: string; size?: 'sm' | 'md' }> = ({ name, size = 'md' }) => {
+  const getColor = useAllAgentColors();
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full font-semibold text-white/95',
+        size === 'md' ? 'size-6 typography-meta' : 'size-5 typography-micro',
+      )}
+      style={{ backgroundColor: getColor(name).color }}
+    >
+      {participantInitial(name)}
+    </span>
+  );
+};
+
+/**
  * A room line with its `@name` mentions rendered as the member's own chip:
  * coloured initial + coloured name, matching the member strip above the log.
  * Text outside a mention stays plain, including names the run does not know.
@@ -735,13 +756,8 @@ const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[] 
         if (part.kind === 'text') return <React.Fragment key={index}>{part.text}</React.Fragment>;
         const color = getAgentColor(part.name).color;
         return (
-          <span key={index} className="inline-flex items-baseline gap-1 align-baseline" data-room-mention={part.name}>
-            <span
-              className="inline-flex size-4 shrink-0 -translate-y-px items-center justify-center self-center rounded-full typography-micro font-semibold text-white/90"
-              style={{ backgroundColor: color }}
-            >
-              {part.name.slice(0, 1).toUpperCase()}
-            </span>
+          <span key={index} className="inline-flex items-center gap-1 whitespace-nowrap align-baseline" data-room-mention={part.name}>
+            <RoomAvatar name={part.name} size="sm" />
             <span style={{ color }}>@{part.name}</span>
           </span>
         );
@@ -784,7 +800,14 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement | null>(null);
-  const participantKey = participants.map((participant) => participant.sessionId).join(',');
+  const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const overlayRef = React.useRef<HTMLDivElement | null>(null);
+  const getComposerColor = useAllAgentColors();
+  const composerParts = React.useMemo(
+    () => splitMentions(text, participants.map((participant) => participant.name)),
+    [participants, text],
+  );
+  const colorizeComposer = composerParts.some((part) => part.kind === 'mention');
 
   React.useEffect(() => {
     let cancelled = false;
@@ -948,9 +971,9 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         <span className="typography-micro font-semibold text-foreground">{t('workspace.chat.steerThread')}</span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {participants.map((participant) => (
-            <span key={participant.sessionId} className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-elevated)] px-1.5 py-0.5 typography-micro text-muted-foreground">
-              <span className="flex size-3.5 items-center justify-center rounded-full bg-[var(--surface-active)] typography-micro font-semibold text-foreground">{participantInitial(participant.name)}</span>
-              <span className="truncate max-w-32">{participant.name}</span>
+            <span key={participant.sessionId} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-base)] py-0.5 pe-2 ps-0.5 typography-micro text-muted-foreground" data-workspace-room-member={participant.name}>
+              <RoomAvatar name={participant.name} size="sm" />
+              <span className="truncate max-w-32" style={{ color: getComposerColor(participant.name).color }}>{participant.name}</span>
             </span>
           ))}
         </span>
@@ -995,9 +1018,14 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
             return (
             <div key={`${entry.at}:${entry.participant}:${index}`} className={cn('flex flex-col gap-0.5', entry.isUser ? 'items-end' : 'items-start', burst ? 'mt-2' : 'mt-6')}>
               {burst ? null : (
-              <span className="typography-micro text-muted-foreground">
-                {entry.isUser ? t('workspace.chat.you') : entry.participant}
-                {entry.at > 0 ? ` · ${formatRoomTime(entry.at)}` : ''}
+              <span className="flex items-center gap-1.5 typography-micro text-muted-foreground">
+                {entry.isUser ? t('workspace.chat.you') : (
+                  <>
+                    <RoomAvatar name={entry.participant} size="sm" />
+                    <span className="font-medium" style={{ color: getComposerColor(entry.participant).color }}>{entry.participant}</span>
+                  </>
+                )}
+                {entry.at > 0 ? <span>· {formatRoomTime(entry.at)}</span> : null}
               </span>
               )}
               <div
@@ -1044,13 +1072,41 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         </div>
       ) : null}
       <div className="mx-auto flex w-full max-w-[900px] shrink-0 items-end gap-2 px-3 pt-1">
-        <textarea
-          value={text}
-          rows={1}
-          onChange={(event) => {
-            setText(event.target.value);
-            syncMention(event.target.value, event.target.selectionStart ?? event.target.value.length);
-          }}
+        <div className="relative min-w-0 flex-1 rounded-md bg-[var(--surface-base)]">
+          {/* The textarea's own glyphs are transparent; this mirror paints the
+              same text with `@name` in its agent's colour. Same font, padding
+              and wrapping, and its scroll follows the textarea. */}
+          <div
+            ref={overlayRef}
+            aria-hidden="true"
+            dir="auto"
+            className={cn(
+              'pointer-events-none absolute inset-0 overflow-hidden rounded-md px-2.5 py-1.5 typography-ui whitespace-pre-wrap break-words text-foreground',
+              colorizeComposer ? undefined : 'invisible',
+            )}
+            data-workspace-room-composer-overlay=""
+          >
+            {composerParts.map((part, index) => {
+              if (part.kind === 'text') return <React.Fragment key={index}>{part.text}</React.Fragment>;
+              return (
+                <span key={index} style={{ color: getComposerColor(part.name).color }} className="font-medium">
+                  @{part.name}
+                </span>
+              );
+            })}
+            {'\u200b'}
+          </div>
+          <textarea
+            ref={inputRef}
+            value={text}
+            rows={1}
+            onChange={(event) => {
+              setText(event.target.value);
+              syncMention(event.target.value, event.target.selectionStart ?? event.target.value.length);
+            }}
+            onScroll={(event) => {
+              if (overlayRef.current !== null) overlayRef.current.scrollTop = event.currentTarget.scrollTop;
+            }}
           onKeyDown={(event) => {
             if (mention !== null && suggestions.length > 0) {
               if (event.key === 'ArrowDown') {
@@ -1081,9 +1137,13 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           }}
           placeholder={participants.length === 0 ? t('workspace.chat.noParticipant') : t('workspace.chat.steerPlaceholder')}
           disabled={sending || participants.length === 0}
-          className="min-h-8 max-h-64 flex-1 resize-none rounded-md bg-[var(--surface-base)] px-2.5 py-1.5 typography-ui text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+          className={cn(
+            'relative min-h-8 max-h-64 w-full resize-none bg-transparent px-2.5 py-1.5 typography-ui caret-[var(--foreground)] outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+            colorizeComposer ? 'text-transparent' : 'text-foreground',
+          )}
           data-workspace-team-chat-input=""
         />
+        </div>
         <Button size="sm" onClick={() => void submit()} disabled={sending || participants.length === 0 || text.trim().length === 0}>
           {t('workspace.chat.steerSend')}
         </Button>
