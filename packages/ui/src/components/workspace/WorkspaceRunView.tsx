@@ -236,6 +236,7 @@ export function WorkspaceRunViewContent(props: {
   anchorSessionId: string | null;
 }): React.ReactNode {
   const live = useWorkspaceLiveRows(props.teamRunId, props.directory);
+  const liveRoom = useDirectorySync(React.useCallback((state) => state.workspace.room, []), props.directory);
   const roomParticipants = React.useMemo(
     () =>
       (live.actors ?? [])
@@ -246,6 +247,7 @@ export function WorkspaceRunViewContent(props: {
     const roomTyping = useRoomTyping(props.directory, roomParticipants);
   return (
     <WorkspaceRunViewBody
+      liveRoom={liveRoom}
       {...props}
       roomTyping={roomTyping}
       live={live}
@@ -261,6 +263,9 @@ export interface RoomDeliveryRow {
   delivered: boolean;
   error?: string;
 }
+
+export type RoomLiveEntry = { teamRunId: string; authorKind: 'user' | 'agent'; authorName: string; text: string; at: number };
+export type RoomLiveMap = Record<string, RoomLiveEntry>;
 
 export type WorkspaceRoomPoster = (input: {
   teamRunId: string;
@@ -282,6 +287,7 @@ export function WorkspaceRunViewBody({
   directory,
   anchorSessionId,
   live = EMPTY_LIVE,
+  liveRoom,
   load = defaultLoad,
   onOpenSession,
   decideApproval = defaultDecideApproval,
@@ -295,6 +301,7 @@ export function WorkspaceRunViewBody({
   directory: string;
   anchorSessionId: string | null;
   live?: WorkspaceLiveRows;
+  liveRoom?: RoomLiveMap;
   load?: WorkspaceRunViewLoader;
   onOpenSession?: (sessionId: string) => void;
   decideApproval?: WorkspaceApprovalDecider;
@@ -508,7 +515,7 @@ export function WorkspaceRunViewBody({
 
       <div className="min-h-0 flex-1 overflow-auto px-3 py-3 sm:px-5">
         {tab === 'chat' ? (
-          <ChatTab roomTyping={roomTyping} doc={doc} directory={directory} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onPostRoom={onPostRoom} teamRunId={teamRunId} />
+          <ChatTab roomTyping={roomTyping} doc={doc} directory={directory} liveRoom={liveRoom} anchorSessionId={anchorSessionId} refreshKey={`${live.actors.map((actor) => actor.updatedAt).join(',')}:${live.tasks.length}:${live.run?.updatedAt ?? 0}`} onPostRoom={onPostRoom} teamRunId={teamRunId} />
         ) : null}
         {tab === 'tasks' ? (
           <TasksTab doc={doc} limit={taskLimit} onMore={() => setTaskLimit((value) => value + WORKSPACE_RUN_ROW_LIMIT)} />
@@ -623,9 +630,10 @@ const ActorSummary: React.FC<{
   );
 };
 
-const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onPostRoom: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[] }> = ({
+const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSessionId: string | null; refreshKey: string; onPostRoom: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[]; liveRoom?: RoomLiveMap }> = ({
   doc,
   directory,
+  liveRoom,
   anchorSessionId,
   refreshKey,
   onPostRoom,
@@ -662,7 +670,7 @@ const ChatTab: React.FC<{ doc: WorkspaceRunViewDoc; directory: string; anchorSes
       ) : null}
       {directory.length > 0 ? (
         <Section title={t('workspace.chat.steerThread')}>
-          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomTyping={roomTyping} />
+          <WorkspaceTeamChat participants={participants} directory={directory} refreshKey={refreshKey} onPostRoom={onPostRoom} teamRunId={teamRunId} roomTyping={roomTyping} liveRoom={liveRoom} />
         </Section>
       ) : null}
       {anchorSessionId !== null && directory.length > 0 ? (
@@ -766,9 +774,10 @@ const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[] 
   );
 };
 
-const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[] }> = ({
+const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[]; liveRoom?: RoomLiveMap }> = ({
   participants,
   directory,
+  liveRoom,
   refreshKey,
   onPostRoom = async (input) => {
     await postWorkspaceRoomEntry({ ...input, directory });
@@ -786,7 +795,6 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   // session transcript (those carry spawn briefs and echo the owner's line).
   // It also streams: `workspace.room.updated` lands in the workspace slice, so
   // a member's line appears without waiting for the next reload.
-  const liveRoom = useDirectorySync(React.useCallback((state) => state.workspace.room, []), directory);
   const liveEntries = React.useMemo<RoomEntry[]>(() =>
     Object.values(liveRoom ?? {})
       .filter((entry) => entry.teamRunId === teamRunId)
@@ -807,6 +815,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
     () => splitMentions(text, participants.map((participant) => participant.name)),
     [participants, text],
   );
+  const participantKey = participants.map((participant) => participant.sessionId).join(',');
   const colorizeComposer = composerParts.some((part) => part.kind === 'mention');
 
   React.useEffect(() => {
