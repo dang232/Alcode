@@ -43,13 +43,14 @@ import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/ev
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
 import { postWorkspaceRoomEntry, fetchWorkspaceRoom } from '@/lib/workspace/workspaceRoomApi';
-import { collapseRoomRows } from '@/lib/workspace/roomRows';
+import { collapseRoomRows, splitMentions } from '@/lib/workspace/roomRows';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
   type WorkspaceApprovalDecisionOutcome,
 } from '@/lib/workspace/workspaceApprovalApi';
 import { useDirectorySync } from '@/sync/sync-context';
+import { useAllAgentColors } from '@/hooks/useAgentColors';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useUIStore } from '@/stores/useUIStore';
 import { WorkspaceStatusStrip } from './WorkspaceStatusStrip';
@@ -717,6 +718,38 @@ const formatRoomTime = (at: number): string => {
 
 const participantInitial = (name: string): string => (name.length > 0 ? name[0].toUpperCase() : '?');
 
+/**
+ * A room line with its `@name` mentions rendered as the member's own chip:
+ * coloured initial + coloured name, matching the member strip above the log.
+ * Text outside a mention stays plain, including names the run does not know.
+ */
+const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[] }> = ({ text, participants }) => {
+  const getAgentColor = useAllAgentColors();
+  const parts = React.useMemo(
+    () => splitMentions(text, participants.map((participant) => participant.name)),
+    [participants, text],
+  );
+  return (
+    <>
+      {parts.map((part, index) => {
+        if (part.kind === 'text') return <React.Fragment key={index}>{part.text}</React.Fragment>;
+        const color = getAgentColor(part.name).color;
+        return (
+          <span key={index} className="inline-flex items-baseline gap-1 align-baseline" data-room-mention={part.name}>
+            <span
+              className="inline-flex size-4 shrink-0 -translate-y-px items-center justify-center self-center rounded-full typography-micro font-semibold text-white/90"
+              style={{ backgroundColor: color }}
+            >
+              {part.name.slice(0, 1).toUpperCase()}
+            </span>
+            <span style={{ color }}>@{part.name}</span>
+          </span>
+        );
+      })}
+    </>
+  );
+};
+
 const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: string; refreshKey: string; onPostRoom?: WorkspaceRoomPoster; teamRunId: string; roomTyping: string[] }> = ({
   participants,
   directory,
@@ -976,7 +1009,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
                 )}
                 dir="auto"
               >
-                {entry.text}
+                <RoomMessageText text={entry.text} participants={participants} />
               </div>
             </div>
             );

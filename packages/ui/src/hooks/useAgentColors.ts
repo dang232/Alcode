@@ -12,15 +12,34 @@ const resolvers = new WeakMap<Theme, WeakMap<Agent[], ReturnType<typeof createAg
 export function useAgentColors() {
   const { currentTheme } = useThemeSystem();
   const agents = useConfigStore((state) => state.agents);
+  return resolveAgentColors(currentTheme, agents, filterVisibleAgents(agents));
+}
+
+/**
+ * Colours for every configured agent, including a run's own `workspace-*`
+ * lanes. The composer hides those lanes, but a room line that mentions one
+ * must still show its owner's colour instead of a hash fallback.
+ */
+export function useAllAgentColors() {
+  const { currentTheme } = useThemeSystem();
+  const agents = useConfigStore((state) => state.agents);
+  return resolveAgentColors(currentTheme, agents, agents);
+}
+
+function resolveAgentColors(
+  currentTheme: Theme,
+  roster: Agent[],
+  visible: Agent[],
+): ReturnType<typeof createAgentColorResolver> {
   let byRoster = resolvers.get(currentTheme);
   if (!byRoster) {
     byRoster = new WeakMap();
     resolvers.set(currentTheme, byRoster);
   }
-  let resolver = byRoster.get(agents);
+  let resolver = byRoster.get(roster);
   if (!resolver) {
-    resolver = createAgentColorResolver(currentTheme, filterVisibleAgents(agents));
-    byRoster.set(agents, resolver);
+    resolver = createAgentColorResolver(currentTheme, visible);
+    byRoster.set(roster, resolver);
   }
   return resolver;
 }
