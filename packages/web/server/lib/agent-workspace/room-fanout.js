@@ -98,6 +98,7 @@ export const buildRoomWakeText = ({ transcript, teamRunId, voice }) => [
   `Answer in the room with the alcode tool action room.post (teamRunId ${teamRunId}).`,
   'Answer the owner or the lead first, in one or two sentences, before you continue working; do not wait for the task to finish.',
   'Mention @name to ask a specific participant.',
+  'Before you start, read team.roster and map the task to its lanes; if an area has no owner and an existing specialist covers it, hire that one with team.hire. A capability no existing agent covers is the owner\'s decision, never an invented hire.',
   'Use the read, glob and grep tools to inspect files, and the shell tool for commands that need a terminal.',
   'There is no Script API called tools.bash or tools.bash.run; call the shell tool directly.',
   'If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.',

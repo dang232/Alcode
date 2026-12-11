@@ -30,6 +30,8 @@ export const OPENCHAMBER_CONTROL_ACTION_DEFINITIONS = Object.freeze([
 ]);
 export const ALCODE_CONTROL_ACTION_DEFINITIONS = Object.freeze([
   { action: 'room.post', title: 'Post to the run room', description: 'Post text into the run room as this session; requires teamRunId and text, optional targetName to address one participant' },
+  { action: 'team.roster', title: 'Read the run roster', description: 'Members of the run plus the lead, with their sessions; requires teamRunId. Check it against the task before you start or ask for help' },
+  { action: 'team.hire', title: 'Hire an existing specialist', description: 'Add an existing library specialist as a new member of the run; requires teamRunId and agentName (the workspace-* agent), optional name and reason. Capped by the run roster. Use when no current member covers an area of the task; a capability no existing agent covers is an owner decision, not a hire' },
   { action: 'projects.list', title: 'List configured projects', description: 'List configured projects; no parameters' },
   { action: 'models.list', title: 'Show model preferences', description: 'Show default, favorite, and recent model preferences; no parameters' },
   { action: 'session.list', title: 'List sessions', description: 'List sessions; optional projectId or directory, limit (default 10), all, or withStatus' },

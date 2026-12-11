@@ -26,6 +26,7 @@ import {
   RuntimeStateError,
   createRuntimeState,
   loadRuntimeState,
+  saveRuntimeState,
   transitionRuntimeState,
 } from '../../../../omo-engine/team-core/src/team-state-store/store.ts';
 import {
@@ -109,6 +110,7 @@ export const WORKSPACE_CONTROLLER_ERROR_CODES = Object.freeze({
   conversationalInput: 'workspace_conversational_input',
   plannerUnavailable: 'workspace_planner_unavailable',
   startFailed: 'workspace_start_failed',
+  hireFailed: 'workspace_hire_failed',
 });
 
 export const AUTO_SELECTION_ERROR_CODES = Object.freeze({
@@ -2418,6 +2420,75 @@ export function createWorkspaceController(deps = {}) {
 
   return Object.freeze({
     start,
+    /**
+     * Hire an existing library specialist into a running run. The supervisor
+     * spawns a session for any member the state lists without one, so appending
+     * the member is the whole hire; creating a brand-new agent stays outside
+     * this path (it changes the team's shape and needs the owner's approval).
+     */
+    hire: async ({ teamRunId, agentName, name } = {}) => {
+      const id = asNonEmptyString(teamRunId);
+      if (id === null) throw invalidRequest('teamRunId is required');
+      const requestedAgent = asNonEmptyString(agentName);
+      if (requestedAgent === null) throw invalidRequest('agentName is required');
+      if (!isPlainObject(deps.agentLibrary)
+        || !isFunctionValue(deps.agentLibrary.getDefinition)
+        || !isFunctionValue(deps.agentLibrary.getSnapshot)) {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.hireFailed,
+          'hiring needs the Agent Library on this server',
+        );
+      }
+      const state = await loadRuntimeState(id, configBundle.config);
+      if (state.status !== 'active') {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.hireFailed,
+          `run ${id} is ${state.status}, not active`,
+        );
+      }
+      const maxMembers = state.bounds?.maxMembers ?? configBundle.bounds.maxMembers;
+      if (state.members.length + 1 >= maxMembers) {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.capExceeded,
+          `the run roster is full (${state.members.length} members plus the lead, cap ${maxMembers})`,
+        );
+      }
+      let connection;
+      try {
+        connection = await libraryConnection(deps.agentLibrary, requestedAgent);
+      } catch (error) {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.hireFailed,
+          errorMessage(error),
+          { agentName: requestedAgent },
+        );
+      }
+      const memberName = asNonEmptyString(name) ?? connection.definition.agentName.replace(/^workspace-/, '');
+      if (state.members.some((member) => member.name === memberName)) {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.hireFailed,
+          `${memberName} is already on this roster`,
+        );
+      }
+      const planned = runMemberFromLibrary(memberName, 'specialist', connection);
+      const next = {
+        ...state,
+        members: [...state.members, {
+          name: memberName,
+          agentType: 'general-purpose',
+          subagent_type: connection.definition.agentName,
+          model: planned.model,
+          status: 'pending',
+          pendingInjectedMessageIds: [],
+        }],
+      };
+      await saveRuntimeState(next, configBundle.config);
+      return {
+        teamRunId: id,
+        member: { name: memberName, agentName: connection.definition.agentName, role: 'specialist' },
+        members: next.members.length,
+      };
+    },
     integrate: async (teamRunId, options = {}) => {
       const id = asNonEmptyString(teamRunId);
       if (id === null) throw invalidRequest('teamRunId is required');

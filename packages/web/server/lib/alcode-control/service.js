@@ -240,6 +240,7 @@ export const createAlcodeControlService = (dependencies) => {
     // Session.time.archived — so an unwired store simply means nothing is archived.
     archiveStore = null,
     roomStore = null,
+    hireMember = null,
     // Pushes a stored room line to every open window, tagged with the run's
     // directory; an untagged line lands in the `global` store, which is not the
     // store the run view reads. Without it an agent's post only appeared after
@@ -863,6 +864,56 @@ export const createAlcodeControlService = (dependencies) => {
           }
         }
         return { entry, duplicate, delivery };
+      }
+      if (action === 'team.roster') {
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        if (teamRunId === null) throw new AlcodeControlError('team.roster requires teamRunId', 400);
+        if (roomStore === null || typeof roomStore.readParticipants !== 'function') {
+          throw new AlcodeControlError('The run roster is unavailable on this server', 503);
+        }
+        const participants = roomStore.readParticipants(teamRunId) ?? [];
+        return {
+          teamRunId,
+          members: participants.map((participant, index) => ({
+            name: String(participant?.name ?? 'member'),
+            sessionId: asNonEmptyString(participant?.sessionId),
+            lead: index === 0,
+          })),
+        };
+      }
+      if (action === 'team.hire') {
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        const agentName = asNonEmptyString(input.agentName);
+        if (teamRunId === null || agentName === null) {
+          throw new AlcodeControlError('team.hire requires teamRunId and agentName', 400);
+        }
+        if (typeof hireMember !== 'function') {
+          throw new AlcodeControlError('Hiring is unavailable on this server', 503);
+        }
+        const hired = await hireMember({
+          teamRunId,
+          agentName,
+          name: asNonEmptyString(input.name) ?? undefined,
+          directory: contextDirectory ?? undefined,
+        });
+        if (roomStore !== null && typeof roomStore.append === 'function') {
+          const reason = asNonEmptyString(input.reason);
+          try {
+            const { entry, duplicate } = roomStore.append(teamRunId, {
+              messageId: `hire-${hired.member.name}-${now()}`,
+              authorKind: 'agent',
+              authorName: 'ai-hr',
+              text: `Hired ${hired.member.name} (${agentName})${reason === null ? '' : ` — ${reason}`}. The roster now has ${hired.members} members.`,
+              at: now(),
+            });
+            if (!duplicate && typeof broadcastRoomEntry === 'function') {
+              broadcastRoomEntry(teamRunId, entry, contextDirectory);
+            }
+          } catch {
+            // A failed announcement must not undo a real hire.
+          }
+        }
+        return hired;
       }
       if (action === 'form.list') {
         const client = await getClient(asNonEmptyString(input.directory) ?? contextDirectory ?? '');

@@ -128,6 +128,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
   const {
     clientReloadDelayMs,
     resolveTaskHost,
+    onWorkspaceControllerReady = null,
   } = dependencies;
   const gitRuntimeIdentity = Object.freeze({
     id: `server_${crypto.randomUUID()}`,
@@ -751,6 +752,11 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       }
       return controller;
     };
+    // The control action that hires a specialist needs the same controller
+    // instance the run surfaces use; hand the getter out once.
+    if (typeof onWorkspaceControllerReady === 'function') {
+      onWorkspaceControllerReady(getWorkspaceController);
+    }
     const resolveWorkspaceDirectory = async ({ directory, projectId, settings } = {}) => {
       const snapshot = settings ?? await readSettingsFromDiskMigrated();
       const projects = sanitizeProjects(snapshot?.projects || []);

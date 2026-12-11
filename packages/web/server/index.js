@@ -1498,8 +1498,14 @@ const clientPairingRuntime = createClientPairingRuntime({
   storePath: CLIENT_PAIRING_SESSIONS_FILE_PATH,
   remoteClientAuthRuntime,
 });
+// Set when the feature runtime builds its controller getter; the alcode tool's
+// hire action uses the very instance the run surface started.
+let readWorkspaceController = null;
 const featureRoutesRuntime = createFeatureRoutesRuntime({
   clientReloadDelayMs: CLIENT_RELOAD_DELAY_MS,
+  onWorkspaceControllerReady: (getter) => {
+    readWorkspaceController = getter;
+  },
   resolveTaskHost: () => {
     const url = taskHostSupervisor.url();
     const token = taskHostSupervisor.token();
@@ -2003,6 +2009,13 @@ const alcodeControlService = createAlcodeControlService({
     type: 'alcode:workspace.room.updated',
     properties: { teamRunId, entry },
   }, typeof directory === 'string' && directory.length > 0 ? { directory } : {}),
+  hireMember: async ({ teamRunId, agentName, name, directory }) => {
+    if (typeof readWorkspaceController !== 'function') {
+      throw new Error('hiring is unavailable on this server');
+    }
+    const controller = await readWorkspaceController(directory ?? '');
+    return controller.hire({ teamRunId, agentName, name });
+  },
   readSettingsFromDiskMigrated,
   sanitizeProjects,
   buildOpenCodeUrl,
