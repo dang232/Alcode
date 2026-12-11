@@ -7,6 +7,7 @@ export interface RoomRow {
 
 const DUPLICATE_WINDOW_MS = 5_000;
 
+
 export const collapseRoomRows = (rows: RoomRow[]): RoomRow[] => {
   const ordered = [...rows].sort((left, right) => left.at - right.at);
   const kept: RoomRow[] = [];

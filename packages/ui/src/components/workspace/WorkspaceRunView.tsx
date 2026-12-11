@@ -691,7 +691,6 @@ interface RoomEntry {
  * just a message the lead re-plans from. The card's height is dragged from
  * its top edge and persisted per run.
  */
-const NO_ROOM_ROWS: RoomEntry[] = [];
 
 const useRoomTyping = (directory: string, participants: RoomParticipant[]): string[] => {
   const statuses = useDirectorySync(React.useCallback((state) => state.session_status, []), directory);
@@ -735,7 +734,18 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   const [entries, setEntries] = React.useState<RoomEntry[] | null>(null);
   // AIGIT-style: the room is its own log, not a view of each participant's
   // session transcript (those carry spawn briefs and echo the owner's line).
-  const liveEntries = NO_ROOM_ROWS;
+  // It also streams: `workspace.room.updated` lands in the workspace slice, so
+  // a member's line appears without waiting for the next reload.
+  const liveRoom = useDirectorySync(React.useCallback((state) => state.workspace.room, []), directory);
+  const liveEntries = React.useMemo<RoomEntry[]>(() =>
+    Object.values(liveRoom ?? {})
+      .filter((entry) => entry.teamRunId === teamRunId)
+      .map((entry) => ({
+        participant: entry.authorKind === 'user' ? 'user' : entry.authorName,
+        isUser: entry.authorKind === 'user',
+        text: entry.text,
+        at: entry.at,
+      })), [liveRoom, teamRunId]);
   const typing = roomTyping;
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
