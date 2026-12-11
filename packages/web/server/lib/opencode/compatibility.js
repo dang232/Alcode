@@ -93,3 +93,16 @@ export const describeOpenCodeCompatibility = (version, installation, canInstall,
   // a 2.x one older than the minimum.
   canInstall: version !== null && isOlderThanMinimum(version) && installation === 'managed' && canInstall,
 });
+
+// Managed verdict with the running engine first. The PATH-resolved CLI is not
+// always the engine Alcode runs: a stale shim (an old npm global) shadows the
+// managed install the launcher actually starts, and a verdict on the shim
+// gates the whole app while a working engine is already up. The engine that
+// answers `/api/info` owns the verdict and names its own launch binary; the
+// CLI probe only covers the engine still starting.
+export const describeManagedOpenCodeCompatibility = ({ engineVersion, cliVersion, installation, canInstall, binary, launchBinary }) => {
+  if (engineVersion !== null && engineVersion !== undefined) {
+    return describeOpenCodeCompatibility(engineVersion, installation, canInstall, launchBinary || binary || null);
+  }
+  return describeOpenCodeCompatibility(cliVersion ?? null, installation, canInstall, binary || null);
+};

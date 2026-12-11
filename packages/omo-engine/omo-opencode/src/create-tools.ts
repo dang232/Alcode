@@ -11,7 +11,6 @@ import type {
 } from "./plugin-types";
 import type { OhMyOpenCodeConfig } from "./config/schema/oh-my-opencode-config";
 import { buildToolRegistry } from "./plugin/tool-registry";
-import { getAgentToolRestrictions } from "./shared/agent-tool-restrictions";
 import { createCodeGraphTools } from "./tools/code-graph/index.ts";
 import { createDelegationTools, CALL_OMO_AGENT_TOOL_NAME, MONITOR_TOOL_NAME, TASK_OUTPUT_TOOL_NAME, TASK_TOOL_NAME } from "./tools/delegation/delegation-tools.ts";
 import { createWorkspaceBashTool, BASH_TOOL_NAME } from "./tools/workspace/bash.ts";
@@ -149,12 +148,11 @@ export async function createTools(
     | { max_tools?: number }
     | undefined;
 
+  // One shared registry for every agent: adding a skill or agent name cannot
+  // narrow it. Only account-level disables and the optional size cap apply.
   const registry = buildToolRegistry({
-    skills: mergedSkills.map((skill) => ({ name: skill.name })),
     disabledTools: pluginConfig.disabled_tools,
     maxTools: experimental?.max_tools,
-    getRestrictions: (agentName: string) =>
-      getAgentToolRestrictions(agentName),
   });
 
   // Every advertised name carries a real implementation: a name the model can call must be a name that executes.

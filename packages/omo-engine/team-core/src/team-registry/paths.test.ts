@@ -7,7 +7,19 @@ import path from "node:path"
 import { randomUUID } from "node:crypto"
 
 import { TeamModeConfigSchema } from "../config"
-import { discoverTeamSpecs, ensureBaseDirs, getInboxDir, getRuntimeStateDir, getTasksDir, getWorktreeDir, resolveBaseDir } from "./paths"
+import {
+  discoverTeamSpecs,
+  ensureBaseDirs,
+  getInboxDir,
+  getRuntimeStateDir,
+  getTasksDir,
+  getWorktreeDir,
+  getWorkspaceAgentSnapshotPath,
+  getWorkspaceBaselinePath,
+  getWorkspaceIntegrationCandidatePath,
+  getWorkspaceMetadataPath,
+  resolveBaseDir,
+} from "./paths"
 
 const logCalls: Array<[string, unknown?]> = []
 
@@ -77,6 +89,23 @@ describe("paths", () => {
     expect(inboxPath).toThrow("team path escapes base directory")
     expect(tasksPath).toThrow("team path escapes base directory")
     expect(worktreePath).toThrow("team path escapes base directory")
+  })
+
+  test("#given workspace ids contain traversal or separators #when workspace paths are built #then they are rejected before escaping base dir", () => {
+    // given
+    const baseDir = "/tmp/omo-contained"
+
+    // when
+    const metadataPath = () => getWorkspaceMetadataPath(baseDir, "../../escape")
+    const snapshotPath = () => getWorkspaceAgentSnapshotPath(baseDir, "run-1", "../escape")
+    const baselinePath = () => getWorkspaceBaselinePath(baseDir, "run-1", "a/b")
+    const integrationPath = () => getWorkspaceIntegrationCandidatePath(baseDir, "run-1", "..\\escape")
+
+    // then
+    expect(metadataPath).toThrow("team path escapes base directory")
+    expect(snapshotPath).toThrow("team path escapes base directory")
+    expect(baselinePath).toThrow("team path escapes base directory")
+    expect(integrationPath).toThrow("team path escapes base directory")
   })
 
   test("discoverTeamSpecs prefers project scope", async () => {

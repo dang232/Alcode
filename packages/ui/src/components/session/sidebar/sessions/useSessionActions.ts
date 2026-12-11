@@ -1,11 +1,13 @@
 import React from 'react';
 import type { Session } from '@/lib/opencode/model';
+import { opencodeClient } from '@/lib/opencode/client';
 import { toast } from '@/components/ui';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { useI18n } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { streamPerfMark } from '@/stores/utils/streamDebug';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { getSessionRunAnchor } from '@/lib/workspace/workspaceRunAnchorMetadata';
 import { collectSessionSubtreeIds, runSessionSubtreeAction } from './sessionSubtreeActions';
 import { describeSessionActionError } from './sessionActionError';
 
@@ -74,6 +76,27 @@ export const useSessionActions = (args: Args) => {
     setEditTitle,
   } = args;
 
+  const reattachWorkspaceRun = React.useCallback(
+    (sessionId: string, sessionDirectory?: string | null) => {
+      void opencodeClient
+        .getSession(sessionId, sessionDirectory ?? null)
+        .then((session) => {
+          const anchor = getSessionRunAnchor(session);
+          if (anchor === null) return;
+          useUIStore.getState().openWorkspaceRun({
+            teamRunId: anchor.teamRunId,
+            anchorSessionId: sessionId,
+            directory: sessionDirectory ?? session.directory,
+          });
+        })
+        .catch(() => {
+          // A failed probe must not block navigation: the chat stays the
+          // surface and the run view stays closed, nothing is lost.
+        });
+    },
+    [],
+  );
+
   const handleSessionSelect = React.useCallback(
     (sessionId: string, sessionDirectory?: string | null) => {
       streamPerfMark('navigation.session_select');
@@ -83,6 +106,7 @@ export const useSessionActions = (args: Args) => {
       if (mobileVariant) {
         setSessionSwitcherOpen(false);
       }
+      reattachWorkspaceRun(sessionId, sessionDirectory);
 
       if (sessionId === useSessionUIStore.getState().currentSessionId) {
         if (allowReselect) {
@@ -96,7 +120,7 @@ export const useSessionActions = (args: Args) => {
       onSessionSelected?.(sessionId);
       resetSessionSearch();
     },
-    [allowReselect, mobileVariant, onSessionSelected, resetSessionSearch, setCurrentSession, setSessionSwitcherOpen],
+    [allowReselect, mobileVariant, onSessionSelected, reattachWorkspaceRun, resetSessionSearch, setCurrentSession, setSessionSwitcherOpen],
   );
 
   const handleSessionDoubleClick = React.useCallback((sessionId: string, sessionTitle: string) => {

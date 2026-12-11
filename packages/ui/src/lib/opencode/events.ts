@@ -14,6 +14,7 @@
  */
 
 import type { OpenCodeEvent } from "@opencode/client"
+import type { ModelBinding, WorkspaceActor, WorkspaceRun } from "@/lib/agentWorkspaceContracts"
 import {
   compact,
   partIds,
@@ -97,6 +98,202 @@ export type CatalogKind =
   /** Web search providers or the default choice changed (`websearch.updated`). */
   | "websearch"
 
+export type WorkspaceRunStatus = WorkspaceRun["status"]
+export type WorkspaceActorKind = WorkspaceActor["kind"]
+export type WorkspaceActorStatus = WorkspaceActor["status"]
+
+/** One run-status transition. */
+export type WorkspaceRunRow = {
+  teamRunId: string
+  status: WorkspaceRunStatus
+  runtimeStatus: string
+  goalId?: string
+  updatedAt: number
+}
+
+/** One visible actor transition. The row is complete, not a patch. */
+export type WorkspaceActorRow = WorkspaceActor
+
+/** A single task row, or the controller's authoritative task-state projection. */
+export type WorkspaceTaskRowStatus =
+  | "pending"
+  | "claimed"
+  | "in_progress"
+  | "running"
+  | "queued"
+  | "blocked"
+  | "completed"
+  | "deleted"
+
+export type WorkspaceTaskRow = {
+  teamRunId: string
+  taskId: string
+  subject: string
+  status: WorkspaceTaskRowStatus
+  owner?: string
+  updatedAt: number
+}
+
+export type WorkspaceTaskCap = {
+  maxParallelMembers: number
+  active: number
+  availableSlots: number
+  capReached: boolean
+}
+
+export type WorkspaceTaskStateLists = {
+  running: string[]
+  queued: string[]
+  blocked: string[]
+  completed: string[]
+  deleted: string[]
+}
+
+export type WorkspaceTaskStatesSnapshot = {
+  cap: WorkspaceTaskCap
+  taskStates: WorkspaceTaskStateLists
+  updatedAt: number
+}
+
+export type WorkspaceTaskEventProperties = {
+  teamRunId: string
+  updatedAt: number
+  task?: Omit<WorkspaceTaskRow, "teamRunId" | "updatedAt">
+  cap?: WorkspaceTaskCap
+  taskStates?: WorkspaceTaskStateLists
+}
+
+/** One agent instance and the model it actually runs. */
+export type WorkspaceAgentRow = {
+  instanceKey: string
+  name: string
+  kind: WorkspaceActorKind
+  status: WorkspaceActorStatus
+  model: ModelBinding
+  sessionId?: string
+  definitionSnapshotId?: string
+  definitionSnapshotHash?: string
+  updatedAt: number
+}
+
+export type WorkspaceBaselineMode = "snapshot-current-work" | "clean-repository"
+
+export type WorkspaceBaselineRow = {
+  teamRunId: string
+  baselineId: string
+  mode?: WorkspaceBaselineMode
+  contentRevision?: string
+  baseCommit?: string
+  dirty?: boolean
+  status: "ready" | "failed"
+  workerCount: number
+  updatedAt: number
+}
+
+type WorkspaceIntegrationPatchRow = {
+  taskId: string
+  instanceId: string
+  order: number
+  status: "pending" | "applied" | "conflict" | "skipped"
+  contentHash?: string
+}
+
+type WorkspaceIntegrationConflictRow = {
+  taskId: string
+  paths: string[]
+  followUpTaskId?: string
+}
+
+export type WorkspaceIntegrationRow = {
+  teamRunId: string
+  candidateId: string
+  contentHash: string
+  status: "pending" | "integrating" | "ready" | "blocked" | "failed"
+  revision: string
+  baselineId: string
+  branch?: string
+  patches: WorkspaceIntegrationPatchRow[]
+  conflicts: WorkspaceIntegrationConflictRow[]
+  followUpTaskIds: string[]
+  updatedAt: number
+}
+
+type WorkspaceCancelRow = {
+  state: "cancelling" | "cancelled"
+  requestedAt: number
+  settled: boolean
+  settledAt?: number
+  cancelledSessionIds: string[]
+  retainedWorktrees: string[]
+  failures: Array<{ name: string; sessionId?: string; message: string }>
+}
+
+type WorkspaceAdmissionRow = {
+  paused: boolean
+  blocked: boolean
+  reason?: string | null
+  claimedTaskIds: string[]
+}
+
+type WorkspaceRestoredRow = {
+  agentSnapshotIds: string[]
+  baselineId: string | null
+  integrationCandidateId: string | null
+}
+
+export type WorkspaceWatcherRow = {
+  teamRunId: string
+  paused: boolean
+  runtimeStatus: string
+  cancel: WorkspaceCancelRow | null
+  stuckTaskIds: string[]
+  failedTaskIds: string[]
+  retriedTaskIds: string[]
+  admission?: WorkspaceAdmissionRow | null
+  restored?: WorkspaceRestoredRow
+  error?: { code: string; message: string }
+  at: number
+}
+
+export type WorkspaceArtifactRow = {
+  artifactId: string
+  teamRunId: string
+  taskId: string
+  versionNumber: number
+  contentHash: string
+  mediaType: string
+  byteSize: number
+  filename: string
+  createdAt: number
+}
+
+export type WorkspaceCheckRow = {
+  evidenceId: string
+  teamRunId: string
+  taskId?: string
+  instanceId?: string
+  kind: "test" | "build" | "typecheck" | "lint" | "review" | "finance" | "artifact" | "gate" | "manual"
+  status: "pending" | "pass" | "fail" | "blocked"
+  summary: string
+  createdAt: number
+}
+
+export type WorkspaceApprovalRow = {
+  id: string
+  teamRunId: string
+  action: string
+  status: "pending" | "approved" | "rejected"
+  requestedAt: number
+  decidedAt?: number
+  reason?: string
+  target?: string
+  candidateId?: string
+  revision?: string
+  fingerprint?: string
+  requestedBy?: string
+  expiresAt?: number
+}
+
 export type SyncEvent =
   | { type: "server.connected"; properties: Record<never, never> }
   | { type: "installation.update-available"; properties: { version: string } }
@@ -164,6 +361,29 @@ export type SyncEvent =
   | { type: "alcode.permission-auto-accept"; properties: { sessions: Record<string, boolean>; modes?: Record<string, "ask" | "safety" | "auto">; revision?: number } }
   /** The server did not answer this request on the user's behalf: it waits for the user. */
   | { type: "alcode.permission-left-for-user"; properties: { permissionId: string; sessionId: string; directory: string | null } }
+  // Agent Workspace updates. Every kind rides the same `alcode:workspace.*`
+  // family and carries the directory so SSE and WS route identically.
+  | { type: "workspace.run.updated"; properties: WorkspaceRunRow }
+  | { type: "workspace.task.updated"; properties: WorkspaceTaskEventProperties }
+  | { type: "workspace.agent.updated"; properties: { teamRunId: string; agent: WorkspaceAgentRow } }
+  | { type: "workspace.actor.updated"; properties: { teamRunId: string; actor: WorkspaceActorRow } }
+  | { type: "workspace.watcher.updated"; properties: WorkspaceWatcherRow }
+  | { type: "workspace.baseline.updated"; properties: WorkspaceBaselineRow }
+  | { type: "workspace.integration.updated"; properties: WorkspaceIntegrationRow }
+  | { type: "workspace.artifact.updated"; properties: { teamRunId: string; artifact: WorkspaceArtifactRow } }
+  | { type: "workspace.check.updated"; properties: { teamRunId: string; check: WorkspaceCheckRow } }
+  | { type: "workspace.approval.updated"; properties: { teamRunId: string; approval: WorkspaceApprovalRow } }
+  | { type: "workspace.room.updated"; properties: { teamRunId: string; entry: WorkspaceRoomEntry } }
+
+export type WorkspaceRoomEntry = {
+  messageId: string
+  authorKind: "user" | "agent"
+  authorName: string
+  text: string
+  at: number
+  sessionId?: string
+  targetName?: string
+}
 
 /** Agent-completion / restart notices the Alcode server publishes for non-web runtimes. */
 export type AlcodeNotification = {
@@ -184,7 +404,6 @@ export type RoutedSyncEvent = {
   directory: string
   event: SyncEvent
 }
-
 export const GLOBAL_EVENT_DIRECTORY = "global"
 
 // ---------------------------------------------------------------------------

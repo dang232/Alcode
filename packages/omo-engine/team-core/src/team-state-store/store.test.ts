@@ -9,6 +9,7 @@ import path from "node:path"
 import { TeamModeConfigSchema } from "../config"
 import type { TeamModeConfig } from "../config"
 import type { ActiveTeamSummary, RuntimeState, TeamSpec } from "../types"
+import { RuntimeStateSchema } from "../types"
 import {
   InvalidTransitionError,
   RuntimeStateError,
@@ -118,6 +119,72 @@ describe("runtime state store", () => {
       expect.objectContaining({ name: "worker", agentType: "general-purpose", status: "pending", pendingInjectedMessageIds: [] }),
     ])
     expect(persistedState.status).toBe("creating")
+  })
+
+  test("persists accounting caps in bounds and keeps legacy bounds readable", async () => {
+    // given
+    const baseDir = await createTemporaryBaseDir()
+    temporaryDirectories.push(baseDir)
+    const config = TeamModeConfigSchema.parse({
+      base_dir: baseDir,
+      max_members: 2,
+      max_parallel_members: 1,
+      max_wall_clock_minutes: 15,
+      max_tokens_per_run: 1_000,
+      max_cost_usd_per_run: 2.5,
+      max_turns_per_run: 40,
+      max_tool_calls_per_run: 80,
+      max_retries_per_run: 2,
+      max_worktrees_per_run: 2,
+      max_tokens_per_agent: 500,
+      max_cost_usd_per_agent: 1.25,
+      max_turns_per_agent: 20,
+      max_tool_calls_per_agent: 40,
+      max_retries_per_agent: 1,
+      max_minutes_per_agent: 10,
+      max_worktrees_per_agent: 1,
+    })
+
+    // when
+    const runtimeState = await createRuntimeState(createSpec(), undefined, "user", config)
+
+    // then
+    expect(runtimeState.bounds).toEqual({
+      maxMembers: 2,
+      maxParallelMembers: 1,
+      maxMessagesPerRun: 10_000,
+      maxWallClockMinutes: 15,
+      maxMemberTurns: 500,
+      maxTokensPerRun: 1_000,
+      maxCostUsdPerRun: 2.5,
+      maxTurnsPerRun: 40,
+      maxToolCallsPerRun: 80,
+      maxRetriesPerRun: 2,
+      maxWorktreesPerRun: 2,
+      maxTokensPerAgent: 500,
+      maxCostUsdPerAgent: 1.25,
+      maxTurnsPerAgent: 20,
+      maxToolCallsPerAgent: 40,
+      maxRetriesPerAgent: 1,
+      maxMinutesPerAgent: 10,
+      maxWorktreesPerAgent: 1,
+    })
+    expect(RuntimeStateSchema.parse({
+      ...runtimeState,
+      bounds: {
+        maxMembers: 6,
+        maxParallelMembers: 3,
+        maxMessagesPerRun: 200,
+        maxWallClockMinutes: 45,
+        maxMemberTurns: 50,
+      },
+    }).bounds).toEqual({
+      maxMembers: 6,
+      maxParallelMembers: 3,
+      maxMessagesPerRun: 200,
+      maxWallClockMinutes: 45,
+      maxMemberTurns: 50,
+    })
   })
 
   test("loadRuntimeState throws RuntimeStateError for malformed state", async () => {

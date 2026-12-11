@@ -76,6 +76,39 @@ export const mergeManagedAgents = (rawConfig, agentMap, purpose) => {
   return JSON.stringify(parsed);
 };
 
+/**
+ * Merge managed `experimental` settings into an `OPENCODE_CONFIG_CONTENT` value.
+ *
+ * Sibling of `appendManagedMcpServer` for the same FALLBACK path: when the
+ * user's own environment owns `OPENCODE_CONFIG`, the watched managed file is
+ * not used, so managed experimental flags ride along in the environment
+ * content instead. Every other experimental entry is preserved. An entry the
+ * user already wrote under the same key wins, so an explicit choice never
+ * loses to the default (same rule as the managed MCP server).
+ *
+ * @param {string | undefined} rawConfig the current `OPENCODE_CONFIG_CONTENT`, JSONC or unset
+ * @param {object} experimentalMap managed `{ key: value }` experimental entries
+ * @param {string} purpose short noun phrase for the error message, e.g. "managed experimental settings"
+ * @returns {string} the merged config as JSON
+ */
+export const mergeManagedExperimental = (rawConfig, experimentalMap, purpose) => {
+  const errors = [];
+  const text = (rawConfig ?? '').trim();
+  const parsed = text ? parseJsonc(text, errors, { allowTrailingComma: true }) : {};
+  if (errors.length > 0 || !isJsonObject(parsed)) {
+    throw new Error(`OPENCODE_CONFIG_CONTENT must contain a valid JSON object before Alcode can inject its ${purpose}`);
+  }
+  if (parsed.experimental !== undefined && !isJsonObject(parsed.experimental)) {
+    throw new Error(`OPENCODE_CONFIG_CONTENT experimental must be an object before Alcode can inject its ${purpose}`);
+  }
+  const next = { ...experimentalMap };
+  for (const [name, entry] of Object.entries(parsed.experimental ?? {})) {
+    next[name] = entry;
+  }
+  parsed.experimental = next;
+  return JSON.stringify(parsed);
+};
+
 const isHttpUrl = (value) => {
   if (typeof value !== 'string') return false;
   if (!value.startsWith('http://') && !value.startsWith('https://')) return false;

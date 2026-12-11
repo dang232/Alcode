@@ -31,6 +31,32 @@ import { registerPermissionAutoAcceptRoutes } from '../permission-auto-accept/ru
 import { registerMessageQueueRoutes } from '../message-queue/runtime.js';
 import { registerRoutingPromptRewrite, registerRoutingRoutes } from '../routing/routes.js';
 import { registerConfigEntityRoutes } from './config-entity-routes.js';
+import { createAgentLibrary } from '../agent-workspace/library.js';
+import { createAiHrService } from '../agent-workspace/ai-hr.js';
+import { createAgentFactory } from '../agent-workspace/factory.js';
+import { createAgentLifecycle } from '../agent-workspace/lifecycle.js';
+import { registerAgentLibraryRoutes } from '../agent-workspace/routes.js';
+import { registerAgentLifecycleRoutes } from '../agent-workspace/lifecycle-routes.js';
+import { createWorkspaceTeamRegistry } from '../agent-workspace/teams.js';
+import { registerWorkspaceTeamRoutes } from '../agent-workspace/teams-routes.js';
+import { startRoomFormWatch } from '../agent-workspace/room-form-watch.js';
+import { createWorkspaceRunViewService, registerWorkspaceRunViewRoutes } from '../agent-workspace/run-view.js';
+import { createWorkspaceUsageService } from '../agent-workspace/usage.js';
+import { registerWorkspaceApprovalRoutes } from '../agent-workspace/approvals-routes.js';
+import { registerWorkspaceUsageRoutes } from '../agent-workspace/usage-routes.js';
+import { createWorkspaceWorkflowRegistry } from '../agent-workspace/workflows.js';
+import { installBusinessOpsPack } from '../agent-workspace/business-ops-pack.js';
+import { installFinancePack } from '../agent-workspace/finance-pack.js';
+import { installMarketingPack } from '../agent-workspace/marketing-pack.js';
+import { installResearchPack } from '../agent-workspace/research-pack.js';
+import { installSoftwarePack } from '../agent-workspace/software-pack.js';
+import { registerWorkspaceWorkflowRoutes } from '../agent-workspace/workflows-routes.js';
+import {
+  WORKSPACE_CONTROLLER_ERROR_CODES,
+  createWorkspaceController,
+} from '../agent-workspace/controller.js';
+import { createWorkspaceAnchorSession } from '../agent-workspace/sessions.js';
+import { registerWorkspaceStartRoutes } from '../agent-workspace/runs-routes.js';
 import { registerSettingsUtilityRoutes } from './core-routes.js';
 import { registerProjectIconRoutes } from './project-icon-routes.js';
 import { registerScheduledTaskRoutes } from '../scheduled-tasks/routes.js';
@@ -102,6 +128,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
   const {
     clientReloadDelayMs,
     resolveTaskHost,
+    onWorkspaceControllerReady = null,
   } = dependencies;
   const gitRuntimeIdentity = Object.freeze({
     id: `server_${crypto.randomUUID()}`,
@@ -275,6 +302,7 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       waitForOpenCodeReady,
       getAlcodeEventClients,
       writeSseEvent,
+      broadcastGlobalUiEvent,
       emitSessionCreatedEvent,
       permissionAutoAcceptRuntime,
       worktreeBootstrapStore,
@@ -282,7 +310,120 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       routingRuntime,
       globalEventHub,
       alcodeVersion,
+      getWorkspaceUsageService,
+      getWorkspaceRunViewService,
     } = routeDependencies;
+
+    // The library index is global, but the effective agent config depends on
+    // the project layer. One store per project directory keeps each request's
+    // initialize/sync cache honest without creating a second index.
+    const agentLibraries = new Map();
+    const getAgentLibrary = (projectDirectory) => {
+      const key = projectDirectory ?? '';
+      let library = agentLibraries.get(key);
+      if (!library) {
+        library = createAgentLibrary({ dataDir: alcodeDataDir, projectDirectory });
+        agentLibraries.set(key, library);
+      }
+      return library;
+    };
+
+    // A team record is global, but its pinned agent snapshots resolve through
+    // the request's project layer, exactly like the Agent Library routes.
+    const teamRegistries = new Map();
+    const teamRegistryFor = (projectDirectory) => {
+      const key = projectDirectory ?? '';
+      let registry = teamRegistries.get(key);
+      if (!registry) {
+        registry = createWorkspaceTeamRegistry({
+          dataDir: alcodeDataDir,
+          agentLibrary: getAgentLibrary(projectDirectory),
+        });
+        teamRegistries.set(key, registry);
+      }
+      return registry;
+    };
+
+    // Workflow records are global too; stage routing resolves through the
+    // request's project-layer agent library when it names a definition.
+    const workflowRegistries = new Map();
+    const workflowRegistryFor = (projectDirectory) => {
+      const key = projectDirectory ?? '';
+      let registry = workflowRegistries.get(key);
+      if (!registry) {
+        registry = createWorkspaceWorkflowRegistry({
+          dataDir: alcodeDataDir,
+          agentLibrary: getAgentLibrary(projectDirectory),
+        });
+        workflowRegistries.set(key, registry);
+      }
+      return registry;
+    };
+
+    // Install the built-in packs once, before the first team/workflow request
+    // returns records. The installs share one library and both registries, run
+    // sequentially to keep one lock order, and a failed install is retried on
+    // the next request and surfaces as the request error instead of a silently
+    // missing pack.
+    let workspacePackInstall = null;
+    const ensureWorkspacePack = () => {
+      if (!workspacePackInstall) {
+        workspacePackInstall = (async () => {
+          // The workspace provisions its own agents from the pack roles. A
+          // configured workspace default model wins over the model each pack
+          // role inherits from its catalog analogue.
+          const settings = await readSettingsFromDiskMigrated().catch(() => null);
+          const defaultModel = settings?.workspaceSettings?.defaultModel;
+          const software = await installSoftwarePack({
+            agentLibrary: getAgentLibrary(undefined),
+            teamRegistry: teamRegistryFor(undefined),
+            workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
+          });
+          const marketing = await installMarketingPack({
+            agentLibrary: getAgentLibrary(undefined),
+            teamRegistry: teamRegistryFor(undefined),
+            workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
+          });
+          const finance = await installFinancePack({
+            agentLibrary: getAgentLibrary(undefined),
+            teamRegistry: teamRegistryFor(undefined),
+            workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
+          });
+          const research = await installResearchPack({
+            agentLibrary: getAgentLibrary(undefined),
+            teamRegistry: teamRegistryFor(undefined),
+            workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
+          });
+          const businessOps = await installBusinessOpsPack({
+            agentLibrary: getAgentLibrary(undefined),
+            teamRegistry: teamRegistryFor(undefined),
+            workflowRegistry: workflowRegistryFor(undefined),
+            defaultModel,
+          });
+          return { software, marketing, finance, research, businessOps };
+        })().catch((error) => {
+          workspacePackInstall = null;
+          throw error;
+        });
+      }
+      return workspacePackInstall;
+    };
+
+    const getTeamRegistry = async (projectDirectory) => {
+      const registry = teamRegistryFor(projectDirectory);
+      await ensureWorkspacePack();
+      return registry;
+    };
+
+    const getWorkflowRegistry = async (projectDirectory) => {
+      const registry = workflowRegistryFor(projectDirectory);
+      await ensureWorkspacePack();
+      return registry;
+    };
 
     registerSettingsUtilityRoutes(app, {
       readCustomThemesFromDisk,
@@ -379,7 +520,9 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       taskStarter: async (request) => {
         const host = taskHostNow();
         if (host === undefined) throw new Error('no task host is available');
-        return createTaskHostProxy({ url: host.url, token: host.token, ...(host.sessionId === undefined ? {} : { parentSessionID: host.sessionId }) })(request);
+        const options = { url: host.url, token: host.token };
+        if (host.sessionId !== undefined) options.parentSessionID = host.sessionId;
+        return createTaskHostProxy(options)(request);
       },
       taskOutput: async (request) => {
         const host = taskHostNow();
@@ -516,6 +659,242 @@ export const createFeatureRoutesRuntime = (dependencies) => {
       validateDirectoryPath,
       buildOpenCodeUrl,
       getOpenCodeAuthHeaders,
+    });
+
+    const aiHrServices = new Map();
+    const getAiHr = (projectDirectory) => {
+      const key = projectDirectory ?? '';
+      let service = aiHrServices.get(key);
+      if (!service) {
+        service = createAiHrService({
+          library: getAgentLibrary(projectDirectory),
+          openCodeSessionClient: capabilityClient,
+          workspaceDirectory: projectDirectory ?? null,
+        });
+        aiHrServices.set(key, service);
+      }
+      return service;
+    };
+
+    // The workspace start route owns the one production controller per
+    // project directory. Its state root is the server data dir; without a
+    // planner it still serves built-in teams because those runs materialize
+    // from their versioned workflow and never call the planner.
+    const workspaceStateDir = path.join(alcodeDataDir, 'agent-workspace');
+    const workspaceControllers = new Map();
+    const workspaceUsageServices = new Map();
+    const plannerUnavailable = async () => {
+      const error = new Error(
+        'no workspace planner is configured; start a built-in team/workflow instead',
+      );
+      error.code = WORKSPACE_CONTROLLER_ERROR_CODES.plannerUnavailable;
+      throw error;
+    };
+    const teamHostClientFor = (directory) => ({
+      session: {
+        synthetic: async (input = {}) => {
+          const client = await capabilityClient({ directory: input?.query?.directory ?? directory });
+          return client.session.synthetic(input);
+        },
+        interrupt: async (input = {}) => {
+          const client = await capabilityClient({ directory: input?.query?.directory ?? directory });
+          return client.session.interrupt(input);
+        },
+      },
+    });
+    // The run-scoped accounting service (usage.js) is created beside the
+    // controller it enforces: the controller consults it before every member
+    // admission, so a configured token/cost cap stops the run instead of
+    // being recorded and ignored. Sessions are read through the same
+    // capability client the controller runs on.
+    const getUsageService = (projectDirectory) => {
+      const usageKey = projectDirectory ?? '';
+      let service = workspaceUsageServices.get(usageKey);
+      if (service === undefined) {
+        service = createWorkspaceUsageService({
+          stateDir: workspaceStateDir,
+          readSession: async (sessionID) => {
+            const client = await capabilityClient({ directory: projectDirectory });
+            return client.session.get({ sessionID });
+          },
+          readMessages: async (sessionID) => {
+            const client = await capabilityClient({ directory: projectDirectory });
+            const response = await client.message.list({ sessionID, limit: 200 });
+            return response?.data ?? response ?? [];
+          },
+        });
+        workspaceUsageServices.set(usageKey, service);
+      }
+      return service;
+    };
+    const getWorkspaceController = async (projectDirectory) => {
+      const key = projectDirectory ?? '';
+      let controller = workspaceControllers.get(key);
+      if (controller === undefined) {
+        await ensureWorkspacePack();
+        controller = createWorkspaceController({
+          stateDir: workspaceStateDir,
+          workspaceDirectory: projectDirectory,
+          openCodeSessionClient: capabilityClient,
+          teamHostClient: teamHostClientFor(projectDirectory),
+          planner: plannerUnavailable,
+          ports: {
+            isKnownAgent: (agentName) => typeof agentName === 'string' && agentName.length > 0,
+            isCategoryResolvable: () => false,
+          },
+          teamRegistry: teamRegistryFor(projectDirectory),
+          workflowRegistry: workflowRegistryFor(projectDirectory),
+          agentLibrary: getAgentLibrary(projectDirectory),
+          aiHr: getAiHr(projectDirectory),
+          usageService: getUsageService(projectDirectory),
+        });
+        workspaceControllers.set(key, controller);
+      }
+      return controller;
+    };
+    // The control action that hires a specialist needs the same controller
+    // instance the run surfaces use; hand the getter out once.
+    if (typeof onWorkspaceControllerReady === 'function') {
+      onWorkspaceControllerReady(getWorkspaceController);
+    }
+    const resolveWorkspaceDirectory = async ({ directory, projectId, settings } = {}) => {
+      const snapshot = settings ?? await readSettingsFromDiskMigrated();
+      const projects = sanitizeProjects(snapshot?.projects || []);
+      if (projectId !== undefined && projectId !== null && projectId !== '') {
+        const project = projects.find((entry) => entry.id === projectId);
+        if (!project?.path) return { error: 'Project not found' };
+        const validated = await validateDirectoryPath(project.path);
+        if (!validated.ok) return { error: validated.error || 'Invalid project directory' };
+        return { directory: validated.directory, projectId };
+      }
+      if (directory !== undefined && directory !== null && directory !== '') {
+        const validated = await validateDirectoryPath(directory);
+        if (!validated.ok) return { error: validated.error || 'Invalid directory' };
+        return { directory: validated.directory };
+      }
+      return { error: 'a directory or project is required' };
+    };
+
+    registerAgentLibraryRoutes(app, {
+      resolveOptionalProjectDirectory,
+      getLibrary: getAgentLibrary,
+      getAiHr,
+    });
+
+    const lifecycleServices = new Map();
+    const getLifecycle = (projectDirectory) => {
+      const key = projectDirectory ?? '';
+      let service = lifecycleServices.get(key);
+      if (!service) {
+        const library = getAgentLibrary(projectDirectory);
+        const factory = createAgentFactory({
+          dataDir: alcodeDataDir,
+          library,
+          openCodeSessionClient: capabilityClient,
+        });
+        service = createAgentLifecycle({
+          dataDir: alcodeDataDir,
+          library,
+          factory,
+          aiHr: getAiHr(projectDirectory),
+          openCodeSessionClient: capabilityClient,
+          workspaceDirectory: projectDirectory ?? null,
+        });
+        lifecycleServices.set(key, service);
+      }
+      return service;
+    };
+
+    registerAgentLifecycleRoutes(app, {
+      resolveOptionalProjectDirectory,
+      getLifecycle,
+    });
+
+    registerWorkspaceTeamRoutes(app, {
+      resolveOptionalProjectDirectory,
+      getTeamRegistry,
+    });
+
+    // The workspace usage/cap service is supplied by the coordinator that owns
+    // the controller's stateDir; without it the route stays absent instead of
+    // reading a guessed root.
+    if (getWorkspaceUsageService instanceof Function) {
+      registerWorkspaceUsageRoutes(app, { getUsageService: getWorkspaceUsageService });
+    }
+
+    // Like usage, the run view reads the coordinator-owned team state root.
+    // The coordinator never supplied that service, so the route stayed absent
+    // and every run view 404'd while the run itself was live. Fall back to
+    // this module's own workspace state root — the same root the controller
+    // writes — instead of guessing, and keep a coordinator override working
+    // when one is ever supplied.
+    const getWorkspaceRunViewServiceOrRoot = getWorkspaceRunViewService instanceof Function
+      ? getWorkspaceRunViewService
+      : async () => createWorkspaceRunViewService({ stateDir: workspaceStateDir });
+    registerWorkspaceRunViewRoutes(app, {
+      getViewService: getWorkspaceRunViewServiceOrRoot,
+      resolveOptionalProjectDirectory,
+    });
+
+    // Consequential actions (push/merge/deploy/send/pay/trade/destructive data changes) are gated
+    // by the shared host approval authority. The route exists only with the host auth guard, the
+    // verified-subject reader and the existing UI broadcaster, so an unwired deployment cannot
+    // record an approver or silently skip the approval event.
+    if (uiAuthController !== undefined && broadcastGlobalUiEvent instanceof Function) {
+      registerWorkspaceApprovalRoutes(app, {
+        requireAuth: uiAuthController.requireAuth,
+        resolveRequestAlcoreSub: (req) => uiAuthController.resolveRequestAlcoreSub?.(req) ?? '',
+        resolveOptionalProjectDirectory,
+        emitEvent: broadcastGlobalUiEvent,
+      });
+    }
+
+    registerWorkspaceWorkflowRoutes(app, {
+      resolveOptionalProjectDirectory,
+      getWorkflowRegistry,
+    });
+
+    // Registered after the same /api guard as every other feature route.
+    const promptRoomSession = async ({ sessionId, text, delivery }) => {
+      // capabilityClient is a factory: calling it yields the engine client. Using
+      // it as if it were the client threw "reading 'prompt'" for every room line.
+      const client = await capabilityClient({ directory: resolveOptionalProjectDirectory?.() ?? '' });
+      return client.session.prompt({
+        sessionID: sessionId,
+        text: `[room] ${text}`,
+        delivery,
+      });
+    };
+    registerWorkspaceStartRoutes(app, {
+      readSettings: () => readSettingsFromDiskMigrated(),
+      resolveWorkspaceDirectory,
+      getController: getWorkspaceController,
+      getAgentLibrary,
+      stateDir: workspaceStateDir,
+      promptSession: promptRoomSession,
+      broadcastRoomEntry: (teamRunId, entry) => broadcastGlobalUiEvent({
+        type: 'alcode:workspace.room.updated',
+        properties: { teamRunId, entry },
+      }),
+      createAnchorSession: ({ directory, title }) => createWorkspaceAnchorSession({
+        openCodeSessionClient: capabilityClient,
+        workspaceDirectory: directory,
+        title,
+      }),
+    });
+
+    startRoomFormWatch({
+      rootDir: workspaceStateDir,
+      listForms: async () => {
+        const client = await capabilityClient({ directory: resolveOptionalProjectDirectory?.() ?? '' });
+        const listed = await client.form.list();
+        return Array.isArray(listed) ? listed : [];
+      },
+      promptSession: promptRoomSession,
+      broadcastRoomEntry: (teamRunId, entry) => broadcastGlobalUiEvent({
+        type: 'alcode:workspace.room.updated',
+        properties: { teamRunId, entry },
+      }),
     });
 
     registerConfigEntityRoutes(app, {

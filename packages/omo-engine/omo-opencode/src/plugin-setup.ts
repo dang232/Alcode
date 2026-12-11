@@ -33,7 +33,7 @@ import { loadPluginConfig } from "./plugin-config";
 import type { OmoHostCapabilities } from "./tools/delegation/host-capabilities.ts";
 import type { OmoJsonValue } from "./plugin-types.ts";
 import { createHostCapabilities, type OmoDelegationOperations, type OmoDelegationRuntimeDraft, type OmoTaskManagerSeam } from "./tools/delegation/host-provider.ts";
-import { createOperationsFromDescriptor, createTaskOperationsFromDescriptor, readCapabilityDescriptor, readCapabilityDescriptorFromEnv } from "./tools/delegation/capability-descriptor.ts";
+import { createOperationsFromDescriptor, createTaskOperationsFromDescriptor, forgetCapabilityToken, readCapabilityDescriptor, readCapabilityDescriptorFromEnv } from "./tools/delegation/capability-descriptor.ts";
 import { createPluginDispose } from "./plugin-dispose";
 import { createPluginInterface } from "./plugin-interface";
 import { applyCommandConfig } from "./plugin-handlers/command-config-handler";
@@ -173,6 +173,10 @@ function resolveV2Capabilities(ctx: V2SetupContext): OmoHostCapabilities | undef
   // narrow token-authenticated endpoint, never an SDK client. A managed OpenCode child cannot carry options at all
   // (OpenCode skips a tuple entry as malformed), so the same host publishes them as environment too.
   const descriptor = readCapabilityDescriptor(ctx.options) ?? readCapabilityDescriptorFromEnv(process.env);
+  // The descriptor now owns the bearer in memory. Remove the environment copy
+  // before any tool or MCP process can inherit it; an agent with a shell must
+  // not be able to read the host's capability credential.
+  forgetCapabilityToken();
   if (descriptor !== undefined) {
     const operations = createOperationsFromDescriptor(descriptor);
     if (runtime.createSession === undefined) {

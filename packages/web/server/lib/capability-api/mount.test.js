@@ -1,5 +1,6 @@
 import express from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
 
 import { createCapabilityAuthorizer } from './authorization.js';
 import { CAPABILITY_MOUNT_PATH, registerCapabilityRoutes } from './index.js';
@@ -19,19 +20,10 @@ const makeClient = (sessions) => async ({ directory }) => ({
   directory,
 });
 
-const listening = async (app) => {
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  return { base: `http://127.0.0.1:${server.address().port}`, stop: () => new Promise((resolve) => server.close(resolve)) };
-};
-
-const open = [];
-afterEach(async () => {
-  while (open.length > 0) await open.pop().stop();
-});
+const listening = async (app) => ({ base: app });
 
 describe('capability authorizer', () => {
-  const authorizer = (sessions, token = TOKEN) => createCapabilityAuthorizer({ token, createClient: makeClient(sessions) });
+  const authorizer = (sessions, token = TOKEN, boundParent = 'ses_parent') => createCapabilityAuthorizer({ token, createClient: makeClient(sessions), boundParent });
 
   it('denies every call when no token is configured', async () => {
     const deny = authorizer([{ id: 'ses_parent' }], '');
@@ -47,16 +39,16 @@ describe('capability authorizer', () => {
     expect(await authorizer([{ id: 'ses_parent' }])({ token: TOKEN, parentID: 'ses_absent' })).toBe(false);
   });
 
-  it('allows a correct token naming an existing session', async () => {
+  it('allows a correct token only for the session the host bound', async () => {
     expect(await authorizer([{ id: 'ses_parent' }])({ token: TOKEN, parentID: 'ses_parent', directory: '/workspace' })).toBe(true);
-    expect(await authorizer([{ id: 'ses_child' }])({ token: TOKEN, sessionID: 'ses_child', directory: '/workspace' })).toBe(true);
+    expect(await authorizer([{ id: 'ses_child' }], TOKEN, 'ses_child')({ token: TOKEN, sessionID: 'ses_child', directory: '/workspace' })).toBe(true);
+    expect(await authorizer([{ id: 'ses_parent' }])({ token: TOKEN, sessionID: 'ses_child', directory: '/workspace' })).toBe(false);
   });
 
-  it('looks the named parent up with the v2 input shape and authorizes a real id', async () => {
+  it('never looks up a caller-selected parent for the shared secret', async () => {
     const seen = [];
     const authorize = createCapabilityAuthorizer({
       token: TOKEN,
-      // The supervisor binds a senpi id, so a ses_ parent only ever authorizes through this lookup.
       boundParent: '01a1f8df-050f-7431-a76e-fa881455a719',
       createClient: async () => ({
         session: {
@@ -68,8 +60,8 @@ describe('capability authorizer', () => {
       }),
     });
 
-    await expect(authorize({ token: TOKEN, parentID: 'ses_parent', directory: '/workspace' })).resolves.toBe(true);
-    expect(seen).toEqual([{ sessionID: 'ses_parent' }]);
+    await expect(authorize({ token: TOKEN, parentID: 'ses_parent', directory: '/workspace' })).resolves.toBe(false);
+    expect(seen).toEqual([]);
   });
 
   it('denies when the client cannot answer', async () => {
@@ -83,32 +75,29 @@ describe('capability mount', () => {
     const app = express();
     expect(registerCapabilityRoutes(app, { createClient: makeClient([]) })).toBe(false);
     const served = await listening(app);
-    open.push(served);
-    const response = await fetch(`${served.base}${CAPABILITY_MOUNT_PATH}/session`, { method: 'POST' });
+    const response = await request(served.base).post(`${CAPABILITY_MOUNT_PATH}/session`);
     expect(response.status).toBe(404);
   });
 
   it('mounts the three endpoints when a token is configured', async () => {
     const app = express();
-    const mounted = registerCapabilityRoutes(app, { token: TOKEN, createClient: makeClient([{ id: 'ses_parent' }]) });
+    const mounted = registerCapabilityRoutes(app, { token: TOKEN, createClient: makeClient([{ id: 'ses_parent' }, { id: 'ses_new' }]), boundParent: 'ses_parent' });
     expect(mounted).toBe(true);
     const served = await listening(app);
-    open.push(served);
-    const unauthenticated = await fetch(`${served.base}${CAPABILITY_MOUNT_PATH}/session`, { method: 'POST' });
+    const unauthenticated = await request(served.base).post(`${CAPABILITY_MOUNT_PATH}/session`);
     expect(unauthenticated.status).toBe(401);
-    const authorized = await fetch(`${served.base}${CAPABILITY_MOUNT_PATH}/session`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ parentID: 'ses_parent', title: 'child', directory: '/workspace' }),
-    });
+    const authorized = await request(served.base)
+      .post(`${CAPABILITY_MOUNT_PATH}/session`)
+      .set('authorization', `Bearer ${TOKEN}`)
+      .send({ parentID: 'ses_parent', title: 'child', directory: '/workspace' });
     expect(authorized.status).toBe(200);
-    expect(await authorized.json()).toEqual({ sessionID: 'ses_new', parentID: 'ses_parent' });
+    expect(authorized.body).toEqual({ sessionID: 'ses_new', parentID: 'ses_parent' });
   });
 });
 
 describe('capability token resolver', () => {
   const authorizerOf = (resolveToken) =>
-    createCapabilityAuthorizer({ token: resolveToken, createClient: makeClient([{ id: 'ses_parent' }]) });
+    createCapabilityAuthorizer({ token: resolveToken, createClient: makeClient([{ id: 'ses_parent' }]), boundParent: 'ses_parent' });
 
   it('refuses every call until the resolver produces a secret, then accepts that secret', async () => {
     let secret;

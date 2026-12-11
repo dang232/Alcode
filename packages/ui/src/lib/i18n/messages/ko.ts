@@ -27,6 +27,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict: Record<I18nKey, string> = {
   "opencodeCompatibility.bundled": "OpenCode는 Alcode에 포함되어 있습니다. OpenCode v2를 사용하려면 Alcode를 업데이트하세요.",
@@ -163,6 +166,9 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n.ko,
   ...integrationsCatalogI18n['ko'],
   ...diffFindI18n['ko'],
+  ...agentLibraryI18n.ko,
+  ...agentWorkspaceI18n.ko,
+  ...manageI18n.ko,
   'terminalView.actions.attachSelection': '선택한 출력 첨부',
   'terminalView.actions.copySelection': '선택한 출력 복사',
   'terminalView.toast.selectionCopied': '출력을 복사했습니다',
@@ -3733,6 +3739,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': '다른 곳에서 호스팅하는 서버에 연결합니다. https 주소를 붙여넣으세요.',
   'chat.formCard.inputNeeded': '입력이 필요합니다',
   'chat.formCard.fromSubagent': '하위 에이전트에서',
+  'chat.formCard.routedToLead': "리드에게 전달됨",
+  'chat.formCard.routedNotice': "이 질문은 팀 리드가 서브에이전트를 대신해 답합니다. 여기에는 리드가 물을 경우의 대비로만 남습니다.",
   'chat.formCard.required': '필수',
   'chat.formCard.openLink': '링크 열기',
   'chat.formCard.yes': '예',

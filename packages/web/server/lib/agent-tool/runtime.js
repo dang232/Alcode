@@ -35,6 +35,10 @@ import {
 import { createCallbackAddress } from './callback-address.js';
 
 const TOOL_SCHEMA_VERSION = 1;
+const AGENT_TOOL_CALLER_HEADER = 'x-alcode-agent-tool-caller';
+const AGENT_TOOL_CALLER_PREFIX = 'agt1';
+const AGENT_TOOL_CALLER_MAX_TTL_MS = 120_000;
+const AGENT_TOOL_CALLER_CLOCK_SKEW_MS = 60_000;
 const PLUGIN_ID = 'alcode-agent-tool';
 // Everything either managed tool may ask for; the agent allowlist stays
 // narrower than the full control surface.
@@ -494,8 +498,8 @@ ${actionSchema.normalize}${normalizeBooleans}        const actionTitles = ${JSON
           },
         })
         await progress()
-        const endpoint = process.env.ALCODE_AGENT_TOOL_URL
-        const token = process.env.ALCODE_AGENT_TOOL_TOKEN
+        const endpoint = agentToolEndpoint
+        const token = agentToolSecret
         // No output schema is declared, so a result must never carry an output
         // field: OpenCode rejects that with "Tool result declared output
         // without an output schema". The envelope travels as text content.
@@ -506,12 +510,14 @@ ${actionSchema.normalize}${normalizeBooleans}        const actionTitles = ${JSON
         if (!endpoint || !token) {
           return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: args.action, error: { message: "Alcode managed tool connection is unavailable" } })
         }
+        const callerCredential = await agentToolCallerCredential(context.sessionID)
 ${answers ? ANSWER_WAIT_SETUP : ''}
         try {
           const response = await fetch(endpoint, {
             method: "POST",
             headers: {
               authorization: "Bearer " + token,
+              "x-alcode-agent-tool-caller": callerCredential,
               "content-type": "application/json",
             },
             // OpenCode 2 no longer hands a tool its session directory, so the
@@ -628,8 +634,41 @@ const createPluginSource = ({ includeControl, includeSchedule, includeWeb, inclu
   // included, to that proxy, and no per-request option turns that off. The
   // exemption is added inside the child because only there is the final
   // NO_PROXY, merged from the shell and server environments, visible.
-  return `const exemptCallbackFromProxy = () => {
-  const endpoint = process.env.ALCODE_AGENT_TOOL_URL
+  return `const agentToolCredentialKey = Symbol.for("alcode.agent-tool.credentials")
+const agentToolPreviousCredentials = globalThis[agentToolCredentialKey]
+const agentToolEndpoint = process.env.ALCODE_AGENT_TOOL_URL ?? agentToolPreviousCredentials?.endpoint ?? null
+const agentToolSecret = process.env.ALCODE_AGENT_TOOL_TOKEN ?? agentToolPreviousCredentials?.token ?? null
+if (agentToolEndpoint && agentToolSecret) {
+  globalThis[agentToolCredentialKey] = { endpoint: agentToolEndpoint, token: agentToolSecret }
+}
+// Read once, then remove: every agent tool and MCP subprocess inherits this
+// environment, and a token left here is one they could replay for another session.
+delete process.env.ALCODE_AGENT_TOOL_URL
+delete process.env.ALCODE_AGENT_TOOL_TOKEN
+
+let agentToolCallerKey = null
+// One short-lived, session-bound credential per tool call. It is signed with
+// the token the host just removed from the environment, so the host can refuse
+// a claim that names any session other than the one this credential proves.
+const agentToolCallerCredential = async (sessionID) => {
+  if (!agentToolSecret) return null
+  if (agentToolCallerKey === null) {
+    agentToolCallerKey = crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(agentToolSecret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    )
+  }
+  const issuedAt = Date.now()
+  const payload = Buffer.from(JSON.stringify({ v: 1, sub: sessionID, iat: issuedAt, exp: issuedAt + 60000 }), "utf8").toString("base64url")
+  const signature = await crypto.subtle.sign("HMAC", await agentToolCallerKey, new TextEncoder().encode("agt1." + payload))
+  return "agt1." + payload + "." + Buffer.from(signature).toString("base64url")
+}
+
+const exemptCallbackFromProxy = () => {
+  const endpoint = agentToolEndpoint
   if (!endpoint || !URL.canParse(endpoint)) return
   const host = new URL(endpoint).hostname.replace(/^\\[|\\]$/g, "")
   for (const key of ["NO_PROXY", "no_proxy"]) {
@@ -731,6 +770,40 @@ export const createAgentToolRuntime = (dependencies) => {
     return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
   };
 
+  /**
+   * The caller credential proves which session is acting. The bearer alone is
+   * a host-wide process secret; without this second, session-bound proof any
+   * holder could name a different session in the body and act as it.
+   * Returns null for a missing, malformed, mis-signed, expired or future
+   * credential so the route fails closed before reading the body.
+   */
+  const authorizeCaller = (req, now = Date.now()) => {
+    if (!activeToken) return null;
+    const presented = asNonEmptyString(req.headers?.[AGENT_TOOL_CALLER_HEADER]);
+    if (!presented) return null;
+    const parts = presented.split('.');
+    if (parts.length !== 3 || parts[0] !== AGENT_TOOL_CALLER_PREFIX) return null;
+    const payload = parts[1];
+    const signature = parts[2];
+    const expected = Buffer.from(crypto.createHmac('sha256', activeToken).update(`${AGENT_TOOL_CALLER_PREFIX}.${payload}`).digest('base64url'));
+    const provided = Buffer.from(signature);
+    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) return null;
+    let claims;
+    try {
+      claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    } catch {
+      return null;
+    }
+    if (claims === null || typeof claims !== 'object' || claims.v !== 1) return null;
+    const sessionID = asNonEmptyString(claims.sub);
+    if (sessionID === null) return null;
+    if (!Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp)) return null;
+    if (claims.exp <= now) return null;
+    if (claims.iat > now + AGENT_TOOL_CALLER_CLOCK_SKEW_MS) return null;
+    if (claims.exp - claims.iat > AGENT_TOOL_CALLER_MAX_TTL_MS) return null;
+    return Object.freeze({ sessionID });
+  };
+
   const execute = async (payload = {}, options = {}) => {
     const requested = asNonEmptyString(payload.input?.action);
     // Resolved against the calling tool's own actions: models drop the
@@ -757,8 +830,9 @@ export const createAgentToolRuntime = (dependencies) => {
     // Knowledge writes are attributed to the calling session, so no payload
     // field may stand in for the session OpenCode reported.
     const knowledgeAction = OPENCHAMBER_KNOWLEDGE_ACTIONS.includes(action);
+    const callerSessionID = asNonEmptyString(options.callerSessionID);
     let contextDirectory = knowledgeAction ? undefined : asNonEmptyString(payload.contextDirectory) ?? undefined;
-    const sessionID = asNonEmptyString(payload.sessionID);
+    const sessionID = callerSessionID ?? asNonEmptyString(payload.sessionID);
     if (!contextDirectory && sessionID && typeof resolveSessionDirectory === 'function') {
       contextDirectory = await Promise.resolve(resolveSessionDirectory(sessionID))
         .then((value) => asNonEmptyString(value) ?? undefined)
@@ -766,7 +840,8 @@ export const createAgentToolRuntime = (dependencies) => {
     }
     try {
       // The calling session scopes browser actions to that session's page.
-      const contextSessionId = knowledgeAction ? sessionID : asNonEmptyString(payload.contextSessionId) ?? sessionID;
+      const contextSessionId = callerSessionID
+        ?? (knowledgeAction ? sessionID : asNonEmptyString(payload.contextSessionId) ?? sessionID);
       // The call id lets a page that waits for an answer be found again
       // when the user answers it.
       const contextCallId = asNonEmptyString(payload.callID);
@@ -819,15 +894,26 @@ export const createAgentToolRuntime = (dependencies) => {
   const registerRoutes = (app, express) => {
     app.post('/api/alcode/agent-tool', express.json({ limit: '1mb' }), async (req, res) => {
       if (!authorize(req)) return res.status(401).json({ error: 'Unauthorized' });
+      const caller = authorizeCaller(req);
+      if (caller === null) return res.status(401).json({ error: 'Unauthorized' });
+      const claimedSession = asNonEmptyString(req.body?.sessionID);
+      // A valid process token may not name a session it was not issued for.
+      if (claimedSession === null || claimedSession !== caller.sessionID) {
+        return res.status(403).json({ error: 'CALLER_SESSION_MISMATCH' });
+      }
+      const claimedContext = asNonEmptyString(req.body?.contextSessionId);
+      if (claimedContext !== null && claimedContext !== caller.sessionID) {
+        return res.status(403).json({ error: 'CALLER_SESSION_MISMATCH' });
+      }
       const controller = new AbortController();
       const abortOnDisconnect = () => {
         if (!res.writableEnded) controller.abort();
       };
       req.once('aborted', abortOnDisconnect);
       res.once('close', abortOnDisconnect);
-      const untrack = trackInflight(asNonEmptyString(req.body?.sessionID), controller);
+      const untrack = trackInflight(caller.sessionID, controller);
       try {
-        return res.json(await execute(req.body, { signal: controller.signal }));
+        return res.json(await execute(req.body, { signal: controller.signal, callerSessionID: caller.sessionID }));
       } catch (error) {
         return res.json(createResult({
           ok: false,

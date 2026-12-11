@@ -2342,7 +2342,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': 'Paramètres par défaut de la session',
   'settings.alcode.defaults.summaryPrefix': 'Les nouvelles sessions débuteront avec :',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'Agent OpenCode par défaut',
-  'settings.alcode.defaults.field.defaultModel': 'Modèle par défaut',
+  'settings.alcode.defaults.field.defaultModel': 'Modèle par défaut',   'settings.manage.workspace.modelTiers': 'Niveaux de modèles de tâches',   'settings.manage.workspace.tier.simple': 'Facile',   'settings.manage.workspace.tier.mid': 'Moyen',   'settings.manage.workspace.tier.extreme': 'Difficile',
   'settings.alcode.defaults.field.defaultThinking': 'Pensée par défaut',
   'settings.alcode.defaults.field.thinkingPlaceholder': 'Pensée',
   'settings.alcode.defaults.field.defaultAgent': 'Agent par défaut',

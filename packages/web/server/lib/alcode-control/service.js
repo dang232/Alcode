@@ -3,6 +3,8 @@ import path from 'node:path';
 import { OpenCode } from '@opencode/client';
 import { AlcodeControlError, asControlError } from './error.js';
 import { ALCODE_ALL_ACTIONS, OPENCHAMBER_ALL_ACTIONS, OPENCHAMBER_KNOWLEDGE_ACTIONS } from './actions.js';
+import { appendRoomEntry } from '../agent-workspace/room-store.js';
+import { buildRoomWakeText, mentionedRoomNames, resolveTeamVoice } from '../agent-workspace/room-fanout.js';
 import { writeScreenshot } from './screenshots.js';
 import { createProjectKnowledgeActions } from './project-knowledge.js';
 import { createPageAnswers, createRenderPageAction } from './render-page.js';
@@ -237,6 +239,16 @@ export const createAlcodeControlService = (dependencies) => {
     // Archive lives in Alcode's own store now — v2 has no route that sets
     // Session.time.archived — so an unwired store simply means nothing is archived.
     archiveStore = null,
+    roomStore = null,
+    hireMember = null,
+    listHireCandidates = null,
+    // Pushes a stored room line to every open window, tagged with the run's
+    // directory; an untagged line lands in the `global` store, which is not the
+    // store the run view reads. Without it an agent's post only appeared after
+    // a manual refresh, because the HTTP route that broadcasts is not the path
+    // agents use.
+    broadcastRoomEntry = null,
+    sendSessionPrompt = null,
     createClient = OpenCode.make,
     sleep = (duration) => new Promise((resolve) => setTimeout(resolve, duration)),
     now = Date.now,
@@ -782,6 +794,150 @@ export const createAlcodeControlService = (dependencies) => {
     try {
       if (!CONTROL_ACTIONS.has(action)) {
         throw new AlcodeControlError(`Unsupported Alcode action: ${action || 'missing'}`, 400);
+      }
+      if (action === 'room.post') {
+        if (roomStore === null || typeof roomStore.append !== 'function') {
+          throw new AlcodeControlError('The run room is unavailable on this server', 503);
+        }
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        const text = asNonEmptyString(input.text);
+        if (teamRunId === null || text === null) {
+          throw new AlcodeControlError('room.post requires teamRunId and text', 400);
+        }
+        const sessionId = asNonEmptyString(options.contextSessionId);
+        const messageId = asNonEmptyString(input.messageId);
+        // The agent tool has no idea which lane it runs in; resolve the author
+        // from the calling session so the room shows `architect`, not `member`.
+        const declaredAuthor = asNonEmptyString(input.authorName);
+        const rosterForAuthor = declaredAuthor === null && typeof roomStore.readParticipants === 'function'
+          ? roomStore.readParticipants(teamRunId) ?? []
+          : [];
+        const authorName = declaredAuthor
+          ?? rosterForAuthor.find((participant) => participant?.sessionId === sessionId)?.name
+          ?? 'member';
+        const { entry, duplicate } = roomStore.append(teamRunId, {
+          messageId: messageId ?? `${sessionId ?? 'agent'}-${now()}`,
+          authorKind: 'agent',
+          authorName,
+          ...(sessionId !== null ? { sessionId } : {}),
+          ...(asNonEmptyString(input.targetName) !== null ? { targetName: asNonEmptyString(input.targetName) } : {}),
+          text,
+          at: now(),
+        });
+        // A member's question must reach the others - the lead answers it -
+        // so the stored line is also delivered to the rest of the roster.
+        if (!duplicate && typeof broadcastRoomEntry === 'function') {
+          broadcastRoomEntry(teamRunId, entry, contextDirectory);
+        }
+        const delivery = [];
+        const settings = typeof readSettingsFromDiskMigrated === 'function'
+          ? await readSettingsFromDiskMigrated().catch(() => null)
+          : null;
+        const voice = resolveTeamVoice(settings?.workspaceSettings);
+        const history = !duplicate && typeof roomStore.read === 'function' ? roomStore.read(teamRunId) ?? [] : [];
+        let agentHops = 0;
+        for (let index = history.length - 1; index >= 0 && history[index].authorKind === 'agent'; index -= 1) agentHops += 1;
+        const roster = duplicate || agentHops >= 6 || typeof roomStore.readParticipants !== 'function'
+          ? []
+          : roomStore.readParticipants(teamRunId) ?? [];
+        // Mirror AIGIT: a member's line wakes only who it @-mentions, and the
+        // lead when it mentions nobody - never the whole room.
+        const mentionTargets = mentionedRoomNames(text, roster ?? []).length > 0
+          ? (roster ?? []).filter((participant) => mentionedRoomNames(text, roster ?? []).includes(String(participant?.name ?? '')))
+          : roster.slice(0, 1);
+        const send = sendSessionPrompt ?? executeSessionAction;
+        for (const participant of mentionTargets) {
+          if (participant.sessionId === sessionId) continue;
+          if (entry.targetName !== undefined && participant.name !== entry.targetName) continue;
+          try {
+            const transcript = typeof roomStore.read === 'function'
+              ? (roomStore.read(teamRunId, { limit: 12 }) ?? [])
+                .map((row) => `[${row.authorKind === 'user' ? 'owner' : row.authorName}] ${String(row.text).slice(0, 600)}`)
+                .join('\n')
+              : `[${entry.authorName}] ${text}`;
+            await send('session.send', {
+              sessionId: participant.sessionId,
+              prompt: buildRoomWakeText({ transcript, teamRunId, voice }),
+            }, contextDirectory, options.signal, sessionId ?? undefined);
+            delivery.push({ sessionId: participant.sessionId, delivered: true });
+          } catch (error) {
+            delivery.push({ sessionId: participant.sessionId, delivered: false, error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        return { entry, duplicate, delivery };
+      }
+      if (action === 'team.roster') {
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        if (teamRunId === null) throw new AlcodeControlError('team.roster requires teamRunId', 400);
+        if (roomStore === null || typeof roomStore.readParticipants !== 'function') {
+          throw new AlcodeControlError('The run roster is unavailable on this server', 503);
+        }
+        const participants = roomStore.readParticipants(teamRunId) ?? [];
+        const available = typeof listHireCandidates === 'function'
+          ? await listHireCandidates({ teamRunId, directory: contextDirectory ?? undefined }).catch(() => [])
+          : [];
+        return {
+          teamRunId,
+          members: participants.map((participant, index) => ({
+            name: String(participant?.name ?? 'member'),
+            sessionId: asNonEmptyString(participant?.sessionId),
+            lead: index === 0,
+          })),
+          available: Array.isArray(available) ? available : [],
+        };
+      }
+      if (action === 'team.hire') {
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        const agentName = asNonEmptyString(input.agentName);
+        if (teamRunId === null || agentName === null) {
+          throw new AlcodeControlError('team.hire requires teamRunId and agentName', 400);
+        }
+        if (typeof hireMember !== 'function') {
+          throw new AlcodeControlError('Hiring is unavailable on this server', 503);
+        }
+        const hired = await hireMember({
+          teamRunId,
+          agentName,
+          name: asNonEmptyString(input.name) ?? undefined,
+          directory: contextDirectory ?? undefined,
+        });
+        if (roomStore !== null && typeof roomStore.append === 'function') {
+          const reason = asNonEmptyString(input.reason);
+          try {
+            const { entry, duplicate } = roomStore.append(teamRunId, {
+              messageId: `hire-${hired.member.name}-${now()}`,
+              authorKind: 'agent',
+              authorName: 'ai-hr',
+              text: `Hired ${hired.member.name} (${agentName})${reason === null ? '' : ` — ${reason}`}. The roster now has ${hired.members} members.`,
+              at: now(),
+            });
+            if (!duplicate && typeof broadcastRoomEntry === 'function') {
+              broadcastRoomEntry(teamRunId, entry, contextDirectory);
+            }
+          } catch {
+            // A failed announcement must not undo a real hire.
+          }
+        }
+        return hired;
+      }
+      if (action === 'form.list') {
+        const client = await getClient(asNonEmptyString(input.directory) ?? contextDirectory ?? '');
+        const listed = await client.form.list();
+        const rows = Array.isArray(listed) ? listed : [];
+        const sessionID = asNonEmptyString(input.sessionId);
+        return { forms: sessionID === null ? rows : rows.filter((form) => form?.sessionID === sessionID) };
+      }
+      if (action === 'session.form.reply') {
+        const sessionID = asNonEmptyString(input.sessionId) ?? asNonEmptyString(options.contextSessionId);
+        const formID = asNonEmptyString(input.formId);
+        if (sessionID === null || formID === null || input.answer === undefined) {
+          throw new AlcodeControlError('session.form.reply requires sessionId, formId and answer', 400);
+        }
+        const client = await getClient(asNonEmptyString(input.directory) ?? contextDirectory ?? '');
+        // A lead answers a subagent's question here rather than handing the
+        // decision to the owner; the room is only for what truly needs them.
+        await client.session.form.reply({ sessionID, formID, answer: input.answer });
+        return { sessionId: sessionID, formId: formID, replied: true };
       }
       if (OPENCHAMBER_KNOWLEDGE_ACTIONS.includes(action)) {
         return await knowledgeActions.execute(action, input, contextDirectory, options.contextSessionId);

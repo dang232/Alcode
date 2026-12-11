@@ -26,6 +26,18 @@ describe('sourceOwnedLinksPatch', () => {
       .toEqual({ btwSessionID: null, reviewSessionID: null });
   });
 
+  it('clears a live workspace or legacy double run pointer on the fork', () => {
+    expect(sourceOwnedLinksPatch({
+      alcode: {
+        goal: goal(false),
+        workspaceRun: { teamRunId: 'run_1', status: 'running' },
+        doubleRun: { runId: 'legacy_1', status: 'running' },
+      },
+    })).toEqual({ workspaceRun: null, doubleRun: null });
+    // Nothing to clear when the source has no run pointer.
+    expect(sourceOwnedLinksPatch({ alcode: { goal: goal(false) } })).toBeNull();
+  });
+
   it('removes the btw marker of a btw source, keeps a review marker', () => {
     expect(sourceOwnedLinksPatch({ alcode: { kind: 'btw', originalSessionID: 'p', btwBoundaryMessageID: 'm' } }))
       .toEqual({ kind: null, originalSessionID: null, btwBoundaryMessageID: null });
@@ -59,6 +71,22 @@ describe('applyForkInheritance', () => {
     await h.run();
     expect(h.deps.writeMetadata).toHaveBeenCalledWith('ses_fork', {
       alcode: { goal: { objective: 'Objective from file', objectiveFile: false } },
+    });
+  });
+
+  it('writes the pointer clearing together with the inherited goal repair', async () => {
+    const h = harness({
+      alcode: {
+        goal: { id: 'goal_1', status: 'active', strategy: 'workspace' },
+        workspaceRun: { teamRunId: 'run_1', status: 'running' },
+      },
+    });
+    await h.run();
+    expect(h.deps.writeMetadata).toHaveBeenCalledWith('ses_fork', {
+      alcode: {
+        workspaceRun: null,
+        goal: { status: 'paused', statusReason: 'paused in fork' },
+      },
     });
   });
 

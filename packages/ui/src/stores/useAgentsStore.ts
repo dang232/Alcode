@@ -256,9 +256,18 @@ export const isAgentHidden = (agent: Agent): boolean => {
   return extended.hidden === true || extended.options?.hidden === true;
 };
 
+// Workspace lanes are created per run by the Agent Workspace and addressed
+// through the room, not chosen as the chat's agent. Leaving them in the picker
+// offered 39 run-scoped specialists as if they were general assistants.
+export const WORKSPACE_LANE_PREFIX = 'workspace-';
+
+export const isWorkspaceLaneAgent = (agent: Agent): boolean =>
+  typeof agent.name === 'string' && agent.name.startsWith(WORKSPACE_LANE_PREFIX);
+
 // Helper to filter only visible (non-hidden) agents
+// A run's lanes stay visible inside that run's surface, never in a general picker.
 export const filterVisibleAgents = (agents: Agent[]): Agent[] =>
-  agents.filter((agent) => !isAgentHidden(agent));
+  agents.filter((agent) => !isAgentHidden(agent) && !isWorkspaceLaneAgent(agent));
 
 // Hidden custom agents remain manageable even though pickers exclude them. A
 // hidden agent counts as custom only when its config lookup confirmed it

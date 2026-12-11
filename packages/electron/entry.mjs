@@ -9,6 +9,7 @@
  */
 
 import { app, protocol } from 'electron';
+import { register } from 'node:module';
 import path from 'node:path';
 import { enableMainProcessCompileCache } from './compile-cache.mjs';
 import { shouldIgnoreLoopbackConnectionLimit } from './startup-url-selection.mjs';
@@ -97,6 +98,12 @@ protocol.registerSchemesAsPrivileged(
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
   process.exit(0);
+}
+
+// The packaged server imports the vendored engine's TypeScript sources.
+// Register the loader before main.mjs and the server start loading them.
+if (app.isPackaged) {
+  register(new URL('./ts-runtime-loader.mjs', import.meta.url));
 }
 
 // Deep links and second launches can arrive before main.mjs has its handlers.

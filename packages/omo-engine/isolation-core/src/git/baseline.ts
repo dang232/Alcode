@@ -61,8 +61,17 @@ async function runBaselineRead(
 }
 
 export async function discoverNestedRepos(repoRoot: string): Promise<string[]> {
-  const status = (await runBaselineRead(["submodule", "status"], { cwd: repoRoot })).stdout.toString()
-  const submodules = new Set(status.split("\n").filter(Boolean).map(line => line.slice(42).replace(/ \([^\n]*\)$/, "")))
+  // Index gitlinks are the authoritative submodule boundary. `git submodule
+  // status` additionally consults `.gitmodules` and the submodule helper; on a
+  // freshly detached clone that high-level command can exit 1 with no stderr,
+  // failing a baseline read that only needed to know which paths to skip.
+  const staged = (await runBaselineRead(["ls-files", "--stage", "-z"], { cwd: repoRoot })).stdout.toString()
+  const submodules = new Set<string>()
+  for (const record of staged.split("\0")) {
+    if (!record.startsWith("160000 ")) continue
+    const separator = record.indexOf("\t")
+    if (separator >= 0) submodules.add(record.slice(separator + 1))
+  }
   const result: string[] = []
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {

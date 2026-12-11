@@ -10,6 +10,7 @@ import type {
   Vcs,
 } from "@/lib/opencode/model"
 import type { ProviderCatalog } from "@/lib/opencode/client"
+import { EMPTY_WORKSPACE_STATE, type WorkspaceState } from "./workspace-state"
 
 /** Resolved filesystem context of a directory (from `/api/location` plus the server home). */
 export type Path = {
@@ -57,6 +58,8 @@ export type State = {
   limit: number
   message: Record<string, Message[]>
   part: Record<string, Part[]>
+  /** Agent Workspace rows, keyed by their stable ids in `workspace-state.ts`. */
+  workspace: WorkspaceState
 }
 
 /** Global store state */
@@ -138,6 +141,7 @@ export const INITIAL_STATE: State = {
   limit: 5,
   message: {},
   part: {},
+  workspace: EMPTY_WORKSPACE_STATE,
 }
 
 export const INITIAL_GLOBAL_STATE: GlobalState = {

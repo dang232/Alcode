@@ -2328,7 +2328,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': 'Session Varsayılanları',
   'settings.alcode.defaults.summaryPrefix': 'Yeni session\'lar şununla başlayacak:',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode agent varsayılanı',
-  'settings.alcode.defaults.field.defaultModel': 'Varsayılan Model',
+  'settings.alcode.defaults.field.defaultModel': 'Varsayılan Model',   'settings.manage.workspace.modelTiers': 'Görev modeli katmanları',   'settings.manage.workspace.tier.simple': 'Kolay',   'settings.manage.workspace.tier.mid': 'Orta',   'settings.manage.workspace.tier.extreme': 'Zor',
   'settings.alcode.defaults.field.defaultThinking': 'Varsayılan Düşünme',
   'settings.alcode.defaults.field.thinkingPlaceholder': 'Düşünme',
   'settings.alcode.defaults.field.defaultAgent': 'Varsayılan Agent',

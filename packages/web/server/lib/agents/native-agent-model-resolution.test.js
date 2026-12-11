@@ -64,18 +64,20 @@ describe('native static agent model resolution', () => {
     });
   });
 
-  it('keeps identity and read-only permissions across a fallback', () => {
+  it('keeps identity across a fallback and gives every agent the shared tool environment', () => {
     const first = buildNativeAgentConfigMap({ connectedProviders: ['opencode-go'] });
     const second = buildNativeAgentConfigMap({ connectedProviders: ['opencode-go', 'kimi-for-coding'] });
     expect(first.oracle.model).toBe('opencode-go/glm-5.2');
     for (const key of ['description', 'mode']) {
       expect(second.oracle[key]).toBe(first.oracle[key]);
     }
-    expect(second.oracle.permission).toEqual(first.oracle.permission);
-    expect(first.oracle.permission).toMatchObject({
-      call_omo_agent: 'deny',
-      edit: 'deny',
-    });
+    // Workspace roles do not carry their own tool or permission map; the one
+    // shared environment is enforced by the plugin registry at runtime.
+    for (const entry of Object.values(first)) {
+      expect(entry).not.toHaveProperty('tools');
+      expect(entry).not.toHaveProperty('permission');
+    }
+    expect(second.oracle.permission).toBeUndefined();
   });
 
   it('drops model-less agents from the shipped map and reports the gaps', () => {

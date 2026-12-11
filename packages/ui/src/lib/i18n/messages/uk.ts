@@ -27,6 +27,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict: Record<I18nKey, string> = {
   "opencodeCompatibility.bundled": "OpenCode входить до складу Alcode. Оновіть Alcode, щоб отримати OpenCode v2.",
@@ -174,6 +177,9 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n.uk,
   ...integrationsCatalogI18n['uk'],
   ...diffFindI18n['uk'],
+  ...agentLibraryI18n.uk,
+  ...agentWorkspaceI18n.uk,
+  ...manageI18n.uk,
   'terminalView.actions.attachSelection': 'Прикріпити вибраний вивід',
   'terminalView.actions.copySelection': 'Скопіювати вибраний вивід',
   'terminalView.toast.selectionCopied': 'Вивід скопійовано',
@@ -3734,6 +3740,8 @@ export const dict: Record<I18nKey, string> = {
   'gitView.toast.pulledFromRemote': 'Отримано зміни з {name}',
   'chat.formCard.inputNeeded': 'Потрібна відповідь',
   'chat.formCard.fromSubagent': 'від субагента',
+  'chat.formCard.routedToLead': "надіслано ліду",
+  'chat.formCard.routedNotice': "Це питання належить ліду команди, який відповідає за субагента. Тут воно лише як запасний варіант.",
   'chat.formCard.required': 'Обовʼязково',
   'chat.formCard.openLink': 'Відкрити посилання',
   'chat.formCard.yes': 'Так',

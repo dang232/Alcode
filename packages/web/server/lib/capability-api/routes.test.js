@@ -1,29 +1,38 @@
 import express from 'express';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createCapabilityRouter } from './routes.js';
 
 const TOKEN = 'test-bearer-token';
 
-const startServer = async (options) => {
+/**
+ * SuperTest drives the router in-process. These tests own route behavior, not a
+ * listening socket; a real server here raced worker teardown on Windows and
+ * intermittently killed the Vitest worker with no failing assertion. The
+ * network-exposed proof belongs to the dedicated security suite, not this one.
+ */
+const startServer = async (options = {}) => {
   const app = express();
-  app.use('/capability', createCapabilityRouter(options));
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  const base = `http://127.0.0.1:${server.address().port}/capability`;
-  return { base, stop: () => new Promise((resolve) => server.close(resolve)) };
+  app.use('/capability', createCapabilityRouter({ token: TOKEN, ...options }));
+  return { base: app, stop: async () => {} };
 };
 
-const post = (base, path, body, { token = TOKEN } = {}) => {
-  const headers = { 'content-type': 'application/json' };
-  if (token !== null) headers.authorization = `Bearer ${token}`;
-  return fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+const post = async (base, path, body, { token = TOKEN } = {}) => {
+  const call = request(base).post(`/capability${path}`);
+  if (token !== null) call.set('authorization', `Bearer ${token}`);
+  const response = await call.send(body);
+  return Object.assign(response, { json: async () => response.body });
 };
 
 const SESSION_BODY = { parentID: 'ses_parent_1', title: 'child', directory: '/workspace' };
 
 const clientFactory = (calls, { failPrompt = false, throwPrompt = false } = {}) => async ({ directory }) => ({
   session: {
+    get: async ({ sessionID }) => {
+      calls.push({ op: 'get', sessionID, directory });
+      return { id: sessionID };
+    },
     create: async (input) => {
       calls.push({ op: 'create', input, directory });
       return { id: 'ses_child_1' };
@@ -66,8 +75,8 @@ describe('capability routes', () => {
       const response = await post(own.base, '/session', SESSION_BODY);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ sessionID: 'ses_child_1', parentID: 'ses_parent_1' });
-      expect(calls[0].input.parentID).toBe('ses_parent_1');
-      expect(calls[0].directory).toBe('/workspace');
+      expect(calls.find((call) => call.op === 'create')?.input.parentID).toBe('ses_parent_1');
+      expect(calls.find((call) => call.op === 'create')?.directory).toBe('/workspace');
     } finally {
       await own.stop();
     }
@@ -80,7 +89,7 @@ describe('capability routes', () => {
       const response = await post(own.base, '/session', SESSION_BODY);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ sessionID: 'ses_child_1', parentID: 'ses_parent_1' });
-      expect(calls[0]).toEqual({
+      expect(calls.find((call) => call.op === 'create')).toEqual({
         op: 'create',
         input: { location: { directory: '/workspace' }, parentID: 'ses_parent_1', title: 'child' },
         directory: '/workspace',
@@ -548,7 +557,10 @@ describe('monitor route', () => {
       const response = await post(own.base, '/monitor', { sessionID: 'ses_1', command: 'echo READY', filter: 'READY', directory: '/w' });
       expect(response.status).toBe(202);
       expect(await response.json()).toEqual({ accepted: true });
-      expect(seen).toEqual([{ sessionID: 'ses_1', command: 'echo READY', filter: 'READY', timeoutMs: undefined, directory: '/w' }]);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject({ sessionID: 'ses_1', command: 'echo READY', filter: 'READY', timeoutMs: undefined, directory: '/w' });
+      // The runner receives the host-derived operation record, never a body-supplied identity.
+      expect(seen[0].identity).toMatchObject({ kind: 'shared-secret', lifecycle: 'configured', operation: 'session.monitor' });
     } finally {
       await own.stop();
     }

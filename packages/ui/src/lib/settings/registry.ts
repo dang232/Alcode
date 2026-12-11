@@ -36,6 +36,7 @@ import { useMessageQueueStore } from '@/stores/messageQueueStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useUIStore, type FileEditorKeymap, type LargeTextPasteBehavior } from '@/stores/useUIStore';
 import { isSessionGoalMaxAutoTurns } from '@/lib/sessionGoalTurnLimit';
+import { parseWorkspacePreferences, type WorkspacePreferences, type WorkspacePreferencesInput } from '@/lib/workspace/workspacePreferences';
 import { z } from 'zod';
 import {
   fromSchema,
@@ -514,6 +515,11 @@ export const SETTINGS_REGISTRY = {
 
   // ── Models and agents (profile) ──
   defaultModel: field({ scope: 'profile', parse: parseNonEmptyString }),
+  workspaceSettings: field<WorkspacePreferences>({
+    scope: 'profile',
+    // SAFETY: the settings boundary passes the decoded document; the parser schema validates it.
+    parse: (value) => parseWorkspacePreferences(value as WorkspacePreferencesInput),
+  }),
   defaultVariant: field({ scope: 'profile', parse: parseNonEmptyString }),
   defaultAgent: field({ scope: 'profile', parse: parseNonEmptyString }),
   smallModelUseDefault: field({ scope: 'profile', parse: parseBoolean }),

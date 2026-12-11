@@ -2373,7 +2373,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': 'Sitzungsstandardwerte',
   'settings.alcode.defaults.summaryPrefix': 'Neue Sitzungen starten mit:',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode-Agent-Standard',
-  'settings.alcode.defaults.field.defaultModel': 'Standardmodell',
+  'settings.alcode.defaults.field.defaultModel': 'Standardmodell',   'settings.manage.workspace.modelTiers': 'Aufgaben-Modellstufen',   'settings.manage.workspace.tier.simple': 'Einfach',   'settings.manage.workspace.tier.mid': 'Mittel',   'settings.manage.workspace.tier.extreme': 'Schwer',
   'settings.alcode.defaults.field.defaultThinking': 'Standard-Denken',
   'settings.alcode.defaults.field.thinkingPlaceholder': 'Denken',
   'settings.alcode.defaults.field.defaultAgent': 'Standard-Agent',

@@ -2464,7 +2464,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': 'Session Defaults',
   'settings.alcode.defaults.summaryPrefix': 'New sessions will start with:',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'OpenCode agent default',
-  'settings.alcode.defaults.field.defaultModel': 'Default Model',
+  'settings.alcode.defaults.field.defaultModel': 'Default Model',   'settings.manage.workspace.modelTiers': 'Task model tiers',   'settings.manage.workspace.tier.simple': 'Easy',   'settings.manage.workspace.tier.mid': 'Mid',   'settings.manage.workspace.tier.extreme': 'Hard',
   'settings.alcode.defaults.field.defaultThinking': 'Default Thinking',
   'settings.alcode.defaults.field.thinkingPlaceholder': 'Thinking',
   'settings.alcode.defaults.field.defaultAgent': 'Default Agent',

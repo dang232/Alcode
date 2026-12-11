@@ -26,6 +26,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict = {
   'opencodeCompatibility.bundled': 'OpenCode מגיע יחד עם Alcode. יש לעדכן את Alcode כדי לקבל את OpenCode v2.',
@@ -3654,6 +3657,8 @@ export const dict = {
   'chat.workStatus.mcp.authorizeFailed': 'ההרשאה נכשלה',
   'chat.formCard.inputNeeded': 'נדרש קלט',
   'chat.formCard.fromSubagent': 'מסוכן משנה',
+  'chat.formCard.routedToLead': "נשלח למוביל",
+  'chat.formCard.routedNotice': "השאלה הזו שייכת למוביל הצוות, שעונה עליה עבור הסוכן המשנה. היא נשארת כאן רק כגיבוי.",
   'chat.formCard.required': 'חובה',
   'chat.formCard.openLink': 'פתח קישור',
   'chat.formCard.yes': 'כן',
@@ -3920,6 +3925,9 @@ export const dict = {
   ...pluginsGridI18n.he,
   ...integrationsCatalogI18n['he'],
   ...diffFindI18n['he'],
+  ...agentLibraryI18n.he,
+  ...agentWorkspaceI18n.he,
+  ...manageI18n.he,
   'settings.usage.page.state.claudeSignedOutTitle': 'לא מחובר ל-Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'יש להריץ את הפקודה הזו במסוף:',
   'settings.openchamber.visual.field.confirmFileTreeMove': 'אישור לפני העברת קבצים',

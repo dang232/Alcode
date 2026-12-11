@@ -29,11 +29,16 @@ export const OPENCHAMBER_CONTROL_ACTION_DEFINITIONS = Object.freeze([
   { action: 'file.open', title: 'Show a file to the user', description: 'Put path in front of the user\'s file panel, for a result worth seeing: a screenshot, report, CSV, recording, generated page' },
 ]);
 export const ALCODE_CONTROL_ACTION_DEFINITIONS = Object.freeze([
+  { action: 'room.post', title: 'Post to the run room', description: 'Post text into the run room as this session; requires teamRunId and text, optional targetName to address one participant' },
+  { action: 'team.roster', title: 'Read the run roster', description: 'Members of the run plus the lead, with their sessions; requires teamRunId. Check it against the task before you start or ask for help' },
+  { action: 'team.hire', title: 'Hire an existing specialist', description: 'Add an existing library specialist as a new member of the run; requires teamRunId and agentName (the workspace-* agent), optional name and reason. Capped by the run roster. Use when no current member covers an area of the task; a capability no existing agent covers is an owner decision, not a hire' },
   { action: 'projects.list', title: 'List configured projects', description: 'List configured projects; no parameters' },
   { action: 'models.list', title: 'Show model preferences', description: 'Show default, favorite, and recent model preferences; no parameters' },
   { action: 'session.list', title: 'List sessions', description: 'List sessions; optional projectId or directory, limit (default 10), all, or withStatus' },
   { action: 'session.create', title: 'Create a session', description: 'Create a session in the current directory by default; prompt is optional' },
   { action: 'session.send', title: 'Send a prompt', description: 'Send a new prompt to sessionId; scope with projectId or directory' },
+  { action: 'form.list', title: 'List questions waiting on an answer', description: 'Forms a session is waiting on (a subagent question or a consent): optional sessionId and directory. A lead checks this instead of letting the owner answer a subagent' },
+  { action: 'session.form.reply', title: 'Answer a waiting question', description: 'Answer formId in sessionId with an answer object, so a lead can resolve a subagent question itself; if the decision truly needs the owner, say so in the room instead' },
   { action: 'session.fork', title: 'Fork a session', description: 'Fork sessionId; messageId selects the boundary; prompt is optional' },
   { action: 'session.status', title: 'Check session status', description: 'Check sessionId status; directory defaults to the current session' },
   { action: 'session.messages', title: 'Read session messages', description: 'Read text-only messages and current sessionStatus for sessionId; directory and limit 10 are defaults' },

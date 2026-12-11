@@ -45,6 +45,14 @@ import { IntegrationsPage } from '@/components/sections/integrations/Integration
 import { RoutingPage } from '@/components/sections/routing/RoutingPage';
 import { ExtensionsPage } from '@/components/sections/extensions/ExtensionsPage';
 import { EnginePage } from '@/components/sections/engine/EnginePage';
+import { ManageTeamsPage } from '@/components/sections/manage/ManageTeamsPage';
+import { ManageLibraryPage } from '@/components/sections/manage/ManageLibraryPage';
+import { ManageAiHrPage } from '@/components/sections/manage/ManageAiHrPage';
+import { ManageWorkflowsPage } from '@/components/sections/manage/ManageWorkflowsPage';
+import { ManageToolsPage } from '@/components/sections/manage/ManageToolsPage';
+import { ManageActorsPage } from '@/components/sections/manage/ManageActorsPage';
+import { ManageUsagePage } from '@/components/sections/manage/ManageUsagePage';
+import { ManageWorkspaceSettingsPage } from '@/components/sections/manage/ManageWorkspaceSettingsPage';
 import type { AlcodeSection } from '@/components/sections/alcode/types';
 import { AlcodePage } from '@/components/sections/alcode/AlcodePage';
 import { AboutSettings } from '@/components/sections/alcode/AboutSettings';
@@ -126,6 +134,15 @@ const pageOrder: SettingsPageSlug[] = [
   'engine',
   'usage',
   'about',
+  // 'manage' group — Agent Workspace management
+  'workspace-settings',
+  'teams',
+  'agent-library',
+  'ai-hr',
+  'workflows',
+  'tools',
+  'actors',
+  'workspace-usage',
   // 'projects' group — Workspace
   'projects',
   'remote-instances',
@@ -147,7 +164,7 @@ const pageOrder: SettingsPageSlug[] = [
   'skills.catalog',
 ];
 
-const NAV_GROUP_ORDER = ['general', 'projects', 'opencode', 'content'] as const;
+const NAV_GROUP_ORDER = ['general', 'projects', 'opencode', 'content', 'manage'] as const;
 
 function buildRuntimeContext(isDesktop: boolean, isMobile: boolean, routingAvailable: boolean, enterpriseMode: boolean, jevBlockedByEnterprise: boolean): SettingsRuntimeContext {
   const isVSCode = isVSCodeRuntime();
@@ -371,6 +388,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         return t('settings.page.extensions.title');
       case 'engine':
         return t('settings.page.engine.title');
+      case 'teams':
+        return t('settings.page.manageTeams.title');
+      case 'agent-library':
+        return t('settings.page.manageLibrary.title');
+      case 'ai-hr':
+        return t('settings.page.manageAiHr.title');
+      case 'workflows':
+        return t('settings.page.manageWorkflows.title');
+      case 'tools':
+        return t('settings.page.manageTools.title');
+      case 'actors':
+        return t('settings.page.manageActors.title');
+      case 'workspace-usage':
+        return t('settings.page.manageUsage.title');
+      case 'workspace-settings':
+        return t('settings.page.manageWorkspace.title');
       case 'appearance':
         return t('settings.page.appearance.title');
       case 'chat':
@@ -727,6 +760,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         return <ExtensionsPage />;
       case 'engine':
         return <EnginePage />;
+      case 'teams':
+        return <ManageTeamsPage />;
+      case 'agent-library':
+        return <ManageLibraryPage />;
+      case 'ai-hr':
+        return <ManageAiHrPage />;
+      case 'workflows':
+        return <ManageWorkflowsPage />;
+      case 'tools':
+        return <ManageToolsPage />;
+      case 'actors':
+        return <ManageActorsPage />;
+      case 'workspace-usage':
+        return <ManageUsagePage />;
+      case 'workspace-settings':
+        return <ManageWorkspaceSettingsPage />;
       case 'general':
       case 'appearance':
       case 'chat':

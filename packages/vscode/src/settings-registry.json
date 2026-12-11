@@ -549,6 +549,9 @@
     "defaultModel": {
       "scope": "profile"
     },
+    "workspaceSettings": {
+      "scope": "profile"
+    },
     "defaultVariant": {
       "scope": "profile"
     },

@@ -1,4 +1,4 @@
-import type { TeamHostClient } from "./spawn-members.ts"
+import type { TeamHostClient, TeamMemberStartRequest, TeamMemberStarter } from "./spawn-members.ts"
 
 type FakePromptBody = {
   readonly agent?: string
@@ -96,4 +96,33 @@ export function createFakeHostClient(options: FakeHostClientOptions = {}): {
 
 export function callArgs(call: FakeCall | undefined): Record<string, unknown> {
   return (call?.args ?? {}) as Record<string, unknown>
+}
+
+/**
+ * Test-only starter: exercises the same fake host surface the adapter used to
+ * call directly, so the workspace seam can be proven without a live engine.
+ */
+export function createFakeMemberStarter(fake: ReturnType<typeof createFakeHostClient>): TeamMemberStarter {
+  return async (request: TeamMemberStartRequest) => {
+    const created = await fake.client.session.create({
+      body: { parentID: request.parentSessionId, title: request.title },
+      query: { directory: request.directory },
+    })
+    if (created.error) {
+      throw created.error instanceof Error ? created.error : new Error(String(created.error))
+    }
+    const id = created.data?.id
+    if (!id) throw new Error("session creation returned no session id")
+    const promptBody: FakePromptBody = { parts: [{ type: "text", text: request.prompt }] }
+    if (request.agent !== undefined) promptBody.agent = request.agent
+    if (request.model !== undefined) {
+      promptBody.model = { providerID: request.model.providerID, modelID: request.model.modelID }
+    }
+    await fake.client.session.promptAsync({
+      path: { id },
+      body: promptBody,
+      query: { directory: request.directory },
+    })
+    return { sessionId: id }
+  }
 }

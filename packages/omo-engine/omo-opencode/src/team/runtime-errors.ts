@@ -1,5 +1,6 @@
 export type TeamRuntimeErrorCode =
   | "bounds_exceeded"
+  | "invalid_bounds"
   | "member_start_rejected"
   | "create_deadline_exceeded"
   | "invalid_delete_state"
