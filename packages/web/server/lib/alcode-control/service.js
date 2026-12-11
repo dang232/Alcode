@@ -4,7 +4,7 @@ import { OpenCode } from '@opencode/client';
 import { AlcodeControlError, asControlError } from './error.js';
 import { ALCODE_ALL_ACTIONS, OPENCHAMBER_ALL_ACTIONS, OPENCHAMBER_KNOWLEDGE_ACTIONS } from './actions.js';
 import { appendRoomEntry } from '../agent-workspace/room-store.js';
-import { buildRoomWakeText, mentionedRoomNames } from '../agent-workspace/room-fanout.js';
+import { buildRoomWakeText, mentionedRoomNames, resolveTeamVoice } from '../agent-workspace/room-fanout.js';
 import { writeScreenshot } from './screenshots.js';
 import { createProjectKnowledgeActions } from './project-knowledge.js';
 import { createPageAnswers, createRenderPageAction } from './render-page.js';
@@ -828,6 +828,10 @@ export const createAlcodeControlService = (dependencies) => {
           broadcastRoomEntry(teamRunId, entry, contextDirectory);
         }
         const delivery = [];
+        const settings = typeof readSettingsFromDiskMigrated === 'function'
+          ? await readSettingsFromDiskMigrated().catch(() => null)
+          : null;
+        const voice = resolveTeamVoice(settings?.workspaceSettings);
         const history = !duplicate && typeof roomStore.read === 'function' ? roomStore.read(teamRunId) ?? [] : [];
         let agentHops = 0;
         for (let index = history.length - 1; index >= 0 && history[index].authorKind === 'agent'; index -= 1) agentHops += 1;
@@ -851,7 +855,7 @@ export const createAlcodeControlService = (dependencies) => {
               : `[${entry.authorName}] ${text}`;
             await send('session.send', {
               sessionId: participant.sessionId,
-              prompt: buildRoomWakeText({ transcript, teamRunId }),
+              prompt: buildRoomWakeText({ transcript, teamRunId, voice }),
             }, contextDirectory, options.signal, sessionId ?? undefined);
             delivery.push({ sessionId: participant.sessionId, delivered: true });
           } catch (error) {

@@ -17,7 +17,7 @@ import { WORKSPACE_SESSION_ERROR_CODES } from './sessions.js';
 import { ULW_LEAD_AGENT, ULW_LEAD_ROLE, ensureWorkspaceAgents } from './workspace-agents.js';
 import { applyWorkspaceDefaults } from './workspace-defaults.js';
 import { appendRoomEntryForRun, findRunBySession, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
-import { deliverRoomEntry, buildRoomWakeText } from './room-fanout.js';
+import { deliverRoomEntry, buildRoomWakeText, resolveTeamVoice } from './room-fanout.js';
 
 const parseJsonBody = express.json({ limit: '2mb' });
 
@@ -232,6 +232,8 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
           return res.status(duplicate ? 200 : 201).json({ entry, duplicate });
         }
         const roster = readRunParticipants(stateDir, req.params.teamRunId) ?? [];
+        const settings = await readSettings().catch(() => null);
+        const voice = resolveTeamVoice(settings?.workspaceSettings);
         const history = readRoomEntries(stateDir, req.params.teamRunId);
         let agentHops = 0;
         for (let index = history.length - 1; index >= 0 && history[index].authorKind === 'agent'; index -= 1) agentHops += 1;
@@ -250,7 +252,7 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             promptSession({
               sessionId,
               delivery: mode,
-              text: buildRoomWakeText({ transcript: digest, teamRunId: req.params.teamRunId }),
+              text: buildRoomWakeText({ transcript: digest, teamRunId: req.params.teamRunId, voice }),
             }),
         });
         try {

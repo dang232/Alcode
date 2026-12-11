@@ -74,11 +74,26 @@ export const planRoomDelivery = ({ entry, participants, agentHops = 0 }) => {
 };
 
 /**
- * The wake text every room member receives. It names the room, asks for an
- * immediate short answer before the work continues, and keeps file inspection
- * on the native tools instead of shell Get-Content/cat.
+ * The team voice the owner picks: appended to every room wake, never to the
+ * agent's role prompt, so changing it applies on the next line instead of
+ * re-provisioning the roster. Mirrors the presets in workspacePreferences.ts.
  */
-export const buildRoomWakeText = ({ transcript, teamRunId }) => [
+export const TEAM_VOICE_PRESETS = Object.freeze({
+  default: '',
+  concise: 'Answer concisely: at most three sentences, no preamble, no restating the question.',
+  warm: 'Write in a warm, plain-spoken voice: short sentences, no jargon, name the person you answer.',
+  explanatory: 'Explain as you go: state what you are doing and why, and name the evidence behind each claim.',
+});
+
+export const resolveTeamVoice = (workspaceSettings) => {
+  const settings = workspaceSettings ?? {};
+  const custom = typeof settings.teamVoice === 'string' ? settings.teamVoice.trim() : '';
+  if (settings.teamVoicePreset === 'custom') return custom;
+  const preset = TEAM_VOICE_PRESETS[settings.teamVoicePreset];
+  return typeof preset === 'string' && preset.length > 0 ? preset : '';
+};
+
+export const buildRoomWakeText = ({ transcript, teamRunId, voice }) => [
   `Room transcript:\n${transcript}`,
   `Answer in the room with the alcode tool action room.post (teamRunId ${teamRunId}).`,
   'Answer the owner or the lead first, in one or two sentences, before you continue working; do not wait for the task to finish.',
@@ -87,6 +102,7 @@ export const buildRoomWakeText = ({ transcript, teamRunId }) => [
   'There is no Script API called tools.bash or tools.bash.run; call the shell tool directly.',
   'If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.',
   'If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.',
+  ...(typeof voice === 'string' && voice.length > 0 ? [`Team voice: ${voice}`] : []),
 ].join('\n\n');
 
 export const deliverRoomEntry = async ({ entry, participants, prompt, agentHops = 0 }) => {

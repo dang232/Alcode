@@ -217,6 +217,28 @@ export const ManageWorkspaceSettingsPage: React.FC<ManageWorkspaceSettingsPagePr
           </SettingsFieldRow>
         </SettingsSection>
 
+        <SettingsSection title={t('workspace.settings.voice')}>
+          <SettingsFieldRow label={t('workspace.settings.voicePreset')}>
+            <Select value={preferences.teamVoicePreset} onValueChange={(value) => update('teamVoicePreset', value as WorkspacePreferences['teamVoicePreset'])}>
+              <SelectTrigger className={SETTINGS_SELECT_TRIGGER_CLASS}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(['default', 'concise', 'warm', 'explanatory', 'custom'] as const).map((preset) => (
+                  <SelectItem key={preset} value={preset}>{t(`workspace.settings.voicePreset.${preset}`)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingsFieldRow>
+          <SettingsFieldRow label={t('workspace.settings.voiceCustom')}>
+            <Input
+              data-workspace-field="teamVoice"
+              value={preferences.teamVoice}
+              onChange={(event) => update('teamVoice', event.target.value)}
+              placeholder={t('workspace.settings.voiceHint')}
+              disabled={status === 'saving'}
+            />
+          </SettingsFieldRow>
+        </SettingsSection>
+
         <SettingsSection title={t('settings.manage.field.maxMembers')}>
           <SettingsFieldRow label={t('settings.manage.field.maxMembers')}>
             <Input type="number" min={1} value={preferences.maxParallelMembers} onChange={(event) => update('maxParallelMembers', Math.max(1, toNumber(event.target.value, 1)))} />

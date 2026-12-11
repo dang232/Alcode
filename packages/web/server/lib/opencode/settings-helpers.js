@@ -204,6 +204,8 @@ export const createSettingsHelpers = (dependencies) => {
     outputDirectory: z.string().trim().transform((value) => value.slice(0, 2000)),
   };
   const WORKSPACE_OUTPUT_FORMAT_SCHEMA = z.enum(['markdown', 'json', 'files']);
+  const WORKSPACE_VOICE_PRESET_SCHEMA = z.enum(['default', 'concise', 'warm', 'explanatory', 'custom']);
+  const WORKSPACE_VOICE_SCHEMA = z.string().trim().transform((value) => value.slice(0, 400));
   const WORKSPACE_TIER_MODEL_SCHEMA = z.string().trim().transform((value) => value.slice(0, 300));
   const WORKSPACE_INTEGER_SCHEMA = z.number().int().min(1).max(64);
   const WORKSPACE_NUMBER_SCHEMA = z.number().refine(Number.isFinite).min(0).max(Number.MAX_SAFE_INTEGER);
@@ -227,6 +229,10 @@ export const createSettingsHelpers = (dependencies) => {
     if (format.success) result.outputFormat = format.data;
     const notifications = WORKSPACE_BOOLEAN_SCHEMA.safeParse(value.notifications);
     if (notifications.success) result.notifications = notifications.data;
+    const voicePreset = WORKSPACE_VOICE_PRESET_SCHEMA.safeParse(value.teamVoicePreset);
+    if (voicePreset.success) result.teamVoicePreset = voicePreset.data;
+    const teamVoice = WORKSPACE_VOICE_SCHEMA.safeParse(value.teamVoice);
+    if (teamVoice.success && teamVoice.data.length > 0) result.teamVoice = teamVoice.data;
     const mcp = WORKSPACE_MCP_SCHEMA.safeParse(value.mcpServerNames);
     if (mcp.success) result.mcpServerNames = mcp.data;
     // Task-tier models ride inside workspaceSettings; a tier left empty stays

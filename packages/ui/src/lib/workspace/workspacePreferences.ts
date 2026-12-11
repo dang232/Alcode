@@ -19,6 +19,9 @@ export interface WorkspacePreferences {
   notifications: boolean;
   mcpServerNames: string[];
   modelTiers: { simple: string; mid: string; extreme: string };
+  /** How the team writes to the owner: a preset, or `custom` plus instructions. */
+  teamVoicePreset: 'default' | 'concise' | 'warm' | 'explanatory' | 'custom';
+  teamVoice: string;
 }
 
 export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = Object.freeze({
@@ -38,6 +41,8 @@ export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = Object.freeze
   notifications: true,
   mcpServerNames: [],
   modelTiers: { simple: '', mid: '', extreme: '' },
+  teamVoicePreset: 'default',
+  teamVoice: '',
 });
 
 const boundedText = (max: number) => z.string().trim().transform((value) => value.slice(0, max));
@@ -66,6 +71,8 @@ const workspacePreferencesSchema = z.object({
   notifications: z.boolean().catch(DEFAULT_WORKSPACE_PREFERENCES.notifications),
   mcpServerNames: z.array(z.string().trim()).transform((entries) => [...entries.filter(Boolean)].slice(0, 64)).catch(DEFAULT_WORKSPACE_PREFERENCES.mcpServerNames),
   modelTiers: modelTiersSchema,
+  teamVoicePreset: z.enum(['default', 'concise', 'warm', 'explanatory', 'custom']).catch(DEFAULT_WORKSPACE_PREFERENCES.teamVoicePreset),
+  teamVoice: boundedText(400).catch(DEFAULT_WORKSPACE_PREFERENCES.teamVoice),
 }).partial();
 
 export type WorkspacePreferencesInput = z.input<typeof workspacePreferencesSchema>;

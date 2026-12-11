@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ROOM_DELIVERY_MODES, buildRoomWakeText, deliverRoomEntry, planRoomDelivery } from './room-fanout.js';
+import { ROOM_DELIVERY_MODES, buildRoomWakeText, deliverRoomEntry, planRoomDelivery, resolveTeamVoice } from './room-fanout.js';
 
 const PARTICIPANTS = [
   { name: 'team-lead', sessionId: 'ses_lead', busy: true },
@@ -21,10 +21,20 @@ describe('room fan-out', () => {
     const text = buildRoomWakeText({
       transcript: '[owner] status?',
       teamRunId: 'run-1',
+      voice: 'Answer concisely: at most three sentences.',
     });
     expect(text).toContain('room.post (teamRunId run-1)');
     expect(text).toContain('before you continue working');
     expect(text).toContain('read, glob and grep tools');
+    expect(text).toContain('Team voice: Answer concisely');
+  });
+
+  test('the owner voice comes from the preset, or the custom text, and nothing else', () => {
+    expect(resolveTeamVoice({ teamVoicePreset: 'concise' })).toContain('at most three sentences');
+    expect(resolveTeamVoice({ teamVoicePreset: 'custom', teamVoice: '  call me dang  ' })).toBe('call me dang');
+    expect(resolveTeamVoice({ teamVoicePreset: 'custom', teamVoice: '' })).toBe('');
+    expect(resolveTeamVoice({})).toBe('');
+    expect(resolveTeamVoice({ teamVoicePreset: 'default' })).toBe('');
   });
 
   test('an addressed message goes only to its target', () => {
