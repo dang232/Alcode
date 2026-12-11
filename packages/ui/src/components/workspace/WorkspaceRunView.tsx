@@ -43,7 +43,7 @@ import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/ev
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
 import { postWorkspaceRoomEntry, fetchWorkspaceRoom } from '@/lib/workspace/workspaceRoomApi';
-import { collapseRoomRows, splitMentions } from '@/lib/workspace/roomRows';
+import { collapseRoomRows, extractFilePaths, looksLikeMarkdown, splitMentions } from '@/lib/workspace/roomRows';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -54,6 +54,7 @@ import { useAllAgentColors } from '@/hooks/useAgentColors';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useUIStore } from '@/stores/useUIStore';
 import { WorkspaceStatusStrip } from './WorkspaceStatusStrip';
+import { SimpleMarkdownRenderer } from '@/components/chat/MarkdownRenderer';
 
 // The DAG panel and the subagent list pull the diff/prose renderers. Keep them
 // out of this surface's eager graph; the run view only mounts them when the
@@ -752,13 +753,22 @@ const RoomAvatar: React.FC<{ name: string; size?: 'sm' | 'md' }> = ({ name, size
  * coloured initial + coloured name, matching the member strip above the log.
  * Text outside a mention stays plain, including names the run does not know.
  */
-const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[] }> = ({ text, participants }) => {
+const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[]; directory: string }> = ({ text, participants, directory }) => {
   const getAgentColor = useAllAgentColors();
   const parts = React.useMemo(
     () => splitMentions(text, participants.map((participant) => participant.name)),
     [participants, text],
   );
-  return (
+  const files = React.useMemo(() => extractFilePaths(text), [text]);
+  const markdown = looksLikeMarkdown(text);
+  const body = markdown ? (
+    <SimpleMarkdownRenderer
+      content={text}
+      variant="assistant"
+      className="room-markdown typography-ui"
+      fallbackContent={<span className="whitespace-pre-wrap">{text}</span>}
+    />
+  ) : (
     <>
       {parts.map((part, index) => {
         if (part.kind === 'text') return <React.Fragment key={index}>{part.text}</React.Fragment>;
@@ -770,6 +780,27 @@ const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[] 
           </span>
         );
       })}
+    </>
+  );
+  return (
+    <>
+      {body}
+      {files.length > 0 ? (
+        <div className="mt-1.5 flex flex-wrap gap-1" data-room-files="">
+          {files.map((path) => (
+            <button
+              key={path}
+              type="button"
+              onClick={() => useUIStore.getState().openContextFile(directory, path, { preview: true })}
+              className="inline-flex max-w-full items-center gap-1 rounded border border-border/60 bg-[var(--surface-base)] px-1.5 py-0.5 typography-micro text-muted-foreground hover:text-foreground"
+              title={path}
+            >
+              <Icon name="file-text" className="size-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{path}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 };
@@ -1046,7 +1077,7 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
                 )}
                 dir="auto"
               >
-                <RoomMessageText text={entry.text} participants={participants} />
+                <RoomMessageText text={entry.text} participants={participants} directory={directory} />
               </div>
             </div>
             );

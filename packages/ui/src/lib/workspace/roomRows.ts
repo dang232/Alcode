@@ -10,6 +10,34 @@ export type RoomMentionPart =
   | { kind: 'mention'; name: string };
 
 /**
+ * A room line carrying markdown structures (fences, tables, headings, lists)
+ * must go through the real renderer so an architect's mermaid diagram and
+ * tables are drawn instead of shown as punctuation.
+ */
+export const looksLikeMarkdown = (text: string): boolean =>
+  /```/.test(text)
+  || /(^|\n)\s*\|.*\|/.test(text)
+  || /(^|\n)\s{0,3}#{1,3}\s+\S/.test(text)
+  || /(^|\n)\s*[-*]\s+\S/.test(text)
+  || /\*\*[^*\n]+\*\*/.test(text);
+
+const FILE_EXTENSIONS = 'md|log|txt|json|jsonl|ya?ml|toml|csv|ts|tsx|js|jsx|mjs|py|rs|go|java|cs|cpp|c|h|sh|ps1|exe|dll|sql|html|css';
+const FILE_PATH_RE = new RegExp(`(?:^|[\\s(\`'"\\[])([A-Za-z]:[\\\\/][^\\s\`'")]+|(?:[\\w.-]+[\\\\/])*[\\w.-]+\\.(?:${FILE_EXTENSIONS}))(?::\\d+)?`, 'g');
+
+/** Paths a room line cites, so the owner can open the artefact an agent names. */
+export const extractFilePaths = (text: string): string[] => {
+  const found: string[] = [];
+  for (const match of text.matchAll(FILE_PATH_RE)) {
+    const path = match[1]?.replace(/[),.;]+$/, '');
+    if (!path || path.length < 3) continue;
+    if (/^https?:/.test(path)) continue;
+    if (!found.includes(path)) found.push(path);
+    if (found.length === 8) break;
+  }
+  return found;
+};
+
+/**
  * Splits a room line into plain runs and `@name` mentions, longest name first
  * so `@workspace-software-team-lead` never degrades to `@workspace`. The caller
  * renders a mention with the agent's own colour and avatar; only names in
