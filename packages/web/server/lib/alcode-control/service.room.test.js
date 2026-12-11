@@ -38,6 +38,28 @@ describe('room.post action', () => {
     expect(typeof appended[0].entry.messageId).toBe('string');
   });
 
+  test('a new agent line is broadcast to the open windows, and a duplicate is not', async () => {
+    const broadcast = [];
+    const service = createAlcodeControlService({
+      readSettingsFromDiskMigrated: async () => ({}),
+      sanitizeProjects: (value) => value,
+      buildOpenCodeUrl: () => 'http://localhost',
+      getOpenCodeAuthHeaders: () => ({}),
+      waitForOpenCodeReady: async () => {},
+      sessionService: {},
+      scheduledTaskService: {},
+      broadcastRoomEntry: (teamRunId, entry) => broadcast.push({ teamRunId, messageId: entry.messageId }),
+      roomStore: {
+        append: (teamRunId, entry) => ({ entry, duplicate: entry.text === 'again' }),
+        read: () => [],
+      },
+    });
+    await service.execute('room.post', { teamRunId: 'run-1', text: 'live line' }, '/repo', { contextSessionId: 'ses_arch' });
+    await service.execute('room.post', { teamRunId: 'run-1', text: 'again' }, '/repo', { contextSessionId: 'ses_arch' });
+    expect(broadcast).toHaveLength(1);
+    expect(broadcast[0].teamRunId).toBe('run-1');
+  });
+
   test('an addressed post carries the participant name', async () => {
     const appended = [];
     const service = makeService({

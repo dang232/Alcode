@@ -1999,6 +1999,10 @@ const alcodeControlService = createAlcodeControlService({
     read: (teamRunId, options) => readRoomEntries(path.join(ALCODE_DATA_DIR, 'agent-workspace'), teamRunId, options),
     readParticipants: (teamRunId) => readRunParticipants(path.join(ALCODE_DATA_DIR, 'agent-workspace'), teamRunId) ?? [],
   },
+  broadcastRoomEntry: (teamRunId, entry) => broadcastAlcodeUiEvent({
+    type: 'alcode:workspace.room.updated',
+    properties: { teamRunId, entry },
+  }),
   readSettingsFromDiskMigrated,
   sanitizeProjects,
   buildOpenCodeUrl,
