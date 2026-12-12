@@ -54,6 +54,7 @@ import { useAllAgentColors } from '@/hooks/useAgentColors';
 import { pathForDroppedFile } from '@/lib/desktop';
 import { selectSkillsForDirectory, useSkillsStore } from '@/stores/useSkillsStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { opencodeClient } from '@/lib/opencode/client';
 import { useUIStore } from '@/stores/useUIStore';
 import { WorkspaceStatusStrip } from './WorkspaceStatusStrip';
 import { SimpleMarkdownRenderer } from '@/components/chat/MarkdownRenderer';
@@ -136,8 +137,21 @@ const defaultLoad: WorkspaceRunViewLoader = ({ teamRunId, directory, anchorSessi
   fetchWorkspaceRunView(teamRunId, directory, anchorSessionId, { signal });
 
 const openChildSession = (sessionId: string, directory: string): void => {
-  useSessionUIStore.getState().setCurrentSession(sessionId, directory);
-  useUIStore.getState().closeMainSurfaces();
+  // The engine's session record owns its directory; the run's directory can be
+  // written with other separators, and a chat opened under the wrong one shows
+  // an empty transcript that never connects. Resolve it first, fall back to the
+  // run's directory only when the lookup fails.
+  void opencodeClient
+    .getSession(sessionId, directory)
+    .then((session) => {
+      const realDirectory = (session as { directory?: string | null }).directory ?? directory;
+      useSessionUIStore.getState().setCurrentSession(sessionId, realDirectory);
+      useUIStore.getState().closeMainSurfaces();
+    })
+    .catch(() => {
+      useSessionUIStore.getState().setCurrentSession(sessionId, directory);
+      useUIStore.getState().closeMainSurfaces();
+    });
 };
 
 /** Production surface: reads the open run from the UI store. */
