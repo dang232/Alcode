@@ -102,3 +102,35 @@ export const collapseRoomRows = (rows: RoomRow[]): RoomRow[] => {
   }
   return kept;
 };
+
+/** The shape of one live room frame as the store holds it. */
+export interface RoomLiveFrameLike {
+  teamRunId: string;
+  messageId: string;
+  authorKind: 'user' | 'agent';
+}
+
+/**
+ * Acknowledge every agent frame the panel merged from the live slice, once per
+ * message: the installed app writes its own evidence that a member's line
+ * arrived without a reload. Returns the ids acknowledged on this pass so a
+ * caller can log or assert them.
+ */
+export const ackMergedAgentFrames = (input: {
+  frames: RoomLiveFrameLike[];
+  teamRunId: string;
+  seen: Set<string>;
+  ack: (frame: { teamRunId: string; messageId: string }) => void;
+}): string[] => {
+  const acknowledged: string[] = [];
+  for (const frame of input.frames) {
+    if (frame.teamRunId !== input.teamRunId) continue;
+    if (frame.authorKind !== 'agent') continue;
+    if (typeof frame.messageId !== 'string' || frame.messageId.length === 0) continue;
+    if (input.seen.has(frame.messageId)) continue;
+    input.seen.add(frame.messageId);
+    input.ack({ teamRunId: frame.teamRunId, messageId: frame.messageId });
+    acknowledged.push(frame.messageId);
+  }
+  return acknowledged;
+};

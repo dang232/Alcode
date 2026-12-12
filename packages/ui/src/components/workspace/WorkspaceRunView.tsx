@@ -43,7 +43,7 @@ import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/ev
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
 import { postWorkspaceRoomEntry, fetchWorkspaceRoom, ackWorkspaceRoomLive } from '@/lib/workspace/workspaceRoomApi';
-import { collapseRoomRows, extractFilePaths, looksLikeMarkdown, splitMentions, toRoomReferencePath } from '@/lib/workspace/roomRows';
+import { ackMergedAgentFrames, collapseRoomRows, extractFilePaths, looksLikeMarkdown, splitMentions, toRoomReferencePath } from '@/lib/workspace/roomRows';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -912,16 +912,16 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   // installed app itself records that the line arrived without a reload.
   const acknowledgedLive = React.useRef<Set<string>>(new Set());
   React.useEffect(() => {
-    const frames = Object.values(liveRoom ?? {}).filter(
-      (entry) => entry.teamRunId === teamRunId && entry.authorKind === 'agent' && typeof entry.messageId === 'string',
-    );
-    for (const frame of frames) {
-      if (acknowledgedLive.current.has(frame.messageId)) continue;
-      acknowledgedLive.current.add(frame.messageId);
-      // Diagnostic only: the line is already on screen, and a failed write must
-      // not turn a delivered line into an error banner.
-      void ackWorkspaceRoomLive({ teamRunId, messageId: frame.messageId }).catch(() => undefined);
-    }
+    ackMergedAgentFrames({
+      frames: Object.values(liveRoom ?? {}),
+      teamRunId,
+      seen: acknowledgedLive.current,
+      ack: ({ teamRunId: runId, messageId }) => {
+        // Diagnostic only: the line is already on screen, and a failed write
+        // must not turn a delivered line into an error banner.
+        void ackWorkspaceRoomLive({ teamRunId: runId, messageId }).catch(() => undefined);
+      },
+    });
   }, [liveRoom, teamRunId]);
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
