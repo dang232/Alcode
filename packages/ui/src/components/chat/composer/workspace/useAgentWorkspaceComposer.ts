@@ -12,6 +12,7 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 
 export type AgentWorkspaceComposerStart = (input: AgentWorkspaceStartInput) => Promise<AgentWorkspaceStartResult>;
 export type AgentWorkspaceTeamsLoader = (directory: string) => Promise<AgentWorkspaceTeamOption[]>;
@@ -178,6 +179,7 @@ export function useAgentWorkspaceComposer(input: {
         teamRunId: result.teamRunId,
         anchorSessionId: result.anchorSessionId ?? null,
         directory: project.path,
+        returnSessionId: useSessionUIStore.getState().currentSessionId,
       });
       return result;
     } catch (error) {

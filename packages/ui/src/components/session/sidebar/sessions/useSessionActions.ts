@@ -87,6 +87,7 @@ export const useSessionActions = (args: Args) => {
             teamRunId: anchor.teamRunId,
             anchorSessionId: sessionId,
             directory: sessionDirectory ?? session.directory,
+            returnSessionId: useSessionUIStore.getState().currentSessionId,
           });
         })
         .catch(() => {

@@ -5,6 +5,24 @@ export interface RoomRow {
   at: number;
 }
 
+/**
+ * A file the owner attached, expressed the way a room line can carry it: the
+ * run-relative path when it sits inside the run, forward slashes so agents on
+ * any shell can read it, and the absolute path otherwise.
+ */
+export const toRoomReferencePath = (directory: string, absolutePath: string): string => {
+  const normalize = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '');
+  const root = normalize(directory);
+  const target = normalize(absolutePath);
+  if (root.length > 0) {
+    const lowerRoot = root.toLowerCase();
+    const lowerTarget = target.toLowerCase();
+    if (lowerTarget === lowerRoot) return target.split('/').pop() ?? target;
+    if (lowerTarget.startsWith(`${lowerRoot}/`)) return target.slice(root.length + 1);
+  }
+  return target;
+};
+
 export type RoomMentionPart =
   | { kind: 'text'; text: string }
   | { kind: 'mention'; name: string };

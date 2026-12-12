@@ -43,7 +43,7 @@ import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/ev
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
 import { postWorkspaceRoomEntry, fetchWorkspaceRoom } from '@/lib/workspace/workspaceRoomApi';
-import { collapseRoomRows, extractFilePaths, looksLikeMarkdown, splitMentions } from '@/lib/workspace/roomRows';
+import { collapseRoomRows, extractFilePaths, looksLikeMarkdown, splitMentions, toRoomReferencePath } from '@/lib/workspace/roomRows';
 import {
   decideWorkspaceApproval,
   type WorkspaceApprovalDecision,
@@ -51,6 +51,8 @@ import {
 } from '@/lib/workspace/workspaceApprovalApi';
 import { useDirectorySync } from '@/sync/sync-context';
 import { useAllAgentColors } from '@/hooks/useAgentColors';
+import { pathForDroppedFile } from '@/lib/desktop';
+import { selectSkillsForDirectory, useSkillsStore } from '@/stores/useSkillsStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useUIStore } from '@/stores/useUIStore';
 import { WorkspaceStatusStrip } from './WorkspaceStatusStrip';
@@ -427,7 +429,13 @@ export function WorkspaceRunViewBody({
             className="shrink-0"
             aria-label={t('header.mainSurface.backToChat')}
             title={t('header.mainSurface.backToChat')}
-            onClick={() => useUIStore.getState().closeMainSurfaces()}
+            onClick={() => {
+              const view = useUIStore.getState().workspaceRunView;
+              useUIStore.getState().closeWorkspaceRun();
+              // Back must land on the chat the owner came from, not on the
+              // run's anchor session inside the workspace surface.
+              useSessionUIStore.getState().setCurrentSession(view?.returnSessionId ?? null, view?.directory ?? null);
+            }}
           >
             <Icon name="arrow-left" className="size-[18px]" aria-hidden="true" />
           </Button>
@@ -748,6 +756,49 @@ const RoomAvatar: React.FC<{ name: string; size?: 'sm' | 'md' }> = ({ name, size
   );
 };
 
+const MENTION_SKIP_SELECTOR = 'pre, code, a, [data-room-mention]';
+
+/**
+ * Colours and bolds `@name` inside rendered markdown, where the text is not
+ * ours to split at render time. Walks text nodes only, leaves code and links
+ * alone, and never wraps the same run twice.
+ */
+const decorateMentions = (
+  root: HTMLElement | null,
+  names: string[],
+  colorFor: (name: string) => string,
+): void => {
+  if (root === null || names.length === 0) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement?.closest(MENTION_SKIP_SELECTOR) === null
+      ? NodeFilter.FILTER_ACCEPT
+      : NodeFilter.FILTER_REJECT),
+  });
+  const targets: Text[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.nodeValue !== null && node.nodeValue.includes('@')) targets.push(node as Text);
+  }
+  for (const node of targets) {
+    const value = node.nodeValue ?? '';
+    const parts = splitMentions(value, names);
+    if (parts.every((part) => part.kind === 'text')) continue;
+    const fragment = document.createDocumentFragment();
+    for (const part of parts) {
+      if (part.kind === 'text') {
+        fragment.append(document.createTextNode(part.text));
+        continue;
+      }
+      const span = document.createElement('span');
+      span.dataset.roomMention = part.name;
+      span.style.color = colorFor(part.name);
+      span.style.fontWeight = '600';
+      span.textContent = `@${part.name}`;
+      fragment.append(span);
+    }
+    node.replaceWith(fragment);
+  }
+};
+
 /**
  * A room line with its `@name` mentions rendered as the member's own chip:
  * coloured initial + coloured name, matching the member strip above the log.
@@ -761,13 +812,20 @@ const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[];
   );
   const files = React.useMemo(() => extractFilePaths(text), [text]);
   const markdown = looksLikeMarkdown(text);
+  const markdownRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (!markdown) return;
+    decorateMentions(markdownRef.current, participants.map((participant) => participant.name), (name) => getAgentColor(name).color);
+  }, [getAgentColor, markdown, participants, text]);
   const body = markdown ? (
-    <SimpleMarkdownRenderer
-      content={text}
-      variant="assistant"
-      className="room-markdown typography-ui"
-      fallbackContent={<span className="whitespace-pre-wrap">{text}</span>}
-    />
+    <div ref={markdownRef}>
+      <SimpleMarkdownRenderer
+        content={text}
+        variant="assistant"
+        className="room-markdown typography-ui"
+        fallbackContent={<span className="whitespace-pre-wrap">{text}</span>}
+      />
+    </div>
   ) : (
     <>
       {parts.map((part, index) => {
@@ -776,7 +834,7 @@ const RoomMessageText: React.FC<{ text: string; participants: RoomParticipant[];
         return (
           <span key={index} className="inline-flex items-center gap-1 whitespace-nowrap align-baseline" data-room-mention={part.name}>
             <RoomAvatar name={part.name} size="sm" />
-            <span style={{ color }}>@{part.name}</span>
+            <span className="font-semibold" style={{ color }}>@{part.name}</span>
           </span>
         );
       })}
@@ -842,6 +900,27 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
   const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const overlayRef = React.useRef<HTMLDivElement | null>(null);
   const getComposerColor = useAllAgentColors();
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [skillMenuOpen, setSkillMenuOpen] = React.useState(false);
+  const skills = useSkillsStore(React.useCallback((state) => selectSkillsForDirectory(state, directory), [directory]));
+  React.useEffect(() => {
+    void useSkillsStore.getState().loadSkills(directory);
+  }, [directory]);
+  const attachFiles = (files: FileList | null) => {
+    if (files === null || files.length === 0) return;
+    const references: string[] = [];
+    for (const file of Array.from(files).slice(0, 5)) {
+      const absolute = pathForDroppedFile(file);
+      references.push(`\`${absolute === null ? file.name : toRoomReferencePath(directory, absolute)}\``);
+    }
+    setText((value) => `${value}${value.length > 0 && !value.endsWith(' ') ? ' ' : ''}${references.join(' ')} `);
+    inputRef.current?.focus();
+  };
+  const insertSkill = (name: string) => {
+    setText((value) => `${value}${value.length > 0 && !value.endsWith(' ') ? ' ' : ''}Use the skill "${name}". `);
+    setSkillMenuOpen(false);
+    inputRef.current?.focus();
+  };
   const composerParts = React.useMemo(
     () => splitMentions(text, participants.map((participant) => participant.name)),
     [participants, text],
@@ -1111,7 +1190,42 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           ))}
         </div>
       ) : null}
-      <div className="mx-auto flex w-full max-w-[900px] shrink-0 items-end gap-2 px-3 pt-1">
+      <div className="mx-auto flex w-full max-w-[900px] shrink-0 items-end gap-1.5 px-3 pt-1">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(event) => {
+            attachFiles(event.target.files);
+            event.target.value = '';
+          }}
+          data-workspace-room-attach-input=""
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="size-8 shrink-0 p-0"
+          aria-label={t('workspace.chat.attachFile')}
+          title={t('workspace.chat.attachFile')}
+          onClick={() => fileInputRef.current?.click()}
+          disabled={sending}
+          data-workspace-room-attach=""
+        >
+          <Icon name="attachment-2" className="size-4" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="size-8 shrink-0 p-0"
+          aria-label={t('workspace.chat.useSkill')}
+          title={t('workspace.chat.useSkill')}
+          onClick={() => setSkillMenuOpen((open) => !open)}
+          disabled={sending}
+          data-workspace-room-skill=""
+        >
+          <Icon name="sparkling" className="size-4" aria-hidden="true" />
+        </Button>
         <div className="relative min-w-0 flex-1 rounded-md bg-[var(--surface-base)]">
           {/* The textarea's own glyphs are transparent; this mirror paints the
               same text with `@name` in its agent's colour. Same font, padding
@@ -1184,10 +1298,37 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
           data-workspace-team-chat-input=""
         />
         </div>
-        <Button size="sm" onClick={() => void submit()} disabled={sending || participants.length === 0 || text.trim().length === 0}>
-          {t('workspace.chat.steerSend')}
+        <Button
+          size="sm"
+          className="size-8 shrink-0 p-0"
+          aria-label={t('workspace.chat.steerSend')}
+          title={t('workspace.chat.steerSend')}
+          onClick={() => void submit()}
+          disabled={sending || participants.length === 0 || text.trim().length === 0}
+          data-workspace-room-send=""
+        >
+          <Icon name="send-plane-2" className="size-4" aria-hidden="true" />
         </Button>
       </div>
+      {skillMenuOpen ? (
+        <div className="mx-auto w-full max-w-[900px] shrink-0 px-3" data-workspace-room-skill-menu="">
+          <div className="max-h-56 overflow-y-auto rounded-md border border-border/60 bg-[var(--surface-base)] p-1">
+            {skills.length === 0 ? (
+              <p className="px-2 py-1.5 typography-micro text-muted-foreground">{t('workspace.chat.noSkills')}</p>
+            ) : skills.map((skill) => (
+              <button
+                key={skill.name}
+                type="button"
+                onClick={() => insertSkill(skill.name)}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start typography-micro text-foreground hover:bg-[var(--surface-elevated)]"
+              >
+                <Icon name="sparkling" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="truncate">{skill.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <p
         className="mx-auto flex min-h-6 w-full max-w-[900px] shrink-0 items-center gap-2 truncate px-3 pb-1.5 typography-micro text-[var(--status-error)]"
         title={sendError ?? undefined}
@@ -1307,40 +1448,33 @@ const SessionLink: React.FC<{ sessionId: string | null; onOpen: (sessionId: stri
 
 const AgentCard: React.FC<{ agent: WorkspaceRunViewAgent; onOpen: (sessionId: string) => void }> = ({ agent, onOpen }) => {
   const { t } = useI18n();
+  const getColor = useAllAgentColors();
+  const isLead = agent.kind === 'team-lead';
   const model = agent.model === null
     ? null
     : `${agent.model.providerID}/${agent.model.modelID}${agent.model.variant ? ` · ${agent.model.variant}` : ''}`;
   return (
-    <article className="min-w-0 rounded-md border border-border bg-[var(--surface-elevated)] px-2.5 py-2" data-workspace-agent-kind={agent.kind}>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <Icon name={agent.kind === 'team-lead' ? 'team' : 'ai-agent'} className="size-3.5 text-[var(--primary-base)]" aria-hidden="true" />
-        <span dir="auto" className="min-w-0 flex-1 truncate typography-ui font-semibold text-foreground">{agent.name}</span>
-        <StatusPill labelKey={workspaceActorKindKey(agent.kind)} />
+    <article className="min-w-0 rounded-lg border border-border/60 bg-[var(--surface-elevated)] px-3 py-2.5" data-workspace-agent-kind={agent.kind}>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <RoomAvatar name={agent.name} />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span dir="auto" className="min-w-0 truncate typography-ui font-semibold" style={{ color: getColor(agent.name).color }}>
+              {agent.name}
+            </span>
+            <span className="shrink-0 typography-micro text-muted-foreground">{t(workspaceActorKindKey(agent.kind))}</span>
+          </div>
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 typography-micro text-muted-foreground">
+            {model !== null ? <span className="min-w-0 truncate" title={model}>{model}</span> : null}
+            {!isLead && agent.taskId !== null ? <span className="shrink-0">{t('workspace.agents.task')} {agent.taskId}</span> : null}
+          </div>
+        </div>
         <StatusPill
           labelKey={workspaceActorStatusKey(agent.status)}
           tone={agent.status === 'completed' ? 'success' : agent.status === 'failed' ? 'error' : 'muted'}
         />
+        <SessionLink sessionId={agent.sessionId} onOpen={onOpen} />
       </div>
-      <dl className="mt-1 grid gap-x-3 gap-y-1 typography-micro sm:grid-cols-2">
-        <div className="flex min-w-0 gap-1">
-          <dt className="shrink-0 text-muted-foreground">{t('workspace.agents.model')}</dt>
-          <dd className="min-w-0 truncate text-foreground">{model ?? t('workspace.agents.noModel')}</dd>
-        </div>
-        <div className="flex min-w-0 gap-1">
-          <dt className="shrink-0 text-muted-foreground">{t('workspace.agents.task')}</dt>
-          <dd className="min-w-0 truncate text-foreground">{agent.taskId ?? t('workspace.common.none')}</dd>
-        </div>
-        <div className="flex min-w-0 gap-1">
-          <dt className="shrink-0 text-muted-foreground">{t('workspace.agents.snapshot')}</dt>
-          <dd className="min-w-0 truncate text-foreground">{agent.definitionSnapshotId ?? t('workspace.common.none')}</dd>
-        </div>
-        <div className="flex min-w-0 items-center gap-1">
-          <dt className="shrink-0 text-muted-foreground">{t('workspace.agents.session')}</dt>
-          <dd className="min-w-0 truncate">
-            <SessionLink sessionId={agent.sessionId} onOpen={onOpen} />
-          </dd>
-        </div>
-      </dl>
     </article>
   );
 };

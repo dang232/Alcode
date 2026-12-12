@@ -853,7 +853,7 @@ interface UIStore {
   /** Key of the multi-run whose overview replaces the chat area, if open. */
   runOverviewKey: string | null;
   /** The Agent Workspace run whose live surface fills the main area. */
-  workspaceRunView: { teamRunId: string; anchorSessionId: string | null; directory: string } | null;
+  workspaceRunView: { teamRunId: string; anchorSessionId: string | null; directory: string; returnSessionId?: string | null } | null;
   /** One-shot request for the composer to enter parallel mode; the composer consumes it. */
   parallelComposerRequest: { id: number; prompt: string } | null;
   /** One-shot request for the composer to enter Agent Workspace mode; the composer consumes it. */
@@ -1381,7 +1381,7 @@ interface UIStore {
   setGitChangesViewMode: (mode: 'flat' | 'tree') => void;
   setToolJsonViewMode: (mode: 'summary' | 'formatted' | 'raw') => void;
   setRunOverviewKey: (runKey: string | null) => void;
-  openWorkspaceRun: (input: { teamRunId: string; anchorSessionId: string | null; directory: string }) => void;
+  openWorkspaceRun: (input: { teamRunId: string; anchorSessionId: string | null; directory: string; returnSessionId?: string | null }) => void;
   closeWorkspaceRun: () => void;
   setTimelineDialogOpen: (open: boolean) => void;
   setPromptNavigatorPanelOpen: (open: boolean) => void;

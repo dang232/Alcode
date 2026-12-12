@@ -101,6 +101,7 @@ export const buildRoomWakeText = ({ transcript, teamRunId, voice }) => [
   'Before you start, read team.roster and map the task to its lanes; if an area has no owner and an existing specialist covers it, hire that one with team.hire. A capability no existing agent covers is the owner\'s decision, never an invented hire.',
   'Use the read, glob and grep tools to inspect files, and the shell tool for commands that need a terminal.',
   'There is no Script API called tools.bash or tools.bash.run; call the shell tool directly.',
+  'When the owner names a skill, call the skill tool with that skill name before you answer.',
   'If the line reports a blocker, an impossible path, or a scope change, update your task list to the new plan first and state the change in your reply.',
   'If a subagent is waiting on a question, call the alcode tool with action form.list and answer it with action session.form.reply; bring a decision to the owner in the room only when you genuinely cannot make it.',
   ...(typeof voice === 'string' && voice.length > 0 ? [`Team voice: ${voice}`] : []),
