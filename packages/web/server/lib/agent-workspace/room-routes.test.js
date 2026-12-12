@@ -149,4 +149,27 @@ describe('workspace room routes', () => {
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0])).toMatchObject({ teamRunId: RUN, messageId: 'a1', author: 'architect' });
   });
+
+  test('a live frame merged by a panel is acknowledged exactly once', async () => {
+    const app = makeApp();
+    const first = await request(app)
+      .post(`/api/agent-workspace/runs/${RUN}/room/ack`)
+      .send({ messageId: 'live-1' });
+    const retry = await request(app)
+      .post(`/api/agent-workspace/runs/${RUN}/room/ack`)
+      .send({ messageId: 'live-1' });
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ ok: true, duplicate: false });
+    expect(retry.body).toEqual({ ok: true, duplicate: true });
+    const lines = fs
+      .readFileSync(path.join(app.locals.stateDir, 'room-live.log'), 'utf8')
+      .trim()
+      .split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ teamRunId: RUN, messageId: 'live-1' });
+    const missing = await request(app)
+      .post(`/api/agent-workspace/runs/${RUN}/room/ack`)
+      .send({ messageId: '   ' });
+    expect(missing.status).toBe(400);
+  });
 });

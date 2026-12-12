@@ -22,6 +22,14 @@ import { deliverRoomEntry, buildRoomWakeText, resolveTeamVoice } from './room-fa
 // Per run, the last agent line whose automatic panel fetch was receipted.
 const lastLoggedAgentLine = new Map();
 
+// Per run+message, the live frames a panel has already applied. A frame the
+// panel merged from `workspace.room.updated` is acknowledged back, so the
+// "appears without a manual reload" claim has its own action log instead of
+// being inferred from a fetch.
+const acknowledgedLiveLines = new Set();
+
+const roomAckSchema = z.object({ messageId: z.string().trim().min(1).max(200) });
+
 const parseJsonBody = express.json({ limit: '2mb' });
 
 /** Retry idempotency: intentId -> the anchor its first attempt created. In
@@ -232,6 +240,25 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
       } catch (error) {
         return respondWithError(res, error);
       }
+    });
+
+    app.post('/api/agent-workspace/runs/:teamRunId/room/ack', parseJsonBody, (req, res) => {
+      const parsed = roomAckSchema.safeParse(req.body ?? {});
+      if (!parsed.success) return res.status(400).json({ error: 'messageId is required' });
+      const teamRunId = String(req.params.teamRunId ?? '');
+      const key = `${teamRunId}:${parsed.data.messageId}`;
+      if (acknowledgedLiveLines.has(key)) return res.json({ ok: true, duplicate: true });
+      acknowledgedLiveLines.add(key);
+      try {
+        appendFileSync(
+          path.join(stateDir, 'room-live.log'),
+          `${JSON.stringify({ at: Date.now(), teamRunId, messageId: parsed.data.messageId })}\n`,
+          'utf8',
+        );
+      } catch {
+        // The acknowledgement is diagnostic; a failed write must not fail the call.
+      }
+      return res.json({ ok: true, duplicate: false });
     });
 
     app.post('/api/agent-workspace/runs/:teamRunId/room', parseJsonBody, async (req, res) => {
