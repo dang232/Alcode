@@ -42,7 +42,7 @@ import {
 import type { WorkspaceActorKind, WorkspaceActorStatus } from '@/lib/opencode/events';
 import { fetchWorkspaceRunView } from '@/lib/workspace/workspaceRunApi';
 import { steerWorkspaceSession } from '@/lib/workspace/workspaceSteerApi';
-import { postWorkspaceRoomEntry, fetchWorkspaceRoom } from '@/lib/workspace/workspaceRoomApi';
+import { postWorkspaceRoomEntry, fetchWorkspaceRoom, ackWorkspaceRoomLive } from '@/lib/workspace/workspaceRoomApi';
 import { collapseRoomRows, extractFilePaths, looksLikeMarkdown, splitMentions, toRoomReferencePath } from '@/lib/workspace/roomRows';
 import {
   decideWorkspaceApproval,
@@ -281,7 +281,7 @@ export interface RoomDeliveryRow {
   error?: string;
 }
 
-export type RoomLiveEntry = { teamRunId: string; authorKind: 'user' | 'agent'; authorName: string; text: string; at: number };
+export type RoomLiveEntry = { teamRunId: string; messageId: string; authorKind: 'user' | 'agent'; authorName: string; text: string; at: number };
 export type RoomLiveMap = Record<string, RoomLiveEntry>;
 
 export type WorkspaceRoomPoster = (input: {
@@ -908,6 +908,21 @@ const WorkspaceTeamChat: React.FC<{ participants: RoomParticipant[]; directory: 
         at: entry.at,
       })), [liveRoom, teamRunId]);
   const typing = roomTyping;
+  // Each agent frame merged from the live slice is acknowledged once, so the
+  // installed app itself records that the line arrived without a reload.
+  const acknowledgedLive = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    const frames = Object.values(liveRoom ?? {}).filter(
+      (entry) => entry.teamRunId === teamRunId && entry.authorKind === 'agent' && typeof entry.messageId === 'string',
+    );
+    for (const frame of frames) {
+      if (acknowledgedLive.current.has(frame.messageId)) continue;
+      acknowledgedLive.current.add(frame.messageId);
+      // Diagnostic only: the line is already on screen, and a failed write must
+      // not turn a delivered line into an error banner.
+      void ackWorkspaceRoomLive({ teamRunId, messageId: frame.messageId }).catch(() => undefined);
+    }
+  }, [liveRoom, teamRunId]);
   const [text, setText] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement | null>(null);

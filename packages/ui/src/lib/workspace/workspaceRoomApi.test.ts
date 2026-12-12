@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import * as runtimeFetchModule from '@/lib/runtime-fetch';
-import { fetchWorkspaceRoom, postWorkspaceRoomEntry } from './workspaceRoomApi';
+import { ackWorkspaceRoomLive, fetchWorkspaceRoom, postWorkspaceRoomEntry } from './workspaceRoomApi';
 
 const RUN = '11111111-1111-4111-8111-111111111111';
 
@@ -40,6 +40,18 @@ describe('workspace room api', () => {
     spy = spyOn(runtimeFetchModule, 'runtimeFetch').mockImplementation((async () =>
       new Response(JSON.stringify({ error: 'nope' }), { status: 500 })) as never);
     await expect(fetchWorkspaceRoom({ teamRunId: RUN })).rejects.toThrow('HTTP 500');
+  });
+
+  test('a live frame is acknowledged with its run and message id', async () => {
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    spy = spyOn(runtimeFetchModule, 'runtimeFetch').mockImplementation((async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ ok: true, duplicate: false }), { status: 200 });
+    }) as never);
+    await ackWorkspaceRoomLive({ teamRunId: RUN, messageId: 'live-1' });
+    expect(calls[0].url).toBe(`/api/agent-workspace/runs/${RUN}/room/ack`);
+    expect(calls[0].init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ messageId: 'live-1' });
   });
 
   test('the read applies the newest-N limit and reports a missing room as a failure', async () => {

@@ -70,3 +70,15 @@ export const postWorkspaceRoomEntry = async (input: {
   if (!body || !body.entry) throw new Error('The room returned no stored entry');
   return body;
 };
+
+// A live frame the panel merged from `workspace.room.updated` is acknowledged
+// back so the no-reload delivery has an action log written by the app itself.
+// Callers treat a failed acknowledgement as diagnostic: the line is on screen.
+export const ackWorkspaceRoomLive = async (input: { teamRunId: string; messageId: string }): Promise<void> => {
+  const response = await runtimeFetch(roomUrl(input.teamRunId, '/ack'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messageId: input.messageId }),
+  });
+  if (!response.ok) throw await roomError(response, 'read');
+};
