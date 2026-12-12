@@ -718,4 +718,58 @@ describe('WorkspaceRunView', () => {
     expect(panel).not.toBeNull();
     expect(panel!.querySelector<HTMLTextAreaElement>('[data-workspace-team-chat-input]')!.disabled).toBe(true);
   });
+
+  test('a re-planned tasklist replaces the pending steps without a reload', async () => {
+    const before = doc();
+    before.tasks = [
+      ...before.tasks,
+      {
+        id: '3',
+        subject: 'Draft the memo on the ledger vendor',
+        description: 'Draft it before the deadline.',
+        status: 'pending',
+        owner: 'reviewer',
+        blocks: [],
+        blockedBy: [],
+        activeForm: null,
+        createdAt: 1_700_000_000_000,
+        updatedAt: 1_700_000_030_000,
+        metadata: { ...before.tasks[1].metadata },
+      },
+    ];
+    const container = await render(before);
+    await click(tab(container, 'Tasks'));
+    expect(container.textContent).toContain('Draft the memo on the ledger vendor');
+
+    const after = doc();
+    after.tasks = [
+      after.tasks[0],
+      {
+        ...after.tasks[1],
+        id: '3',
+        subject: 'Switch the ledger feed to the backup vendor',
+        status: 'pending',
+        updatedAt: 1_800_000_100_000,
+      },
+    ];
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { WorkspaceRunViewBody } = await import('./WorkspaceRunView');
+    await act(async () => {
+      roots[0].render(
+        <I18nProvider>
+          <WorkspaceRunViewBody
+            teamRunId={after.teamRunId}
+            directory="/repo"
+            anchorSessionId={null}
+            live={emptyLive()}
+            load={async () => after}
+            onOpenSession={() => undefined}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    expect(container.textContent).not.toContain('Draft the memo on the ledger vendor');
+    expect(container.textContent).toContain('Switch the ledger feed to the backup vendor');
+  });
 });
