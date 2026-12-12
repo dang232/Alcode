@@ -81,16 +81,20 @@ describe("ulw registry names", () => {
     }
   })
 
-  test("#given the force-denylist #when checked #then no ulw tool is force-disabled", () => {
+  test("#given the force-denylist #when checked #then only the platform dispatch rule remains", () => {
     // Existing families stay denied; the ulw prefix is not one of them.
     for (const name of ULW_TOOL_NAMES) {
       expect(isForceDisabledTool(name)).toBe(false)
     }
     expect(isForceDisabledTool("task_dispatch")).toBe(true)
+    expect(isForceDisabledTool("task_output")).toBe(false)
+    // `teammate` is a second dispatch handoff, not a role-derived denial.
     expect(isForceDisabledTool("teammate")).toBe(true)
-    expect(isForceDisabledTool("todo_write")).toBe(true)
-    expect(isForceDisabledTool("LspHover")).toBe(true)
-    expect(isForceDisabledTool("grep_app_search")).toBe(true)
+    // Availability decisions for unimplemented host integrations are not
+    // platform safety rules and no longer sit in this table.
+    expect(isForceDisabledTool("todo_write")).toBe(false)
+    expect(isForceDisabledTool("LspHover")).toBe(false)
+    expect(isForceDisabledTool("grep_app_search")).toBe(false)
   })
 
   test("#given a user disable #when the registry builds #then only that ulw tool drops out", () => {

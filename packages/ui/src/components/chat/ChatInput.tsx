@@ -14,8 +14,11 @@ import { prepareUserMessageResume } from '@/sync/user-message-resume';
 import { prepareLocalAttachments, useDraftAttachedFiles, useInputStore, type SyntheticContextPart } from '@/sync/input-store';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { openParallelComposer } from '@/lib/multirun/openParallelComposer';
+import { openAgentWorkspaceComposer } from '@/lib/agent-workspace/openAgentWorkspaceComposer';
 import { useParallelComposer } from './composer/parallel/useParallelComposer';
 import { ParallelComposerStrip } from './composer/parallel/ParallelComposerStrip';
+import { useAgentWorkspaceComposer } from './composer/workspace/useAgentWorkspaceComposer';
+import { AgentWorkspaceComposerStrip } from './composer/workspace/AgentWorkspaceComposerStrip';
 import {
     ACCEPTED_ATTACHMENT_EXTENSIONS,
     ATTACHMENT_ACCEPT,
@@ -1267,20 +1270,55 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
         return { id, path };
     }, [parallelProject]);
     const enterParallel = parallel.enter;
+    const exitParallel = parallel.exit;
     const { isActive: parallelActive, runCount: parallelRunCount, isLaunching: parallelLaunching, launch: launchParallel } = parallel;
     const parallelRun = React.useMemo(() => (parallelActive ? {
         runCount: parallelRunCount,
         launching: parallelLaunching,
         onLaunch: () => { void launchParallel(); },
     } : null), [launchParallel, parallelActive, parallelLaunching, parallelRunCount]);
+
+    const workspace = useAgentWorkspaceComposer({
+        enabled: !isBtwActive && !columnPinned,
+        draftOpen: newSessionDraftOpen && newSessionDraft?.target !== 'chat',
+        draftProjectId: newSessionDraft?.selectedProjectId ?? null,
+        message,
+        setMessage,
+    });
+    const {
+        isActive: workspaceActive,
+        canStart: workspaceCanStart,
+        isLaunching: workspaceLaunching,
+        exit: exitWorkspace,
+        launch: launchWorkspace,
+    } = workspace;
+    const workspaceRun = React.useMemo(() => (workspaceActive ? {
+        launching: workspaceLaunching,
+        canStart: workspaceCanStart,
+        onStart: () => { void launchWorkspace(); },
+    } : null), [workspaceActive, workspaceCanStart, workspaceLaunching, launchWorkspace]);
+    const handleToggleAgentWorkspace = React.useCallback(() => {
+        if (workspaceActive) {
+            exitWorkspace();
+            return;
+        }
+        // The modes share the one composer; entering one leaves the other.
+        if (parallelActive) exitParallel();
+        if (newSessionDraftOpen && newSessionDraft?.target !== 'chat') {
+            useUIStore.getState().requestAgentWorkspaceComposer(messageRef.current);
+            return;
+        }
+        openAgentWorkspaceComposer(messageRef.current);
+    }, [exitParallel, exitWorkspace, newSessionDraft?.target, newSessionDraftOpen, parallelActive, workspaceActive]);
     React.useLayoutEffect(() => {
         largeTextPasteGesture.invalidate();
     }, [largeTextPasteGesture, parallel.state?.active, parallel.isActive, newSessionDraftOpen, newSessionDraft?.target, mobileComposerExpanded, isExpandedInput]);
     const handleRunInParallel = React.useCallback(() => {
         // The picker offers it everywhere; a run always starts from a new-session draft.
+        if (workspaceActive) exitWorkspace();
         if (newSessionDraftOpen && newSessionDraft?.target !== 'chat') enterParallel();
         else openParallelComposer(messageRef.current);
-    }, [enterParallel, newSessionDraft?.target, newSessionDraftOpen]);
+    }, [enterParallel, exitWorkspace, newSessionDraft?.target, newSessionDraftOpen, workspaceActive]);
 
     // A linked reference is attached context, not decoration: the submission
     // builder serializes it into the outgoing message, so a composer holding
@@ -1591,6 +1629,12 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
         // inert while it is open.
         if (isMobileCommentOpen()) return;
         if (isBtwActive && currentSessionId && (btwPanel.creating || useBtwStore.getState().byParent[currentSessionId]?.pendingSend)) return;
+        // Agent Workspace starts its run instead of sending a chat message.
+        // This is the only start path: no session exists before this point.
+        if (workspaceActive && !options?.queuedOnly) {
+            void launchWorkspace();
+            return;
+        }
         // "Run in parallel" launches the run instead of sending a message.
         if (parallel.isActive && !options?.queuedOnly) {
             if (parallel.runCount >= 2) void parallel.launch();
@@ -4076,9 +4120,13 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
         />
     ) : null;
     // Null exactly when the suggestion row alone would have been: the mobile
-    // pill picks its shape from whether a top row exists.
-    const composerTopRows = worktreeSetupRow || spaceWaitRow || goalRow || autoReviewRow || backgroundShellsRow || revertRow || queueRow || doneHintRow || reviewHintRow || suggestionRow ? (
+    // pill picks its shape from whether a top row exists. The workspace strip
+    // is part of the top rows so the collapsed mobile pill keeps showing the
+    // active mode and its Start action.
+    const workspaceStrip = workspaceActive ? <AgentWorkspaceComposerStrip workspace={workspace} /> : null;
+    const composerTopRows = workspaceStrip || worktreeSetupRow || spaceWaitRow || goalRow || autoReviewRow || backgroundShellsRow || revertRow || queueRow || doneHintRow || reviewHintRow || suggestionRow ? (
         <>
+            {workspaceStrip}
             {worktreeSetupRow}
             {spaceWaitRow}
             {goalRow}
@@ -4461,6 +4509,7 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
                     <div className={cn('relative flex flex-col', isComposerExpanded && 'flex-1 min-h-0')} data-dictation-chain="true">
                     <div className={cn("overflow-hidden", isComposerExpanded && 'flex flex-1 min-h-0 flex-col')}>
                         {parallel.isActive ? <ParallelComposerStrip parallel={parallel} project={parallelProjectRef} /> : null}
+
                         {composerTopRows}
                         {isMobile && isBtwActive ? (
                             <div className="scrollbar-none relative z-10 flex items-center gap-x-2 overflow-x-auto px-3 pb-0.5 pt-1.5">
@@ -4511,7 +4560,9 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
                                 onSelectionChange={handleEditorSelectionChange}
                                 onFocus={mobileShell.onEditorFocus}
                                 onBlur={handleEditorBlur}
-                                placeholder={isBtwActive
+                                placeholder={workspaceActive
+                                    ? t('chat.agentWorkspace.placeholder')
+                                    : isBtwActive
                                     ? t('chat.btw.mainComposerPlaceholder')
                                     : currentSessionId || newSessionDraftOpen
                                         ? inputMode === 'shell'
@@ -4584,8 +4635,11 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
                         modelSessionId={btwComposerSessionId}
                         btwSelection={effectiveBtwSelection}
                         pinnedSelection={pinnedComposerSelection}
-                        onRunInParallel={!isMobile && !isBtwActive && !columnPinned ? handleRunInParallel : undefined}
+                        onRunInParallel={!isMobile && !isBtwActive && !columnPinned && !workspaceActive ? handleRunInParallel : undefined}
                         parallelRun={parallelRun}
+                        workspaceRun={workspaceRun}
+                        agentWorkspaceActive={workspaceActive}
+                        onToggleAgentWorkspace={!isBtwActive && !columnPinned ? handleToggleAgentWorkspace : undefined}
                         waitingForOpenCode={waitingForOpenCode}
                     />
                     {mobileModelAgentRow}

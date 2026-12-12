@@ -11,6 +11,7 @@ import { AppStartupOverlay } from '@/components/ui/AppStartupOverlay';
 import { ChatView } from '@/components/views/ChatView';
 import { PlanView } from '@/components/views/PlanView';
 import { SettingsView } from '@/components/views/SettingsView';
+import { MOBILE_SETTINGS_PAGES } from '@/lib/settings/mobilePages';
 import { AppLinkConfirmDialog } from '@/components/chat/AppLinkConfirmDialog';
 import { SharedTrustConfirmDialog } from '@/components/projects/SharedTrustConfirmDialog';
 import { VerificationApprovalSlot } from '@/components/verification/VerificationApprovalSlot';
@@ -97,32 +98,6 @@ import {
   IPAD_WORKSPACE_SIDEBAR_MAX_WIDTH,
   useIpadSidebarResize,
 } from './ipadSidebarResize';
-
-const MOBILE_SETTINGS_PAGES = [
-  'general',
-  'isolated-spaces',
-  'appearance',
-  'chat',
-  'notifications',
-  'sessions',
-  'routing',
-  'git',
-  'magic-prompts',
-  'snippets',
-  'behavior',
-  'agents',
-  'commands',
-  'mcp',
-  'plugins',
-  'skills.installed',
-  'skills.catalog',
-  'providers',
-  'web-search',
-  'usage',
-  'voice',
-  'integrations',
-  'about',
-] as const;
 
 type MobileAppProps = {
   apis: RuntimeAPIs;

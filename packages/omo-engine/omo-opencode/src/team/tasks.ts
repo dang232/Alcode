@@ -9,9 +9,23 @@ import {
   canClaim,
   claimTask,
   createTask,
+  createTaskGraph,
   getTask,
   listTasks,
+  loadTaskGraph,
+  reassignTask,
+  selectReadyTasks,
   updateTaskStatus,
+  validateTaskGraph,
+} from "../../../team-core/src/team-tasklist/index.ts"
+import type {
+  ClaimTaskOptions,
+  TaskAdmissionOptions,
+  TaskGraphLimits,
+  TaskGraphNodeInput,
+  TaskGraphResult,
+  TaskReassignment,
+  ValidatedTaskGraph,
 } from "../../../team-core/src/team-tasklist/index.ts"
 import type { Task } from "../../../team-core/src/types.ts"
 
@@ -30,7 +44,7 @@ export type CreateTeamTaskInput = {
   readonly activeForm?: string
   readonly blocks?: readonly string[]
   readonly blockedBy?: readonly string[]
-  readonly metadata?: Record<string, unknown>
+  readonly metadata?: Task["metadata"]
 }
 
 export type TeamTaskFilter = {
@@ -39,20 +53,17 @@ export type TeamTaskFilter = {
 }
 
 export function createTeamTask(ctx: TeamTasklistContext, input: CreateTeamTaskInput): Promise<Task> {
-  return createTask(
-    ctx.teamRunId,
-    {
-      subject: input.subject,
-      description: input.description,
-      status: input.status,
-      blocks: [...(input.blocks ?? [])],
-      blockedBy: [...(input.blockedBy ?? [])],
-      ...(input.owner !== undefined ? { owner: input.owner } : {}),
-      ...(input.activeForm !== undefined ? { activeForm: input.activeForm } : {}),
-      ...(input.metadata !== undefined ? { metadata: input.metadata } : {}),
-    },
-    ctx.config,
-  )
+  const taskInput: Omit<Task, "id" | "createdAt" | "updatedAt" | "version"> = {
+    subject: input.subject,
+    description: input.description,
+    status: input.status,
+    blocks: [...(input.blocks ?? [])],
+    blockedBy: [...(input.blockedBy ?? [])],
+  }
+  if (input.owner !== undefined) taskInput.owner = input.owner
+  if (input.activeForm !== undefined) taskInput.activeForm = input.activeForm
+  if (input.metadata !== undefined) taskInput.metadata = input.metadata
+  return createTask(ctx.teamRunId, taskInput, ctx.config)
 }
 
 export function listTeamTasks(ctx: TeamTasklistContext, filter?: TeamTaskFilter): Promise<Task[]> {
@@ -63,8 +74,48 @@ export function getTeamTask(ctx: TeamTasklistContext, taskId: string): Promise<T
   return getTask(ctx.teamRunId, taskId, ctx.config)
 }
 
-export function claimTeamTask(ctx: TeamTasklistContext, taskId: string, memberName: string): Promise<Task> {
-  return claimTask(ctx.teamRunId, taskId, memberName, ctx.config)
+export function claimTeamTask(
+  ctx: TeamTasklistContext,
+  taskId: string,
+  memberName: string,
+  options?: ClaimTaskOptions,
+): Promise<Task> {
+  return claimTask(ctx.teamRunId, taskId, memberName, ctx.config, options)
+}
+
+export function validateTeamTaskGraph(
+  tasks: readonly TaskGraphNodeInput[],
+  limits?: TaskGraphLimits,
+): ValidatedTaskGraph {
+  return validateTaskGraph(tasks, limits)
+}
+
+export function createTeamTaskGraph(
+  ctx: TeamTasklistContext,
+  tasks: readonly TaskGraphNodeInput[],
+  limits?: TaskGraphLimits,
+): Promise<TaskGraphResult> {
+  return createTaskGraph(ctx.teamRunId, tasks, ctx.config, limits)
+}
+
+function loadTeamTaskGraph(ctx: TeamTasklistContext): Promise<TaskGraphResult> {
+  return loadTaskGraph(ctx.teamRunId, ctx.config)
+}
+
+function selectAdmissibleTeamTasks(
+  tasks: readonly Task[],
+  options: TaskAdmissionOptions,
+): Task[] {
+  return selectReadyTasks(tasks, options)
+}
+
+export function reassignTeamTask(
+  ctx: TeamTasklistContext,
+  taskId: string,
+  reassignment: TaskReassignment,
+  now?: number,
+): Promise<Task> {
+  return reassignTask(ctx.teamRunId, taskId, reassignment, ctx.config, now)
 }
 
 export function updateTeamTaskStatus(

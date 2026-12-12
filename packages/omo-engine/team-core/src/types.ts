@@ -154,6 +154,23 @@ const RuntimeBoundsSchema = z.object({
   maxMessagesPerRun: z.number().int().default(10000),
   maxWallClockMinutes: z.number().int().default(120),
   maxMemberTurns: z.number().int().default(500),
+  // Accounting caps are optional: an omitted cap is unlimited, so a run
+  // written before caps existed still parses. The workspace usage service
+  // reads only this persisted snapshot, never the live configuration, so
+  // lowering a default affects the next run and never a running one.
+  maxTokensPerRun: z.number().int().positive().optional(),
+  maxCostUsdPerRun: z.number().positive().optional(),
+  maxTurnsPerRun: z.number().int().positive().optional(),
+  maxToolCallsPerRun: z.number().int().positive().optional(),
+  maxRetriesPerRun: z.number().int().nonnegative().optional(),
+  maxWorktreesPerRun: z.number().int().positive().optional(),
+  maxTokensPerAgent: z.number().int().positive().optional(),
+  maxCostUsdPerAgent: z.number().positive().optional(),
+  maxTurnsPerAgent: z.number().int().positive().optional(),
+  maxToolCallsPerAgent: z.number().int().positive().optional(),
+  maxRetriesPerAgent: z.number().int().nonnegative().optional(),
+  maxMinutesPerAgent: z.number().int().positive().optional(),
+  maxWorktreesPerAgent: z.number().int().positive().optional(),
 }).strict()
 
 const ShutdownRequestSchema = z.object({

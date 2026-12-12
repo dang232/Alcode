@@ -211,6 +211,72 @@ no page exposes it as an on/off switch for agents. For MCP servers `disabled` is
 the documented way to keep a server configured but inactive, and the page's
 "Enable" checkbox writes it.
 
+### Agent Library
+
+Settings → Agents shows `agents/AgentLibraryPanel.tsx` when no agent is
+selected. It lists the built-in, personal and project definitions from
+`/api/agent-library` through `lib/agentLibrary.ts`, and opening one switches the
+page to the normal agent editor. That editor stays the only place instructions,
+model and parameters are edited: the panel joins the current config through
+`useAgentsStore.fetchAgentEntity` and links to the editor instead of repeating
+it. Library metadata (display name, description, tags, domains) is edited in
+place through the library PATCH route.
+
+Version history is append-only. A historical snapshot is rendered as read-only
+text with its id, content hash and provenance; the only action is restoring it
+as a new current version through rollback. Built-in definitions are read-only
+and offer duplicate or a personal override, whose payload is the joined current
+config. A failed request is shown with its HTTP status and server code; it never
+reads as an empty library or a successful save.
+
+## The Manage group
+
+`manage/` owns the Agent Workspace management pages: Teams, Agent Library, AI
+HR, Workflows, Tools & MCP, Actors & Watcher and Workspace usage. Each has a
+metadata slug, a `SettingsView` case, a search entry and a mobile-list entry.
+
+- `ManageTeamsPage` reads/writes `/api/agent-workspace/teams` through
+  `lib/agent-workspace/agentWorkspaceTeams.ts`. Create, edit, clone and archive
+  are real registry transitions; each write appends a new immutable version.
+  Built-in teams are read-only, and archive asks for confirmation before the
+  request.
+- `ManageWorkflowsPage` reads/writes `/api/agent-workspace/workflows` through
+  `agentWorkspaceWorkflows.ts`. The stage editor sends the declarative graph
+  (id, route, dependencies, inputs/outputs/acceptance) the registry validates;
+  an incomplete stage is refused locally with a named message and never sent.
+- `ManageAiHrPage` reads `/api/agent-hr/lifecycle` caps, observation and audit
+  history, and performs improve (new version), rollback (restore a version),
+  retire (archive/disable) and creation. Creation and every transition require
+  an open parent chat session and a Settings project; without them the control
+  is disabled with a visible reason. A failed evaluation is reported as a
+  draft, never as a saved definition.
+- `ManageLibraryPage` renders the existing `AgentLibraryPanel`; it does not
+  copy the editor or the version logic.
+- `ManageToolsPage` lists the configured MCP servers from
+  `useMcpConfigStore` and switches to the MCP page (with the selected server)
+  for editing. MCP stays the single integration surface.
+- `ManageActorsPage` reads the usage run list and then the run view for each
+  recent run, showing actors and the Watcher. An unmounted usage route is a
+  named unavailable state, and a per-run read failure is shown per run.
+- `ManageUsagePage` reuses `usage/WorkspaceUsageSection`, the same
+  `/api/agent-workspace/usage` accounting snapshot the workspace run uses; the
+  provider quota page stays a link, not a second copy.
+
+### Why link instead of a second editor
+
+The Agents page already owns the agent form and the MCP page owns server
+editing. A Manage page that repeated either form would drift from the one the
+runtime and config routes actually use. The Manage pages therefore own the
+workspace registry surfaces and hand the existing editor/integration surfaces a
+real navigation target.
+
+### Why prerequisites are disabled, not auto-created
+
+AI HR lifecycle actions need a parent session and a project directory; the
+server refuses both without them. The page shows that condition on the control
+instead of inventing a session or a directory, so a click can never report a
+success the route did not produce.
+
 ### Agent permissions
 
 Settings lists hidden custom agents so their files remain editable, renameable, and deletable. Hidden built-in agents stay out of Settings, and all hidden agents stay out of the composer pickers. Duplicate and rename read the stored entry and preserve its `hidden` flag.

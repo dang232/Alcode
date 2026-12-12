@@ -2,6 +2,7 @@ import React from 'react';
 import { UsageCard } from './UsageCard';
 import { QuotaCredentials } from './QuotaCredentials';
 import { ClaudeCodeSignIn } from './ClaudeCodeSignIn';
+import { WorkspaceUsageSection } from './WorkspaceUsageSection';
 import { QUOTA_PROVIDERS } from '@/lib/quota';
 import { useQuotaAutoRefresh, useQuotaStore } from '@/stores/useQuotaStore';
 import { updateDesktopSettings } from '@/lib/persistence';
@@ -164,9 +165,15 @@ export const UsagePage: React.FC = () => {
 
   if (!selectedProviderId) {
     return (
+      <SettingsPageLayout
+        title={t('settings.usage.sidebar.title')}
+        showSaveStatus
+      >
+        <WorkspaceUsageSection />
         <div className="flex h-full items-center justify-center text-muted-foreground">
-        <p className="typography-ui-label">{t('settings.usage.page.empty.selectProvider')}</p>
-      </div>
+          <p className="typography-ui-label">{t('settings.usage.page.empty.selectProvider')}</p>
+        </div>
+      </SettingsPageLayout>
     );
   }
 
@@ -188,6 +195,8 @@ export const UsagePage: React.FC = () => {
       }
       showSaveStatus
     >
+      <WorkspaceUsageSection />
+
       <SettingsSection divider={false} settingsItem="usage.work-status-panel">
         <SettingsCheckboxRow
           checked={showInDropdown}

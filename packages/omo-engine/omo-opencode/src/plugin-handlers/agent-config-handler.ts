@@ -141,10 +141,6 @@ function normalizeInlineAgent(agent: unknown): CustomAgentRecord | undefined {
   if (!agent || typeof agent !== "object") return undefined;
   const record = agent as Record<string, unknown>;
   const mode = record.mode === "primary" || record.mode === "all" ? record.mode : "subagent";
-  const tools =
-    record.tools && typeof record.tools === "object" && !Array.isArray(record.tools)
-      ? (record.tools as Record<string, boolean>)
-      : undefined;
   return {
     ...(typeof record.description === "string" ? { description: record.description } : {}),
     mode,
@@ -152,7 +148,6 @@ function normalizeInlineAgent(agent: unknown): CustomAgentRecord | undefined {
     ...(typeof record.model === "string" && record.model.trim()
       ? { model: record.model.trim() }
       : {}),
-    ...(tools ? { tools: { ...tools } } : {}),
   };
 }
 

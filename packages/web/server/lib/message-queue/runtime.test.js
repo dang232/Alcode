@@ -388,6 +388,11 @@ describe('parseQueuedItemInput', () => {
     expect(parseQueuedItemInput(item({ goal: { tokenBudget: null } })).goal).toEqual({ tokenBudget: null });
     expect(parseQueuedItemInput(item({ goal: { objective: ' the plan ', tokenBudget: 5000 } })).goal)
       .toEqual({ objective: 'the plan', tokenBudget: 5000 });
+    expect(parseQueuedItemInput(item({ goal: { tokenBudget: null, strategy: 'workspace' } })).goal)
+      .toEqual({ tokenBudget: null, strategy: 'workspace' });
+    // A legacy double caller is aliased; anything malformed defaults to solo.
+    expect(parseQueuedItemInput(item({ goal: { tokenBudget: null, strategy: 'double' } })).goal.strategy).toBe('workspace');
+    expect(parseQueuedItemInput(item({ goal: { tokenBudget: null, strategy: 'team' } })).goal.strategy).toBe('solo');
     expect(parseQueuedItemInput(item()).goal).toBeUndefined();
     expect(() => parseQueuedItemInput(item({ goal: { tokenBudget: -1 } }))).toThrow(TypeError);
     expect(() => parseQueuedItemInput(item({ goal: 'yes' }))).toThrow(TypeError);
@@ -431,7 +436,7 @@ describe('a message queued as a goal', () => {
     expect(persisted[0]).toMatchObject({
       sessionID: SESSION,
       directory: DIRECTORY,
-      goal: { status: 'active', objectiveFile: true, tokenBudget: 5000 },
+      goal: { status: 'active', objectiveFile: true, tokenBudget: 5000, strategy: 'solo' },
       sentBefore: 1,
     });
     expect(fs.readFileSync(path.join(goalsDataDir, 'goals', `${SESSION}.md`), 'utf8')).toBe('build the parser');

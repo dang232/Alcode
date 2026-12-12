@@ -1,56 +1,60 @@
 import express from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
 
 import { createTaskHostProxy } from './task-proxy.js';
 import { CAPABILITY_MOUNT_PATH, registerCapabilityRoutes } from './index.js';
 
 const TOKEN = 'configured-secret';
 const BODY = { description: 'audit', prompt: 'do it', parentSessionID: 'ses_parent_1', directory: '/workspace' };
-const open = [];
-afterEach(async () => {
-  while (open.length > 0) await open.pop().stop();
-});
 
+/**
+ * The upstream is a `fetchImpl`, not a listening server: the proxy contract is
+ * request/response shaping, and a second real socket per test only added
+ * teardown races to the Vitest worker.
+ */
 const stubHost = (handler) => {
   const calls = [];
-  const app = express();
-  app.use(express.json());
-  app.post('/capability/task', (request, response) => {
-    calls.push({ url: request.path, authorization: request.get('authorization'), body: request.body });
-    handler(request.body, response);
-  });
-  const server = app.listen(0);
-  open.push({ stop: () => new Promise((resolve) => server.close(resolve)) });
-  return { url: `http://127.0.0.1:${server.address().port}`, calls };
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, authorization: init.headers.authorization, body: JSON.parse(init.body) });
+    const { status = 200, payload } = handler();
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => {
+        if (payload === undefined) throw new Error('not json');
+        return payload;
+      },
+    };
+  };
+  return { url: 'http://task-host.invalid', calls, fetchImpl };
 };
 
-const jsonHost = (payload) => stubHost((_body, response) => response.json(payload));
-const failingHost = (status) => stubHost((_body, response) => response.status(status).send('nope'));
+const jsonHost = (payload) => stubHost(() => ({ payload }));
+const failingHost = (status) => stubHost(() => ({ status }));
 
 const existingSessionClient = async () => ({ session: { get: async ({ sessionID }) => ({ id: sessionID }) } });
 
 const listeningApp = async (taskStarter) => {
   const app = express();
-  registerCapabilityRoutes(app, { token: TOKEN, createClient: existingSessionClient, taskStarter });
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  open.push({ stop: () => new Promise((resolve) => server.close(resolve)) });
-  return `http://127.0.0.1:${server.address().port}`;
+  registerCapabilityRoutes(app, { token: TOKEN, createClient: existingSessionClient, taskStarter, boundParent: 'ses_parent_1' });
+  return app;
 };
 
-const postTask = (base) =>
-  fetch(`${base}${CAPABILITY_MOUNT_PATH}/task`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
-    body: JSON.stringify(BODY),
-  });
+const postTask = async (base) => {
+  const response = await request(base)
+    .post(`${CAPABILITY_MOUNT_PATH}/task`)
+    .set('authorization', `Bearer ${TOKEN}`)
+    .send(BODY);
+  return Object.assign(response, { json: async () => response.body });
+};
 
 describe('task host proxy', () => {
   it('forwards the authenticated parent verbatim and returns the host task', async () => {
     const host = jsonHost({ taskID: 'task_host_1', state: 'accepted' });
-    const starter = createTaskHostProxy({ url: host.url, token: 'host-secret' });
+    const starter = createTaskHostProxy({ url: host.url, token: 'host-secret', fetchImpl: host.fetchImpl });
     expect(await starter(BODY)).toEqual({ taskID: 'task_host_1', state: 'accepted' });
-    expect(host.calls[0].url).toBe('/capability/task');
+    expect(host.calls[0].url).toBe('http://task-host.invalid/capability/task');
     expect(host.calls[0].authorization).toBe('Bearer host-secret');
     expect(host.calls[0].body.parentSessionID).toBe('ses_parent_1');
   });
@@ -68,14 +72,14 @@ describe('task host proxy', () => {
     // A host that answers with its own error code is reported as such: the caller must be able to tell a refusal from
     // an outage. A 200 body that carries no task id is still an unavailable manager.
     const failing = failingHost(500);
-    await expect(createTaskHostProxy({ url: failing.url, token: 't' })(BODY)).rejects.toThrow(/TASK_HOST_500/);
+    await expect(createTaskHostProxy({ url: failing.url, token: 't', fetchImpl: failing.fetchImpl })(BODY)).rejects.toThrow(/TASK_HOST_500/);
     const empty = jsonHost({ state: 'accepted' });
-    await expect(createTaskHostProxy({ url: empty.url, token: 't' })(BODY)).rejects.toThrow(/TASK_MANAGER_UNAVAILABLE/);
+    await expect(createTaskHostProxy({ url: empty.url, token: 't', fetchImpl: empty.fetchImpl })(BODY)).rejects.toThrow(/TASK_MANAGER_UNAVAILABLE/);
   });
 
   it('returns the host task through the real express route', async () => {
     const host = jsonHost({ taskID: 'task_host_2', state: 'running' });
-    const base = await listeningApp(createTaskHostProxy({ url: host.url, token: 'host-secret' }));
+    const base = await listeningApp(createTaskHostProxy({ url: host.url, token: 'host-secret', fetchImpl: host.fetchImpl }));
     const response = await postTask(base);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ taskID: 'task_host_2', state: 'running' });

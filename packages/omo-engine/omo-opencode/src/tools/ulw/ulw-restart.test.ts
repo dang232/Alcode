@@ -15,7 +15,7 @@ import { describe, expect, test } from "bun:test"
 import { z } from "zod"
 
 import type { OmoJsonObject, OmoJsonValue, OmoToolDefinition } from "../../plugin-types.ts"
-import { createFakeHostClient } from "../../team/fake-host-client.ts"
+import { createFakeHostClient, createFakeMemberStarter } from "../../team/fake-host-client.ts"
 import { FileUlwPersistence } from "../../ulw/persistence.ts"
 import { UlwStore } from "../../ulw/store.ts"
 import { createUlwCheckpointTool } from "./checkpoint.ts"
@@ -71,7 +71,7 @@ describe("ulw restart and recovery", () => {
     const store = testStore()
     const fake = createFakeHostClient()
     const create = createUlwGoalCreateTool({ store })
-    const dispatch = createUlwDispatchTool({ store, getClient: () => fake.client })
+    const dispatch = createUlwDispatchTool({ store, getClient: () => fake.client, createAndStartMember: createFakeMemberStarter(fake) })
     const evidence = createUlwEvidenceTool({ store })
     const checkpoint = createUlwCheckpointTool({ store })
     const complete = createUlwCompleteTool({ store })
@@ -155,7 +155,7 @@ describe("ulw restart and recovery", () => {
       })
       // SAFETY: a spawned batch ulw_dispatch answers with one entry per goal, each naming the spawned session.
       const batch = (await jsonOf(
-        createUlwDispatchTool({ store: before, getClient: () => fake.client }),
+        createUlwDispatchTool({ store: before, getClient: () => fake.client, createAndStartMember: createFakeMemberStarter(fake) }),
         {
           runId: RUN_ID,
           goals: [
@@ -194,7 +194,7 @@ describe("ulw restart and recovery", () => {
       // when: the run recovers — re-dispatch the interrupted goal to a new worker and settle it
       // SAFETY: a spawned batch ulw_dispatch answers with one entry per goal, each naming the spawned session.
       const retry = (await jsonOf(
-        createUlwDispatchTool({ store: after, getClient: () => fake.client }),
+        createUlwDispatchTool({ store: after, getClient: () => fake.client, createAndStartMember: createFakeMemberStarter(fake) }),
         { runId: RUN_ID, goals: [{ goalId: "G002", prompt: "Do the assigned work well." }] },
       )) as { dispatches: readonly { goalId: string; workerSessionId: string }[] }
       expect(retry.dispatches[0].workerSessionId).not.toBe(workerOf.get("G002"))

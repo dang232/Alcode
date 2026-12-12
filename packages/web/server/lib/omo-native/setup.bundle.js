@@ -83,7 +83,7 @@ import path4 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 import { spawn as spawn2 } from "node:child_process";
 import { closeSync as closeSync3, openSync as openSync3, readSync as readSync2, writeSync as writeSync3 } from "node:fs";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import { createHash as createHash22 } from "node:crypto";
 function unescapeLeadingUnderscores2(identifier) {
   const id = identifier;
@@ -5937,7 +5937,7 @@ class Signature2 {
   }
 }
 function sha256Hex3(value) {
-  return createHash5("sha256").update(value, "utf8").digest("hex");
+  return createHash4("sha256").update(value, "utf8").digest("hex");
 }
 function computeScopeFingerprint2(projectId, worktreeId, revision) {
   return sha256Hex3(`${projectId}
@@ -10168,7 +10168,7 @@ function fileOfNodeId(id) {
   const file = colon < 0 ? withLine : withLine.slice(0, colon);
   return file.length > 0 ? file : null;
 }
-function isRecord11(value) {
+function isRecord10(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function splitSnapshotIntoShards(snapshot) {
@@ -10250,13 +10250,13 @@ function parseSnapshotManifest(text) {
   } catch {
     return { kind: "corrupt", reason: "manifest is not JSON" };
   }
-  if (!isRecord11(parsed))
+  if (!isRecord10(parsed))
     return { kind: "corrupt", reason: "manifest is not an object" };
   if (parsed.version !== SNAPSHOT_STORE_VERSION) {
     return { kind: "corrupt", reason: `unsupported manifest version: ${String(parsed.version)}` };
   }
   const scope = parsed.scope;
-  if (!isRecord11(scope))
+  if (!isRecord10(scope))
     return { kind: "corrupt", reason: "manifest has no scope" };
   const scopeKeys = ["projectId", "worktreeId", "revision", "fingerprint"];
   for (const key of scopeKeys) {
@@ -10308,7 +10308,7 @@ function parseSnapshotShard(text) {
   } catch {
     return { kind: "corrupt", reason: "shard is not JSON" };
   }
-  if (!isRecord11(parsed))
+  if (!isRecord10(parsed))
     return { kind: "corrupt", reason: "shard is not an object" };
   if (typeof parsed.file !== "string")
     return { kind: "corrupt", reason: "shard has no file" };
@@ -10319,7 +10319,7 @@ function parseSnapshotShard(text) {
     file: parsed.file,
     nodes: parsed.nodes,
     edges: parsed.edges,
-    ...isRecord11(parsed.content) ? { content: parsed.content } : {}
+    ...isRecord10(parsed.content) ? { content: parsed.content } : {}
   };
   return { kind: "shard", shard };
 }
@@ -23592,9 +23592,6 @@ function mergeUniqueStringsCaseInsensitive(base, override) {
 }
 
 // ../../../../omo-engine/utils/src/record-type-guard.ts
-function isRecord9(value) {
-  return typeof value === "object" && value !== null;
-}
 function isPlainRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -26768,44 +26765,6 @@ var sharedSubunitLogger = () => {};
 function configureSharedSubunitLogger(logger) {
   sharedSubunitLogger = logger ?? (() => {});
 }
-function log(message, data) {
-  sharedSubunitLogger(message, data);
-}
-
-// ../../../../omo-engine/utils/src/internal-initiator-marker.ts
-var INTERNAL_INITIATOR_MARKER_DETECT_PATTERN = /<!--\s*OMO_INTERNAL_INITIATOR\s*-->/;
-var INTERNAL_NOREPLY_MARKER_DETECT_PATTERN = /<!--\s*OMO_INTERNAL_NOREPLY\s*-->/;
-function hasInternalInitiatorMarker(text) {
-  return INTERNAL_INITIATOR_MARKER_DETECT_PATTERN.test(text);
-}
-function hasInternalNoReplyMarker(text) {
-  return INTERNAL_NOREPLY_MARKER_DETECT_PATTERN.test(text);
-}
-function isTextPartLike(part) {
-  return part.type === "text" && typeof part.text === "string";
-}
-function isSyntheticOrInternalTextPart(part) {
-  return isTextPartLike(part) && (part.synthetic === true || hasInternalInitiatorMarker(part.text));
-}
-function isSyntheticOrInternalOnlyTextParts(parts) {
-  const textParts = (parts ?? []).filter(isTextPartLike);
-  return textParts.length > 0 && textParts.every(isSyntheticOrInternalTextPart);
-}
-function isSyntheticOrInternalUserMessage(message) {
-  const role = message.info?.role ?? message.role;
-  return role === "user" && isSyntheticOrInternalOnlyTextParts(message.parts);
-}
-function isNoReplyTextPart(part) {
-  return isTextPartLike(part) && hasInternalNoReplyMarker(part.text);
-}
-function isTerminalNoReplyUserMessage(message) {
-  const role = message.info?.role ?? message.role;
-  if (role !== "user") {
-    return false;
-  }
-  const textParts = (message.parts ?? []).filter(isTextPartLike);
-  return textParts.some(isNoReplyTextPart);
-}
 
 // ../../../../omo-engine/utils/src/migration/agent-names.ts
 var AGENT_NAME_MAP = {
@@ -26860,1147 +26819,6 @@ function configureMigrationCategoryDefaults(defaults) {
   categoryDefaults = defaults ?? {};
 }
 
-// ../../../../omo-engine/utils/src/prompt-async-gate/route-resolver.ts
-var LIVE_ROUTE_DISPATCH_LOG = "[live-server-route] dispatch via live listener";
-var LIVE_ROUTE_UNAVAILABLE_LOG = "[live-server-route] route unavailable; using in-process client";
-var routeResolver = {};
-function identityRoute(client) {
-  return { client, route: "in-process", reason: "identity" };
-}
-function configurePromptDispatchRouteResolver(resolver) {
-  routeResolver = resolver ?? {};
-}
-function tryResolveDispatchClientSync(client, sessionID) {
-  if (!routeResolver.tryResolveDispatchClientSync) {
-    return identityRoute(client);
-  }
-  return routeResolver.tryResolveDispatchClientSync(client, sessionID);
-}
-async function resolveDispatchClient(client, sessionID) {
-  return routeResolver.resolveDispatchClient?.(client, sessionID) ?? identityRoute(client);
-}
-function isPreSendConnectionFailure(error) {
-  return routeResolver.isPreSendConnectionFailure?.(error) ?? false;
-}
-function markLiveRouteUnavailable(reason) {
-  routeResolver.markLiveRouteUnavailable?.(reason);
-}
-
-// ../../../../omo-engine/utils/src/session-idle-settle.ts
-var DEFAULT_SESSION_IDLE_SETTLE_MS = 150;
-var DEFAULT_SESSION_STATUS_TIMEOUT_MS = 5000;
-function settleAfterSessionIdle(ms = DEFAULT_SESSION_IDLE_SETTLE_MS) {
-  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
-}
-function withStatusTimeout(promise, timeoutMs) {
-  let timeoutID;
-  const timeoutPromise = new Promise((_resolve, reject) => {
-    timeoutID = setTimeout(() => {
-      reject(new Error(`session.status() timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timeoutID !== undefined) {
-      clearTimeout(timeoutID);
-    }
-  });
-}
-var ACTIVE_SESSION_STATUSES = new Set(["busy", "retry", "running"]);
-function getSessionStatusPayload(response) {
-  if (isRecord9(response) && isRecord9(response.data)) {
-    return response.data;
-  }
-  if (isRecord9(response)) {
-    return response;
-  }
-  return {};
-}
-function isActiveSessionStatusType(statusType) {
-  return ACTIVE_SESSION_STATUSES.has(statusType);
-}
-async function isSessionActive(client, sessionID, statusTimeoutMs = DEFAULT_SESSION_STATUS_TIMEOUT_MS) {
-  if (typeof client.session?.status !== "function") {
-    return false;
-  }
-  try {
-    const statusResult = await withStatusTimeout(client.session.status(), statusTimeoutMs);
-    const status = getSessionStatusPayload(statusResult)[sessionID];
-    if (!isRecord9(status)) {
-      return false;
-    }
-    const statusType = status.type;
-    return typeof statusType === "string" && isActiveSessionStatusType(statusType);
-  } catch (error) {
-    if (error instanceof Error) {
-      return false;
-    }
-    return false;
-  }
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/prompt-message-state.ts
-function messageRole(message) {
-  if (!isRecord9(message)) {
-    return;
-  }
-  const info = message.info;
-  if (isRecord9(info) && typeof info.role === "string") {
-    return info.role;
-  }
-  return typeof message.role === "string" ? message.role : undefined;
-}
-function messageFinish(message) {
-  if (!isRecord9(message)) {
-    return;
-  }
-  const info = message.info;
-  if (isRecord9(info)) {
-    if (info.finish === true) {
-      return true;
-    }
-    if (typeof info.finish === "string" && info.finish.length > 0) {
-      return info.finish;
-    }
-  }
-  if (message.finish === true) {
-    return true;
-  }
-  return typeof message.finish === "string" && message.finish.length > 0 ? message.finish : undefined;
-}
-function messageCompleted(message) {
-  if (!isRecord9(message)) {
-    return false;
-  }
-  const info = message.info;
-  const time = isRecord9(info) && isRecord9(info.time) ? info.time : undefined;
-  const completed = time?.completed;
-  if (typeof completed === "number" && Number.isFinite(completed)) {
-    return true;
-  }
-  return typeof completed === "string" && completed.length > 0;
-}
-function messageHasTerminalError(message) {
-  if (!isRecord9(message)) {
-    return false;
-  }
-  const info = message.info;
-  if (isRecord9(info) && info.error !== undefined && info.error !== null) {
-    return true;
-  }
-  return message.error !== undefined && message.error !== null;
-}
-function toInternalInitiatorTextPartLike(part) {
-  const result = {};
-  if (!isRecord9(part)) {
-    return result;
-  }
-  if (typeof part.type === "string") {
-    result.type = part.type;
-  }
-  if (typeof part.text === "string") {
-    result.text = part.text;
-  }
-  if (typeof part.synthetic === "boolean") {
-    result.synthetic = part.synthetic;
-  }
-  return result;
-}
-function toInternalInitiatorMessageLike(message) {
-  if (!isRecord9(message)) {
-    return;
-  }
-  const result = {};
-  const info = message.info;
-  if (isRecord9(info) && typeof info.role === "string") {
-    result.info = { role: info.role };
-  }
-  if (typeof message.role === "string") {
-    result.role = message.role;
-  }
-  if (Array.isArray(message.parts)) {
-    result.parts = message.parts.map(toInternalInitiatorTextPartLike);
-  }
-  return result;
-}
-function messageIsSyntheticOrInternalUser(message) {
-  const initiatorMessage = toInternalInitiatorMessageLike(message);
-  return initiatorMessage !== undefined && isSyntheticOrInternalUserMessage(initiatorMessage);
-}
-function messageIsTerminalNoReplyUser(message) {
-  const initiatorMessage = toInternalInitiatorMessageLike(message);
-  return initiatorMessage !== undefined && isTerminalNoReplyUserMessage(initiatorMessage);
-}
-function messageHasInternalInitiatorMarker(message) {
-  const initiatorMessage = toInternalInitiatorMessageLike(message);
-  if (initiatorMessage === undefined) {
-    return false;
-  }
-  return (initiatorMessage.parts ?? []).some((part) => part.type === "text" && typeof part.text === "string" && hasInternalInitiatorMarker(part.text));
-}
-var QUESTION_TOOL_NAMES = new Set(["question", "ask_user_question", "askuserquestion"]);
-function partToolName(part) {
-  if (typeof part.name === "string") {
-    return part.name;
-  }
-  if (typeof part.tool === "string") {
-    return part.tool;
-  }
-  return typeof part.toolName === "string" ? part.toolName : undefined;
-}
-function partIsToolCall(part) {
-  return part.type === "tool" || part.type === "tool_use" || part.type === "tool-call" || part.type === "tool-invocation";
-}
-function partIsQuestionTool(part) {
-  if (!isRecord9(part) || !partIsToolCall(part)) {
-    return false;
-  }
-  const toolName = partToolName(part);
-  return toolName !== undefined && QUESTION_TOOL_NAMES.has(toolName.toLowerCase());
-}
-function partIsUnansweredQuestionTool(part) {
-  if (!partIsQuestionTool(part) || !isRecord9(part)) {
-    return false;
-  }
-  const state = part.state;
-  if (!isRecord9(state)) {
-    return true;
-  }
-  return state.status !== "completed";
-}
-function partIsWaitingOnTool(part) {
-  if (!isRecord9(part)) {
-    return false;
-  }
-  if (!partIsToolCall(part)) {
-    return false;
-  }
-  const state = part.state;
-  if (!isRecord9(state)) {
-    return false;
-  }
-  return state.status === "pending" || state.status === "running";
-}
-function partIsUnresolvedTool(part) {
-  if (!isRecord9(part) || !partIsToolCall(part)) {
-    return false;
-  }
-  const state = part.state;
-  if (!isRecord9(state)) {
-    return true;
-  }
-  return state.status !== "completed";
-}
-function partHasSubstantiveAssistantOutput(part) {
-  if (!isRecord9(part)) {
-    return false;
-  }
-  if (part.type === "step-start" || part.type === "step-finish") {
-    return false;
-  }
-  if (part.type === "text") {
-    return typeof part.text === "string" && part.text.trim().length > 0;
-  }
-  return typeof part.type === "string" && part.type.length > 0;
-}
-function messageHasQuestionTool(message) {
-  return isRecord9(message) && Array.isArray(message.parts) && message.parts.some(partIsUnansweredQuestionTool);
-}
-function messageHasWaitingTool(message) {
-  return isRecord9(message) && Array.isArray(message.parts) && message.parts.some(partIsWaitingOnTool);
-}
-function messageHasUnresolvedTool(message) {
-  return isRecord9(message) && Array.isArray(message.parts) && message.parts.some(partIsUnresolvedTool);
-}
-function messageHasSubstantiveAssistantOutput(message) {
-  return isRecord9(message) && Array.isArray(message.parts) && message.parts.some(partHasSubstantiveAssistantOutput);
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/message-inspection-error.ts
-function isPromptMessageInspectionAborted(error) {
-  if (error instanceof Error && error.name === "MessageAbortedError") {
-    return true;
-  }
-  return isRecord9(error) && error.name === "MessageAbortedError";
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/timing.ts
-var DEFAULT_PROMPT_ASYNC_POST_DISPATCH_HOLD_MS = 2000;
-var DEFAULT_PROMPT_SEMANTIC_DEDUPE_HOLD_MS = 15000;
-var DEFAULT_PROMPT_DISPATCH_TIMEOUT_MS = 30000;
-var DEFAULT_PROMPT_GATE_MESSAGES_FETCH_TIMEOUT_MS = 5000;
-var DEFAULT_PROMPT_REVALIDATION_TIMEOUT_MS = 5000;
-var DEFAULT_PROMPT_QUEUE_RETRY_MS = 250;
-var promptGateMessagesFetchTimeoutMsForTesting;
-var promptGateRevalidationTimeoutMsForTesting;
-function getPromptGateMessagesFetchTimeoutMs() {
-  return promptGateMessagesFetchTimeoutMsForTesting ?? DEFAULT_PROMPT_GATE_MESSAGES_FETCH_TIMEOUT_MS;
-}
-function getPromptGateRevalidationTimeoutMs() {
-  return promptGateRevalidationTimeoutMsForTesting ?? DEFAULT_PROMPT_REVALIDATION_TIMEOUT_MS;
-}
-async function withDispatchTimeout(operation, dispatchTimeoutMs, operationName) {
-  if (dispatchTimeoutMs <= 0) {
-    return operation;
-  }
-  let timeoutID;
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutID = setTimeout(() => {
-      reject(new Error(`${operationName} timed out after ${dispatchTimeoutMs}ms`));
-    }, dispatchTimeoutMs);
-  });
-  try {
-    return await Promise.race([operation, timeoutPromise]);
-  } finally {
-    if (timeoutID !== undefined) {
-      clearTimeout(timeoutID);
-    }
-  }
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/pending-tool-turn.ts
-function getPromptQuery(input) {
-  if (!isRecord9(input)) {
-    return { directory: "" };
-  }
-  const query = input.query;
-  if (!isRecord9(query)) {
-    return { directory: "" };
-  }
-  const promptQuery = { directory: "" };
-  if (typeof query.directory === "string") {
-    return typeof query.limit === "number" ? { directory: query.directory, limit: query.limit } : { directory: query.directory };
-  }
-  if (typeof query.limit === "number") {
-    return { ...promptQuery, limit: query.limit };
-  }
-  return promptQuery;
-}
-function getMessagesData(response) {
-  if (isRecord9(response) && Array.isArray(response.data)) {
-    return response.data;
-  }
-  return Array.isArray(response) ? response : [];
-}
-function latestAssistantTurnBlocksInternalPrompt(messages) {
-  let sawAssistantAfterLatestUser = false;
-  for (let index = messages.length - 1;index >= 0; index--) {
-    const message = messages[index];
-    const role = messageRole(message);
-    if (role === "assistant") {
-      sawAssistantAfterLatestUser = true;
-      if (messageHasQuestionTool(message)) {
-        return true;
-      }
-      const finish = messageFinish(message);
-      if (finish === "tool-calls") {
-        return !isRecord9(message) || !Array.isArray(message.parts) || messageHasUnresolvedTool(message);
-      }
-      if ((finish === undefined || finish === "unknown") && !messageHasSubstantiveAssistantOutput(message)) {
-        return !(messageCompleted(message) && messageHasTerminalError(message));
-      }
-      if (messageCompleted(message)) {
-        return false;
-      }
-      if (finish === true) {
-        return false;
-      }
-      if (finish === undefined || finish === "unknown") {
-        return true;
-      }
-      if (!isRecord9(message) || !Array.isArray(message.parts)) {
-        return finish === "tool-calls";
-      }
-      return messageHasWaitingTool(message);
-    }
-    if (role === "user") {
-      if (messageIsSyntheticOrInternalUser(message)) {
-        if (messageIsTerminalNoReplyUser(message)) {
-          continue;
-        }
-        if (!sawAssistantAfterLatestUser) {
-          if (messageHasInternalInitiatorMarker(message)) {
-            continue;
-          }
-          return true;
-        }
-        continue;
-      }
-      return false;
-    }
-  }
-  return false;
-}
-async function sessionLatestAssistantBlocksInternalPrompt(args) {
-  const session = args.client.session;
-  if (typeof session?.messages !== "function") {
-    return false;
-  }
-  const messages = session.messages.bind(session);
-  try {
-    const response = await withDispatchTimeout(messages({
-      path: { id: args.sessionID },
-      query: getPromptQuery(args.input)
-    }), args.timeoutMs, `[prompt-async-gate] ${args.sessionName} session.messages`);
-    return latestAssistantTurnBlocksInternalPrompt(getMessagesData(response));
-  } catch (error) {
-    log("[prompt-async-gate] latest assistant prompt-block check failed", {
-      sessionID: args.sessionID,
-      source: args.source,
-      error: String(error)
-    });
-    return !isPromptMessageInspectionAborted(error);
-  }
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/recent-dispatches.ts
-var recentPromptDispatches = new Map;
-function recentDispatchKey(sessionID, dedupeKey) {
-  return `${sessionID}\x00${dedupeKey}`;
-}
-function pruneRecentPromptDispatches(now = Date.now()) {
-  for (const [key, dispatch] of recentPromptDispatches) {
-    if (dispatch.expiresAt <= now) {
-      recentPromptDispatches.delete(key);
-    }
-  }
-}
-function getRecentPromptDispatch(sessionID, dedupeKey) {
-  pruneRecentPromptDispatches();
-  return recentPromptDispatches.get(recentDispatchKey(sessionID, dedupeKey));
-}
-function rememberRecentPromptDispatch(args) {
-  pruneRecentPromptDispatches();
-  if (args.holdMs <= 0) {
-    return;
-  }
-  recentPromptDispatches.set(recentDispatchKey(args.sessionID, args.dedupeKey), {
-    source: args.source,
-    expiresAt: Date.now() + args.holdMs
-  });
-  log("[prompt-async-gate] remembered semantic prompt dispatch", {
-    sessionID: args.sessionID,
-    source: args.source,
-    holdMs: args.holdMs
-  });
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/reservations.ts
-var promptAsyncReservations = new Map;
-var expiredReservationHandler;
-function setExpiredReservationHandler(handler) {
-  expiredReservationHandler = handler;
-}
-function notifyExpiredReservation(sessionID) {
-  expiredReservationHandler?.(sessionID);
-}
-function pruneExpiredReservations(now = Date.now()) {
-  const expiredSessionIDs = [];
-  for (const [sessionID, reservation] of promptAsyncReservations) {
-    if (typeof reservation.expiresAt === "number" && reservation.expiresAt <= now) {
-      promptAsyncReservations.delete(sessionID);
-      expiredSessionIDs.push(sessionID);
-      log("[prompt-async-gate] expired reservation released", {
-        sessionID,
-        source: reservation.source
-      });
-    }
-  }
-  for (const sessionID of expiredSessionIDs) {
-    notifyExpiredReservation(sessionID);
-  }
-}
-function getActiveReservation(sessionID) {
-  pruneExpiredReservations();
-  return promptAsyncReservations.get(sessionID);
-}
-function reservedDispatchResult(reservation) {
-  return reservation.expiresAt === undefined ? { status: "reserved", reservedBy: reservation.source } : { status: "reserved", reservedBy: reservation.source, expiresAt: reservation.expiresAt };
-}
-function setPromptReservation(sessionID, reservation) {
-  promptAsyncReservations.set(sessionID, reservation);
-}
-function finishPromptReservation(sessionID, reservation, dispatchAttempted, postDispatchHoldMs) {
-  const current = promptAsyncReservations.get(sessionID);
-  if (current?.token !== reservation.token) {
-    return;
-  }
-  if (dispatchAttempted && postDispatchHoldMs > 0) {
-    promptAsyncReservations.set(sessionID, {
-      ...reservation,
-      expiresAt: Date.now() + postDispatchHoldMs
-    });
-    return;
-  }
-  promptAsyncReservations.delete(sessionID);
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/session-idle-dispatch.ts
-async function dispatchAfterSessionIdle(args) {
-  const {
-    sessionName,
-    client,
-    sessionID,
-    input,
-    source,
-    dedupeKey,
-    settleMs,
-    postDispatchHoldMs,
-    semanticDedupeHoldMs,
-    dispatchTimeoutMs,
-    checkStatus,
-    checkToolState,
-    shouldDispatch,
-    retryDispatchFailure,
-    dispatch
-  } = args;
-  const existing = getActiveReservation(sessionID);
-  if (existing) {
-    log(`[prompt-async-gate] ${sessionName} skipped because session is reserved`, {
-      sessionID,
-      source,
-      reservedBy: existing.source,
-      reservedAgeMs: Date.now() - existing.reservedAt
-    });
-    return reservedDispatchResult(existing);
-  }
-  const reservation = {
-    source,
-    dedupeKey,
-    reservedAt: Date.now(),
-    token: Symbol(source)
-  };
-  setPromptReservation(sessionID, reservation);
-  let dispatchAttempted = false;
-  try {
-    const canReadStatus = checkStatus && typeof client.session?.status === "function";
-    if (settleMs > 0) {
-      await settleAfterSessionIdle(settleMs);
-    }
-    let sessionActive = false;
-    if (canReadStatus) {
-      try {
-        sessionActive = await withDispatchTimeout(isSessionActive(client, sessionID), Math.min(dispatchTimeoutMs, 5000), `[prompt-async-gate] ${sessionName} isSessionActive`);
-      } catch (error) {
-        if (error instanceof Error) {
-          sessionActive = false;
-        }
-        sessionActive = false;
-      }
-    }
-    if (sessionActive) {
-      log(`[prompt-async-gate] ${sessionName} skipped because session is active`, { sessionID, source });
-      return { status: "active" };
-    }
-    if (checkToolState && typeof client.session?.messages === "function" && await sessionLatestAssistantBlocksInternalPrompt({
-      client,
-      sessionID,
-      input,
-      sessionName,
-      source,
-      timeoutMs: Math.min(dispatchTimeoutMs, getPromptGateMessagesFetchTimeoutMs())
-    })) {
-      log(`[prompt-async-gate] ${sessionName} skipped because latest assistant is still active`, {
-        sessionID,
-        source
-      });
-      return { status: "active" };
-    }
-    const dispatchDecision = shouldDispatch?.();
-    const resolvedDispatchDecision = dispatchDecision !== undefined && typeof dispatchDecision !== "boolean" ? await withDispatchTimeout(dispatchDecision, Math.min(dispatchTimeoutMs, getPromptGateRevalidationTimeoutMs()), `[prompt-async-gate] ${sessionName} shouldDispatch`) : dispatchDecision;
-    if (resolvedDispatchDecision === false) {
-      log(`[prompt-async-gate] ${sessionName} cancelled before dispatch`, { sessionID, source });
-      return { status: "cancelled" };
-    }
-    log(`[prompt-async-gate] ${sessionName} dispatching`, { sessionID, source });
-    dispatchAttempted = true;
-    const response = await withDispatchTimeout(dispatch(input), dispatchTimeoutMs, `[prompt-async-gate] ${sessionName} dispatch`);
-    rememberRecentPromptDispatch({
-      sessionID,
-      dedupeKey,
-      source,
-      holdMs: semanticDedupeHoldMs
-    });
-    log(`[prompt-async-gate] ${sessionName} dispatched`, { sessionID, source });
-    return { status: "dispatched", response };
-  } catch (error) {
-    const queueRetryable = dispatchAttempted && retryDispatchFailure?.(error) === true;
-    if (dispatchAttempted) {
-      rememberRecentPromptDispatch({
-        sessionID,
-        dedupeKey,
-        source,
-        holdMs: semanticDedupeHoldMs
-      });
-    }
-    const errorText = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    log(`[prompt-async-gate] ${sessionName} failed`, { sessionID, source, error: errorText });
-    return {
-      status: "failed",
-      error,
-      dispatchAttempted,
-      ...queueRetryable ? { queueRetryable: true } : {}
-    };
-  } finally {
-    finishPromptReservation(sessionID, reservation, dispatchAttempted, postDispatchHoldMs);
-  }
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/queue.ts
-var promptQueues = new Map;
-var promptQueueDraining = new Set;
-var promptQueueInFlight = new Map;
-var promptQueueTimers = new Map;
-var promptQueueRetryStates = new Map;
-var MAX_QUEUED_RETRYABLE_FAILURES = 3;
-var MAX_DURABLE_RETRY_BACKOFF_MS = 30000;
-var promptQueueSequence = 0;
-setExpiredReservationHandler((sessionID) => {
-  schedulePromptQueueDrain(sessionID, 0);
-});
-function getPromptQueue(sessionID) {
-  const existing = promptQueues.get(sessionID);
-  if (existing) {
-    return existing;
-  }
-  const queue = [];
-  promptQueues.set(sessionID, queue);
-  return queue;
-}
-function setPromptQueue(sessionID, queue) {
-  if (queue.length === 0) {
-    promptQueues.delete(sessionID);
-    return;
-  }
-  promptQueues.set(sessionID, queue);
-}
-function queuedResult(entry, position, queuedBy = entry.source) {
-  return {
-    status: "queued",
-    queuedBy,
-    position
-  };
-}
-function clearPromptQueueTimer(sessionID) {
-  const timer = promptQueueTimers.get(sessionID);
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    promptQueueTimers.delete(sessionID);
-  }
-}
-function schedulePromptQueueDrain(sessionID, delayMs) {
-  const queue = promptQueues.get(sessionID);
-  if (!queue || queue.length === 0) {
-    clearPromptQueueTimer(sessionID);
-    return;
-  }
-  clearPromptQueueTimer(sessionID);
-  const timer = setTimeout(() => {
-    promptQueueTimers.delete(sessionID);
-    drainPromptQueue(sessionID).catch((error) => {
-      log("[prompt-async-gate] queued prompt drain failed", {
-        sessionID,
-        error: String(error)
-      });
-    });
-  }, Math.max(0, delayMs));
-  promptQueueTimers.set(sessionID, timer);
-}
-function removePromptQueueEntry(sessionID, entry) {
-  promptQueueRetryStates.delete(entry.id);
-  const queue = promptQueues.get(sessionID);
-  if (!queue) {
-    return;
-  }
-  const nextQueue = queue.filter((queued) => queued.id !== entry.id);
-  setPromptQueue(sessionID, nextQueue);
-}
-function getQueuedPromptBlocker(sessionID) {
-  const inFlight = promptQueueInFlight.get(sessionID);
-  if (inFlight) {
-    return inFlight.source;
-  }
-  const queue = promptQueues.get(sessionID);
-  return queue?.[0]?.source;
-}
-function isPromptQueueDraining(sessionID) {
-  return promptQueueDraining.has(sessionID);
-}
-function nextPromptQueueID() {
-  promptQueueSequence += 1;
-  return promptQueueSequence;
-}
-async function drainPromptQueue(sessionID, awaitedEntry) {
-  if (promptQueueDraining.has(sessionID)) {
-    return awaitedEntry ? queuedResult(awaitedEntry, 1) : undefined;
-  }
-  promptQueueDraining.add(sessionID);
-  clearPromptQueueTimer(sessionID);
-  let awaitedResult;
-  const deferredRetryIds = new Set;
-  try {
-    while (true) {
-      const queue = promptQueues.get(sessionID);
-      const entry = queue?.[0];
-      if (!entry) {
-        break;
-      }
-      const retryState = promptQueueRetryStates.get(entry.id);
-      if (entry.durableRetry && retryState?.retryAfter !== undefined && retryState.retryAfter > Date.now()) {
-        if (deferredRetryIds.has(entry.id)) {
-          const nextRetryAt = Math.min(...queue.flatMap((queued) => {
-            const retryAfter = promptQueueRetryStates.get(queued.id)?.retryAfter;
-            return retryAfter === undefined ? [] : [retryAfter];
-          }));
-          schedulePromptQueueDrain(sessionID, nextRetryAt - Date.now());
-          break;
-        }
-        deferredRetryIds.add(entry.id);
-        setPromptQueue(sessionID, [...queue.slice(1), entry]);
-        continue;
-      }
-      promptQueueInFlight.set(sessionID, entry);
-      const result = await dispatchAfterSessionIdle({
-        sessionName: entry.sessionName,
-        client: entry.client,
-        sessionID: entry.sessionID,
-        input: entry.input,
-        source: entry.source,
-        dedupeKey: entry.dedupeKey,
-        settleMs: entry.settleMs,
-        postDispatchHoldMs: entry.postDispatchHoldMs,
-        semanticDedupeHoldMs: entry.semanticDedupeHoldMs,
-        dispatchTimeoutMs: entry.dispatchTimeoutMs,
-        checkStatus: entry.checkStatus,
-        checkToolState: entry.checkToolState,
-        shouldDispatch: entry.shouldDispatch,
-        retryDispatchFailure: entry.retryDispatchFailure,
-        dispatch: entry.dispatch
-      });
-      if (promptQueueInFlight.get(sessionID)?.id === entry.id) {
-        promptQueueInFlight.delete(sessionID);
-      }
-      const retryableQueuedFailure = result.status === "failed" && (!result.dispatchAttempted || result.queueRetryable === true);
-      if (retryableQueuedFailure) {
-        const failureCount = (promptQueueRetryStates.get(entry.id)?.failureCount ?? 0) + 1;
-        if (entry.durableRetry) {
-          const exponentialBackoffMs = entry.queueRetryMs * 2 ** Math.min(failureCount, 7);
-          const retryDelayMs = Math.max(entry.postDispatchHoldMs, Math.min(exponentialBackoffMs, MAX_DURABLE_RETRY_BACKOFF_MS));
-          promptQueueRetryStates.set(entry.id, {
-            failureCount,
-            retryAfter: Date.now() + retryDelayMs
-          });
-          const currentQueue = promptQueues.get(sessionID);
-          if (currentQueue && currentQueue.length > 1) {
-            setPromptQueue(sessionID, [...currentQueue.slice(1), entry]);
-            continue;
-          }
-          schedulePromptQueueDrain(sessionID, retryDelayMs);
-          break;
-        }
-        if (failureCount >= MAX_QUEUED_RETRYABLE_FAILURES) {
-          log("[prompt-async-gate] dropping queued prompt after repeated retryable failures", {
-            sessionID,
-            source: entry.source,
-            failureCount
-          });
-          removePromptQueueEntry(sessionID, entry);
-          if (awaitedEntry?.id === entry.id) {
-            awaitedResult = result;
-          }
-          continue;
-        }
-        promptQueueRetryStates.set(entry.id, { failureCount });
-      }
-      if (result.status === "active" || result.status === "reserved" || retryableQueuedFailure) {
-        const queued = queuedResult(entry, 1, result.status === "reserved" ? result.reservedBy : entry.source);
-        if (awaitedEntry?.id === entry.id) {
-          awaitedResult = queued;
-        }
-        schedulePromptQueueDrain(sessionID, entry.queueRetryMs);
-        break;
-      }
-      removePromptQueueEntry(sessionID, entry);
-      if (awaitedEntry?.id === entry.id) {
-        awaitedResult = result;
-      }
-      const remainingQueue = promptQueues.get(sessionID);
-      if (!remainingQueue || remainingQueue.length === 0) {
-        break;
-      }
-      schedulePromptQueueDrain(sessionID, entry.postDispatchHoldMs);
-      break;
-    }
-  } finally {
-    promptQueueDraining.delete(sessionID);
-  }
-  return awaitedResult;
-}
-async function enqueueInternalPrompt(entry) {
-  const activeReservation = getActiveReservation(entry.sessionID);
-  if (activeReservation?.dedupeKey === entry.dedupeKey) {
-    log("[prompt-async-gate] queued prompt coalesced with recent dispatch", {
-      sessionID: entry.sessionID,
-      source: entry.source,
-      queuedBy: activeReservation.source
-    });
-    return queuedResult(entry, 0, activeReservation.source);
-  }
-  const queue = getPromptQueue(entry.sessionID);
-  const existingIndex = queue.findIndex((queued) => queued.dedupeKey === entry.dedupeKey);
-  if (existingIndex >= 0) {
-    const existing = queue[existingIndex];
-    if (existing) {
-      log("[prompt-async-gate] queued prompt coalesced with pending dispatch", {
-        sessionID: entry.sessionID,
-        source: entry.source,
-        queuedBy: existing.source,
-        position: existingIndex + 1
-      });
-      return queuedResult(existing, existingIndex + 1);
-    }
-  }
-  queue.push(entry);
-  log("[prompt-async-gate] queued prompt accepted", {
-    sessionID: entry.sessionID,
-    source: entry.source,
-    position: queue.length
-  });
-  if (queue.length > 1 || promptQueueDraining.has(entry.sessionID)) {
-    schedulePromptQueueDrain(entry.sessionID, 0);
-    return queuedResult(entry, queue.length);
-  }
-  const result = await drainPromptQueue(entry.sessionID, entry);
-  return result ?? queuedResult(entry, 1);
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate/semantic-dedupe.ts
-import { createHash } from "node:crypto";
-var MAX_PROMPT_DEDUPE_DEPTH = 64;
-function isPlainRecord2(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-function canonicalizePromptInputForDedupe(key, value, seen = new WeakSet, depth = 0) {
-  if (key === "signal") {
-    return "[AbortSignal]";
-  }
-  if (typeof value === "function") {
-    return `[Function:${value.name}]`;
-  }
-  if (depth > MAX_PROMPT_DEDUPE_DEPTH) {
-    return "[MaxDepth]";
-  }
-  if (Array.isArray(value)) {
-    if (seen.has(value)) {
-      return "[Circular]";
-    }
-    seen.add(value);
-    try {
-      return value.map((entry) => canonicalizePromptInputForDedupe("", entry, seen, depth + 1));
-    } finally {
-      seen.delete(value);
-    }
-  }
-  if (!isPlainRecord2(value)) {
-    return value;
-  }
-  if (seen.has(value)) {
-    return "[Circular]";
-  }
-  seen.add(value);
-  try {
-    const canonicalEntries = [];
-    for (const entryKey of Object.keys(value).sort()) {
-      canonicalEntries.push([
-        entryKey,
-        canonicalizePromptInputForDedupe(entryKey, value[entryKey], seen, depth + 1)
-      ]);
-    }
-    return Object.fromEntries(canonicalEntries);
-  } finally {
-    seen.delete(value);
-  }
-}
-function isContinuationTextPartLike(value) {
-  if (!isPlainRecord2(value)) {
-    return false;
-  }
-  if (value.type !== "text" || typeof value.text !== "string") {
-    return false;
-  }
-  if (!hasInternalInitiatorMarker(value.text)) {
-    return false;
-  }
-  if (!isPlainRecord2(value.metadata)) {
-    return false;
-  }
-  return value.metadata.compaction_continue === true;
-}
-function hasContinuationPromptIntent(input) {
-  if (!isPlainRecord2(input) || !isPlainRecord2(input.body) || !Array.isArray(input.body.parts)) {
-    return false;
-  }
-  return input.body.parts.some((part) => isContinuationTextPartLike(part));
-}
-function normalizePromptInputForSemanticDedupe(input) {
-  if (hasContinuationPromptIntent(input)) {
-    return {
-      __omo_internal_intent: "continuation"
-    };
-  }
-  return canonicalizePromptInputForDedupe("", input);
-}
-function stringifyPromptInputForDedupe(input) {
-  try {
-    const serialized = JSON.stringify(normalizePromptInputForSemanticDedupe(input));
-    return serialized ?? String(input);
-  } catch (error) {
-    const errorTag = error instanceof Error ? error.name : String(error);
-    return `${String(input)}:[unserializable:${errorTag}]`;
-  }
-}
-function createSemanticPromptDedupeKey(input) {
-  const fingerprint = stringifyPromptInputForDedupe(input);
-  const digest = createHash("sha256").update(fingerprint, "utf8").digest("hex");
-  return `semantic:${digest}`;
-}
-function coalesceRecentSemanticPromptDispatch(args) {
-  const recentDispatch = getRecentPromptDispatch(args.sessionID, args.dedupeKey);
-  if (!recentDispatch) {
-    return;
-  }
-  log("[prompt-async-gate] prompt coalesced with recent semantic dispatch", {
-    sessionID: args.sessionID,
-    source: args.source,
-    queuedBy: recentDispatch.source
-  });
-  return { status: "queued", queuedBy: recentDispatch.source, position: 0 };
-}
-
-// ../../../../omo-engine/utils/src/prompt-async-gate.ts
-function hasObjectSessionPath(input) {
-  return typeof input === "object" && input !== null && "path" in input && typeof input.path === "object" && input.path !== null && "id" in input.path && typeof input.path.id === "string";
-}
-function isObjectPathTypeError(error) {
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  return message.includes('The "path" property must be of type string') && (message.includes("got object") || message.includes("got undefined"));
-}
-async function dispatchWithPathCompatibility(dispatch, input) {
-  try {
-    return await dispatch(input);
-  } catch (error) {
-    if (!isObjectPathTypeError(error) || !hasObjectSessionPath(input)) {
-      throw error;
-    }
-    const retryInput = {
-      ...input,
-      path: input.path.id
-    };
-    return dispatch(retryInput);
-  }
-}
-async function dispatchInternalPrompt(args) {
-  const {
-    client,
-    sessionID,
-    input,
-    source,
-    settleMs = DEFAULT_SESSION_IDLE_SETTLE_MS
-  } = args;
-  const dedupeKey = args.dedupeKey ?? createSemanticPromptDedupeKey(input);
-  const queueRetryMs = args.queueRetryMs ?? DEFAULT_PROMPT_QUEUE_RETRY_MS;
-  const postDispatchHoldMs = args.postDispatchHoldMs ?? DEFAULT_PROMPT_ASYNC_POST_DISPATCH_HOLD_MS;
-  const semanticDedupeHoldMs = args.semanticDedupeHoldMs ?? (postDispatchHoldMs > 0 ? DEFAULT_PROMPT_SEMANTIC_DEDUPE_HOLD_MS : 0);
-  const dispatchTimeoutMs = args.dispatchTimeoutMs ?? DEFAULT_PROMPT_DISPATCH_TIMEOUT_MS;
-  const sessionName = args.mode === "async" ? "promptAsync" : "prompt";
-  const resolved = tryResolveDispatchClientSync(args.client, sessionID) ?? await resolveDispatchClient(args.client, sessionID);
-  const dispatch = (() => {
-    if (args.mode === "async") {
-      const resolvedAsAsync = resolved.client;
-      const session = resolvedAsAsync.session;
-      if (typeof session?.promptAsync !== "function") {
-        return;
-      }
-      const dispatchPromptAsync = session.promptAsync.bind(session);
-      if (resolved.route === "live") {
-        const originalSession = args.client.session;
-        return async (dispatchInput) => {
-          log(LIVE_ROUTE_DISPATCH_LOG, { sessionID, source });
-          try {
-            return await dispatchPromptAsync(dispatchInput);
-          } catch (error) {
-            if (isPreSendConnectionFailure(error)) {
-              markLiveRouteUnavailable(`dispatch:${error instanceof Error ? error.message : String(error)}`);
-              if (typeof originalSession?.promptAsync === "function") {
-                const fallbackDispatch = originalSession.promptAsync.bind(originalSession);
-                return fallbackDispatch(dispatchInput);
-              }
-            }
-            throw error;
-          }
-        };
-      }
-      if (resolved.reason === "unavailable") {
-        log(LIVE_ROUTE_UNAVAILABLE_LOG, { sessionID, source });
-      }
-      return (dispatchInput) => dispatchPromptAsync(dispatchInput);
-    }
-    const resolvedAsSync = resolved.client;
-    const session = resolvedAsSync.session;
-    if (typeof session?.prompt !== "function") {
-      return;
-    }
-    const dispatchPrompt = session.prompt.bind(session);
-    if (resolved.route === "live") {
-      const originalSession = args.client.session;
-      return async (dispatchInput) => {
-        log(LIVE_ROUTE_DISPATCH_LOG, { sessionID, source });
-        try {
-          return await dispatchPrompt(dispatchInput);
-        } catch (error) {
-          if (isPreSendConnectionFailure(error)) {
-            markLiveRouteUnavailable(`dispatch:${error instanceof Error ? error.message : String(error)}`);
-            if (typeof originalSession?.prompt === "function") {
-              const fallbackDispatch = originalSession.prompt.bind(originalSession);
-              return fallbackDispatch(dispatchInput);
-            }
-          }
-          throw error;
-        }
-      };
-    }
-    if (resolved.reason === "unavailable") {
-      log(LIVE_ROUTE_UNAVAILABLE_LOG, { sessionID, source });
-    }
-    return (dispatchInput) => dispatchPrompt(dispatchInput);
-  })();
-  if (!dispatch) {
-    log(`[prompt-async-gate] ${sessionName} unavailable`, { sessionID, source });
-    return { status: "unavailable" };
-  }
-  const resolvedClient = resolved.client;
-  const dispatchTimeoutPrefix = `[prompt-async-gate] ${sessionName} dispatch`;
-  const queueBehavior = args.queueBehavior ?? (args.mode === "sync" ? "defer" : "enqueue");
-  if (queueBehavior === "defer") {
-    const activeReservation = getActiveReservation(sessionID);
-    if (activeReservation) {
-      return reservedDispatchResult(activeReservation);
-    }
-    const queuedBy = getQueuedPromptBlocker(sessionID);
-    if (queuedBy !== undefined || isPromptQueueDraining(sessionID)) {
-      return { status: "reserved", reservedBy: queuedBy ?? source };
-    }
-    const recentDispatchResult = coalesceRecentSemanticPromptDispatch({ sessionID, dedupeKey, source });
-    if (recentDispatchResult) {
-      return recentDispatchResult;
-    }
-    const deferResult = await dispatchAfterSessionIdle({
-      sessionName,
-      client: resolvedClient,
-      sessionID,
-      input,
-      source,
-      dedupeKey,
-      settleMs,
-      postDispatchHoldMs,
-      semanticDedupeHoldMs,
-      dispatchTimeoutMs,
-      checkStatus: args.checkStatus !== false,
-      checkToolState: args.checkToolState !== false,
-      shouldDispatch: args.shouldDispatch,
-      retryDispatchFailure: args.retryDispatchFailure,
-      dispatch: (dispatchInput) => dispatchWithPathCompatibility(dispatch, dispatchInput)
-    });
-    if (deferResult.status === "failed" && resolved.route === "live" && deferResult.error instanceof Error && deferResult.error.message.startsWith(dispatchTimeoutPrefix)) {
-      markLiveRouteUnavailable("timeout");
-    }
-    return deferResult;
-  }
-  if (args.queue !== false) {
-    const recentDispatchResult = coalesceRecentSemanticPromptDispatch({ sessionID, dedupeKey, source });
-    if (recentDispatchResult) {
-      return recentDispatchResult;
-    }
-    return enqueueInternalPrompt({
-      id: nextPromptQueueID(),
-      sessionID,
-      sessionName,
-      client: resolvedClient,
-      input,
-      source,
-      dedupeKey,
-      settleMs,
-      postDispatchHoldMs,
-      semanticDedupeHoldMs,
-      dispatchTimeoutMs,
-      queueRetryMs,
-      checkStatus: args.checkStatus !== false,
-      checkToolState: args.checkToolState !== false,
-      durableRetry: args.durableRetry === true,
-      shouldDispatch: args.shouldDispatch,
-      retryDispatchFailure: args.retryDispatchFailure,
-      dispatch: async (_dispatchInput) => dispatchWithPathCompatibility(dispatch, input)
-    });
-  }
-  const recentDispatchResult = coalesceRecentSemanticPromptDispatch({ sessionID, dedupeKey, source });
-  if (recentDispatchResult) {
-    return recentDispatchResult;
-  }
-  const directResult = await dispatchAfterSessionIdle({
-    sessionName,
-    client: resolvedClient,
-    sessionID,
-    input,
-    source,
-    dedupeKey,
-    settleMs,
-    postDispatchHoldMs,
-    semanticDedupeHoldMs,
-    dispatchTimeoutMs,
-    checkStatus: args.checkStatus !== false,
-    checkToolState: args.checkToolState !== false,
-    shouldDispatch: args.shouldDispatch,
-    retryDispatchFailure: args.retryDispatchFailure,
-    dispatch: (dispatchInput) => dispatchWithPathCompatibility(dispatch, dispatchInput)
-  });
-  if (directResult.status === "failed" && resolved.route === "live" && directResult.error instanceof Error && directResult.error.message.startsWith(dispatchTimeoutPrefix)) {
-    markLiveRouteUnavailable("timeout");
-  }
-  return directResult;
-}
-function isInternalPromptDispatchAccepted(result) {
-  return result.status === "dispatched" || result.status === "queued";
-}
-
-// ../../../../omo-engine/utils/src/prompt-failure-classifier.ts
-function extractPromptFailureMessage(error) {
-  if (typeof error === "string")
-    return error;
-  if (error instanceof Error)
-    return error.message;
-  if (typeof error === "object" && error !== null) {
-    const record = error;
-    if (typeof record.message === "string")
-      return record.message;
-    try {
-      return JSON.stringify(error);
-    } catch (stringifyError) {
-      return "";
-    }
-  }
-  return String(error);
-}
-function isAmbiguousPromptDispatchFailure(error) {
-  const message = extractPromptFailureMessage(error).toLowerCase();
-  return message.includes("unexpected eof") || message.includes("json parse error") || message.includes("unexpected end of json input") || message.includes("timed out");
-}
-function isAmbiguousPostDispatchPromptFailure(result) {
-  return result.dispatchAttempted === true && isAmbiguousPromptDispatchFailure(result.error);
-}
-
 // ../../../../omo-engine/omo-opencode/src/shared/plugin-identity.ts
 var PLUGIN_NAME = "oh-my-openagent";
 var LEGACY_PLUGIN_NAME = "oh-my-opencode";
@@ -28008,8 +26826,8 @@ var LOG_FILENAME = "oh-my-opencode.log";
 
 // ../../../../omo-engine/omo-opencode/src/shared/logger.ts
 var logger = createLogger({ logFileName: LOG_FILENAME });
-var log2 = logger.log;
-configureSharedSubunitLogger(log2);
+var log = logger.log;
+configureSharedSubunitLogger(log);
 // ../../../../omo-engine/model-core/src/model-normalization.ts
 function normalizeModelID(modelID) {
   return modelID.replace(/\.(\d+)/g, "-$1");
@@ -28083,7 +26901,7 @@ function applyToHolder(label, holder, disabled) {
   if (normalizedChain) {
     const filteredChain = filterDisabledProviderModels(normalizedChain, disabled);
     if (filteredChain.length !== normalizedChain.length) {
-      log2(`[${HOOK_NAME}] Filtered disabled-provider entries from fallback chain`, {
+      log(`[${HOOK_NAME}] Filtered disabled-provider entries from fallback chain`, {
         label,
         removed: normalizedChain.length - filteredChain.length,
         remaining: filteredChain.length
@@ -28094,7 +26912,7 @@ function applyToHolder(label, holder, disabled) {
   if (typeof holder.model === "string" && isProviderDisabled(holder.model, disabled)) {
     const replacement = findFirstAllowedReplacement(normalizeFallbackModels(holder.fallback_models), disabled);
     if (replacement) {
-      log2(`[${HOOK_NAME}] Substituted primary model from fallback chain`, {
+      log(`[${HOOK_NAME}] Substituted primary model from fallback chain`, {
         label,
         from: holder.model,
         to: replacement
@@ -28103,7 +26921,7 @@ function applyToHolder(label, holder, disabled) {
     } else {
       const message = `${label} primary model "${holder.model}" uses a disabled provider and no allowed entry is available in fallback_models. ` + `Either remove the provider from disabled_providers or add an allowed entry to fallback_models.`;
       addConfigLoadError({ path: `disabled_providers:${label}`, error: message });
-      log2(`[${HOOK_NAME}] ${message}`, { label, primary: holder.model });
+      log(`[${HOOK_NAME}] ${message}`, { label, primary: holder.model });
     }
   }
 }
@@ -28274,7 +27092,7 @@ function mergeConfigs(base, override) {
 function definition(schema) {
   return schema._zod.def;
 }
-function isPlainRecord3(value) {
+function isPlainRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function unwrap(schema) {
@@ -28291,7 +27109,7 @@ function unwrap(schema) {
 function matchesShape(schema, value) {
   const def = definition(unwrap(schema));
   if (def.type === "object" || def.type === "record")
-    return isPlainRecord3(value);
+    return isPlainRecord2(value);
   if (def.type === "array" || def.type === "tuple")
     return Array.isArray(value);
   if (def.type === "union")
@@ -28309,7 +27127,7 @@ function matchesShape(schema, value) {
 function unknownPaths(schema, value, path) {
   const unwrapped = unwrap(schema);
   const def = definition(unwrapped);
-  if (def.type === "object" && isPlainRecord3(value) && def.shape !== undefined) {
+  if (def.type === "object" && isPlainRecord2(value) && def.shape !== undefined) {
     const catchall = def.catchall !== undefined && definition(def.catchall).type !== "never" ? def.catchall : undefined;
     return Object.entries(value).flatMap(([key, entry]) => {
       const propertySchema = def.shape !== undefined && Object.hasOwn(def.shape, key) ? def.shape[key] : undefined;
@@ -28320,7 +27138,7 @@ function unknownPaths(schema, value, path) {
       return [[...path, key]];
     });
   }
-  if (def.type === "record" && isPlainRecord3(value)) {
+  if (def.type === "record" && isPlainRecord2(value)) {
     const valueSchema = def.valueType;
     if (valueSchema !== undefined) {
       return Object.entries(value).flatMap(([key, entry]) => unknownPaths(valueSchema, entry, [...path, key]));
@@ -28393,21 +27211,6 @@ var FallbackModelsSchema = union([
   FallbackModelMixedArraySchema
 ]);
 
-// ../../../../omo-engine/omo-opencode/src/config/schema/internal/permission.ts
-var PermissionValueSchema2 = _enum(["ask", "allow", "deny"]);
-var BashPermissionSchema2 = union([
-  PermissionValueSchema2,
-  record(string2(), PermissionValueSchema2)
-]);
-var AgentPermissionSchema = object({
-  edit: PermissionValueSchema2.optional(),
-  bash: BashPermissionSchema2.optional(),
-  webfetch: PermissionValueSchema2.optional(),
-  task: PermissionValueSchema2.optional(),
-  doom_loop: PermissionValueSchema2.optional(),
-  external_directory: PermissionValueSchema2.optional()
-}).catchall(PermissionValueSchema2.optional());
-
 // ../../../../omo-engine/omo-opencode/src/config/schema/agent-overrides.ts
 var AgentOverrideConfigSchema = object({
   model: string2().optional(),
@@ -28421,13 +27224,11 @@ var AgentOverrideConfigSchema = object({
   top_p: number2().min(0).max(1).optional(),
   prompt: string2().optional(),
   prompt_append: string2().optional(),
-  tools: record(string2(), boolean2()).optional(),
   disable: boolean2().optional(),
   description: string2().optional(),
   mode: _enum(["subagent", "primary", "all"]).optional(),
   color: string2().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   displayName: string2().optional(),
-  permission: AgentPermissionSchema.optional(),
   maxTokens: number2().optional(),
   thinking: object({
     type: _enum(["enabled", "disabled"]),
@@ -28521,7 +27322,6 @@ var CategoryConfigSchema = object({
   }).optional(),
   reasoningEffort: _enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
   textVerbosity: _enum(["low", "medium", "high"]).optional(),
-  tools: record(string2(), boolean2()).optional(),
   prompt_append: string2().optional(),
   max_prompt_tokens: number2().int().positive().optional(),
   is_unstable_agent: boolean2().optional(),
@@ -28796,6 +27596,19 @@ var TeamModeConfigSchema = object({
   max_messages_per_run: number2().int().min(1).default(1e4),
   max_wall_clock_minutes: number2().int().min(1).default(120),
   max_member_turns: number2().int().min(1).default(500),
+  max_tokens_per_run: number2().int().positive().optional(),
+  max_cost_usd_per_run: number2().positive().optional(),
+  max_turns_per_run: number2().int().positive().optional(),
+  max_tool_calls_per_run: number2().int().positive().optional(),
+  max_retries_per_run: number2().int().nonnegative().optional(),
+  max_worktrees_per_run: number2().int().positive().optional(),
+  max_tokens_per_agent: number2().int().positive().optional(),
+  max_cost_usd_per_agent: number2().positive().optional(),
+  max_turns_per_agent: number2().int().positive().optional(),
+  max_tool_calls_per_agent: number2().int().positive().optional(),
+  max_retries_per_agent: number2().int().nonnegative().optional(),
+  max_minutes_per_agent: number2().int().positive().optional(),
+  max_worktrees_per_agent: number2().int().positive().optional(),
   base_dir: string2().optional(),
   message_payload_max_bytes: number2().int().min(1024).default(32768),
   recipient_unread_max_bytes: number2().int().min(1024).default(262144),
@@ -29088,7 +27901,7 @@ function materializeAgentModelChains(config) {
   return changed ? { ...config, agents } : config;
 }
 var START_WORK_DEPRECATION_MESSAGE = 'config key "start_work" is deprecated, rename to "ulw_execute" - will be removed next release';
-var deprecationWarningSink = log2;
+var deprecationWarningSink = log;
 function warnLegacyUlwExecuteKey(views) {
   for (const view of views) {
     if (!Object.hasOwn(view.config, "start_work"))
@@ -29110,7 +27923,7 @@ function migrateRalphLoopConfig(config) {
   const defaultMaxIterations = typeof legacy.default_max_iterations === "number" ? legacy.default_max_iterations : undefined;
   if (enabled === undefined && defaultMaxIterations === undefined)
     return config;
-  log2("[config] ralph_loop is deprecated and will be removed in a future release. Use goal instead.");
+  log("[config] ralph_loop is deprecated and will be removed in a future release. Use goal instead.");
   const existingGoal = config.goal;
   return {
     ...config,
@@ -29283,7 +28096,7 @@ function safeCreateHook(name, factory, options) {
   try {
     return factory() ?? null;
   } catch (error) {
-    log2(`[safe-create-hook] Hook creation failed: ${name}`, { error });
+    log(`[safe-create-hook] Hook creation failed: ${name}`, { error });
     return null;
   }
 }
@@ -29294,7 +28107,7 @@ function registerHook(registry, name, handler) {
     return;
   }
   if (!HookNameSchema.safeParse(name).success) {
-    log2(`[continuation-hooks] Skipping unknown hook name: ${name}`);
+    log(`[continuation-hooks] Skipping unknown hook name: ${name}`);
     return;
   }
   registry[name] = handler;
@@ -29377,7 +28190,7 @@ function createTodoContinuationEnforcerHook(directory) {
         try {
           setContinuationMarkerSource(directory, sessionID, "todo", "idle", "hook disposed");
         } catch (error) {
-          log2("[continuation-hooks] Failed to release todo marker on dispose", {
+          log("[continuation-hooks] Failed to release todo marker on dispose", {
             sessionID,
             error
           });
@@ -29414,7 +28227,7 @@ function createAtlasHook() {
       }
       const lastAgent = lastAgentBySession.get(sessionID);
       if (lastAgent) {
-        log2(`[${HOOK_NAME2}] Resolved last agent for session`, { sessionID });
+        log(`[${HOOK_NAME2}] Resolved last agent for session`, { sessionID });
         output.note?.(`Last agent for this session: ${lastAgent}`);
       }
     },
@@ -29568,7 +28381,7 @@ function isGraphPreflightForcedOff(env) {
 
 // ../../../../omo-engine/memory-core/src/project-knowledge/identity.ts
 import { execFileSync } from "node:child_process";
-import { createHash as createHash2 } from "node:crypto";
+import { createHash } from "node:crypto";
 import { basename as basename2, resolve as resolve3 } from "node:path";
 import { realpathSync as realpathSync3 } from "node:fs";
 var GIT_TIMEOUT_MS = 5000;
@@ -29611,7 +28424,7 @@ function safeProjectSlug(raw) {
   return slug.length === 0 ? "project" : slug;
 }
 function shortHash(input) {
-  return createHash2("sha256").update(input).digest("hex").slice(0, 8);
+  return createHash("sha256").update(input).digest("hex").slice(0, 8);
 }
 function realPath(directory) {
   try {
@@ -39319,10 +38132,10 @@ class Signature {
 }
 
 // ../../../../omo-engine/code-graph/src/schema.ts
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 var STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 function sha256Hex(value) {
-  return createHash3("sha256").update(value, "utf8").digest("hex");
+  return createHash2("sha256").update(value, "utf8").digest("hex");
 }
 function computeScopeFingerprint(projectId, worktreeId, revision) {
   return sha256Hex(`${projectId}
@@ -42855,7 +41668,7 @@ function buildAgentContext(input) {
 }
 
 // ../../../../omo-engine/memory-core/src/project-knowledge/record.ts
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 
 // ../../../../omo-engine/memory-core/src/fs/resilient.ts
 import * as fsSync from "node:fs";
@@ -43417,7 +42230,7 @@ var SOURCE_SYMBOL = /^(?:file|fn:[^\s:]+|class:[^\s:]+|const:[^\s:]+)$/;
 var ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 var CONFIDENCE_TEXT = /^(?:0(?:\.\d{1,2})?|1(?:\.0{1,2})?)$/;
 function sha256Hex2(value) {
-  return createHash4("sha256").update(value, "utf8").digest("hex");
+  return createHash3("sha256").update(value, "utf8").digest("hex");
 }
 function computeRecordId(sourceFile, sourceSymbol, claim) {
   return `pk-${sha256Hex2(`${sourceFile}
@@ -44812,7 +43625,7 @@ function registerHook2(registry, name, handler) {
     return;
   }
   if (!HookNameSchema.safeParse(name).success) {
-    log2(`[core-hooks] Skipping unknown hook name: ${name}`);
+    log(`[core-hooks] Skipping unknown hook name: ${name}`);
     return;
   }
   registry[name] = handler;
@@ -44910,7 +43723,7 @@ function registerHook3(registry, name, handler) {
     return;
   }
   if (!HookNameSchema.safeParse(name).success) {
-    log2(`[skill-hooks] Skipping unknown hook name: ${name}`);
+    log(`[skill-hooks] Skipping unknown hook name: ${name}`);
     return;
   }
   registry[name] = handler;
@@ -44988,7 +43801,7 @@ var createHooks = (ctx, flags, skills, managers) => {
         try {
           dispose();
         } catch (error) {
-          log2("[create-hooks] Hook dispose failed", { error });
+          log("[create-hooks] Hook dispose failed", { error });
         }
       }
     }
@@ -45014,7 +43827,7 @@ var LOG_FILENAME2 = "oh-my-opencode.log";
 
 // ../../../../omo-engine/claude-code-compat-core/src/shared/logger.ts
 var logger2 = createLogger({ logFileName: LOG_FILENAME2 });
-var log3 = logger2.log;
+var log2 = logger2.log;
 
 // ../../../../omo-engine/claude-code-compat-core/src/shared/parse-tools-config.ts
 function parseToolsConfig(toolsValue) {
@@ -45160,7 +43973,7 @@ function loadAgentDefinitions(paths, scope, anthropicProvider) {
   const result = Object.create(null);
   for (const filePath of paths) {
     if (!existsSync9(filePath)) {
-      log3(`[agent-definitions-loader] File not found, skipping: ${filePath}`);
+      log2(`[agent-definitions-loader] File not found, skipping: ${filePath}`);
       continue;
     }
     const ext = extname(filePath).toLowerCase();
@@ -45170,11 +43983,11 @@ function loadAgentDefinitions(paths, scope, anthropicProvider) {
     } else if (ext === ".json" || ext === ".jsonc") {
       agent = parseJsonAgentFile(filePath, scope);
     } else {
-      log3(`[agent-definitions-loader] Unsupported file extension: ${ext} for ${filePath}`);
+      log2(`[agent-definitions-loader] Unsupported file extension: ${ext} for ${filePath}`);
       continue;
     }
     if (!agent) {
-      log3(`[agent-definitions-loader] Failed to parse agent file: ${filePath}`);
+      log2(`[agent-definitions-loader] Failed to parse agent file: ${filePath}`);
       continue;
     }
     result[agent.name] = agent.config;
@@ -45197,6 +44010,9 @@ function resolveBundledAgentsDir() {
     if (existsSync10(staged))
       return staged;
   }
+  const enginePackageAgents = join7(import.meta.dir, "..", "..", "..", "..", "omo-engine", "omo-opencode", "agents");
+  if (existsSync10(enginePackageAgents))
+    return enginePackageAgents;
   return join7(import.meta.dir, "..", "..", "agents");
 }
 function resolveAgentDefinitionPaths(paths, baseDir, containmentDir) {
@@ -45204,7 +44020,7 @@ function resolveAgentDefinitionPaths(paths, baseDir, containmentDir) {
     const expanded = p.startsWith("~/") ? join7(homedir(), p.slice(2)) : p;
     const resolved = isAbsolute2(expanded) ? expanded : resolve5(baseDir, expanded);
     if (containmentDir !== null && !isWithinProject(resolved, containmentDir)) {
-      log2(`agent_definitions path rejected (outside project boundary): ${p} -> ${resolved}`);
+      log(`agent_definitions path rejected (outside project boundary): ${p} -> ${resolved}`);
       return [];
     }
     return [resolved];
@@ -45926,16 +44742,6 @@ function resolveCategoryPromptAppend(categoryName, category, model) {
   }
   return category.prompt_append;
 }
-function mergeToolsPolicy(...sources) {
-  const merged = {};
-  for (const source of sources) {
-    if (source)
-      Object.assign(merged, source);
-  }
-  if (Object.keys(merged).length === 0)
-    return;
-  return merged;
-}
 function buildSkillsAppendix(skills) {
   if (skills.length === 0)
     return "";
@@ -46005,7 +44811,6 @@ function buildCoreAgentEntry(spec, input, atlasModel) {
   const promptAppend = [spec.promptAppend, skillsAppendix, categoryAppend, override?.prompt_append].filter((part) => typeof part === "string" && part.length > 0).join(`
 
 `);
-  const toolsPolicy = mergeToolsPolicy(category?.tools, override?.tools);
   const temperature = override?.temperature ?? category?.temperature;
   return {
     description: override?.description ?? spec.description,
@@ -46016,8 +44821,7 @@ function buildCoreAgentEntry(spec, input, atlasModel) {
     prompt: override?.prompt ?? [buildAgentIdentitySection(spec.key, spec.role), spec.role].join(`
 
 `),
-    ...promptAppend ? { promptAppend } : {},
-    ...toolsPolicy ? { tools: toolsPolicy } : {}
+    ...promptAppend ? { promptAppend } : {}
   };
 }
 function buildCoreAgentEntries(input) {
@@ -46049,18 +44853,15 @@ function normalizeCustomAgent(raw) {
     ...raw.description ? { description: raw.description } : {},
     mode: raw.mode ?? "subagent",
     ...raw.prompt ? { prompt: raw.prompt } : {},
-    ...model ? { model } : {},
-    ...raw.tools ? { tools: { ...raw.tools } } : {}
+    ...model ? { model } : {}
   };
 }
 function customRecordToEntry(record) {
-  const toolsPolicy = mergeToolsPolicy(record.tools);
   return {
     ...record.description ? { description: record.description } : {},
     mode: record.mode ?? "subagent",
     ...record.model ? { model: record.model } : {},
-    ...record.prompt ? { prompt: record.prompt } : {},
-    ...toolsPolicy ? { tools: toolsPolicy } : {}
+    ...record.prompt ? { prompt: record.prompt } : {}
   };
 }
 function selectCustomAgents(tiers, protectedNames, disabledAgentNames) {
@@ -46096,14 +44897,12 @@ function buildPlanEntry(prometheusEntry, planOverride) {
     if (value !== undefined)
       inherited[key] = value;
   }
-  const toolsPolicy = mergeToolsPolicy(prometheusEntry?.tools, planOverride?.tools);
   return {
     description: planOverride?.description ?? "Plan subagent: drafts implementation plans.",
     mode: "subagent",
     ...inherited,
     ...planOverride?.prompt ? { prompt: planOverride.prompt } : {},
-    ...planOverride?.prompt_append ? { promptAppend: planOverride.prompt_append } : {},
-    ...toolsPolicy ? { tools: toolsPolicy } : {}
+    ...planOverride?.prompt_append ? { promptAppend: planOverride.prompt_append } : {}
   };
 }
 function assembleAgentEntries(input) {
@@ -46268,13 +45067,11 @@ function normalizeInlineAgent(agent) {
     return;
   const record = agent;
   const mode = record.mode === "primary" || record.mode === "all" ? record.mode : "subagent";
-  const tools = record.tools && typeof record.tools === "object" && !Array.isArray(record.tools) ? record.tools : undefined;
   return {
     ...typeof record.description === "string" ? { description: record.description } : {},
     mode,
     ...typeof record.prompt === "string" ? { prompt: record.prompt } : {},
-    ...typeof record.model === "string" && record.model.trim() ? { model: record.model.trim() } : {},
-    ...tools ? { tools: { ...tools } } : {}
+    ...typeof record.model === "string" && record.model.trim() ? { model: record.model.trim() } : {}
   };
 }
 function loadAgentTiers(params) {
@@ -46592,129 +45389,21 @@ function applyProviderConfig(params) {
   }
 }
 
-// ../../../../omo-engine/omo-opencode/src/shared/agent-tool-restrictions.ts
-var TEAM_TOOL_DENYLIST = {
-  team_create: false,
-  team_delete: false,
-  team_shutdown_request: false,
-  team_approve_shutdown: false,
-  team_reject_shutdown: false,
-  team_send_message: false,
-  team_task_create: false,
-  team_task_list: false,
-  team_task_update: false,
-  team_task_get: false,
-  team_status: false,
-  team_list: false
-};
-var EXPLORATION_AGENT_DENYLIST = {
-  write: false,
-  edit: false,
-  task: false,
-  call_omo_agent: false
-};
-var AGENT_RESTRICTIONS = {
-  explore: EXPLORATION_AGENT_DENYLIST,
-  librarian: EXPLORATION_AGENT_DENYLIST,
-  oracle: {
-    write: false,
-    edit: false,
-    task: false,
-    call_omo_agent: false
-  },
-  metis: {
-    write: false,
-    edit: false
-  },
-  momus: {
-    write: false,
-    edit: false
-  },
-  "multimodal-looker": {
-    read: true
-  },
-  "sisyphus-junior": {
-    task: false
-  },
-  "plan-consultant": {
-    write: false,
-    edit: false
-  },
-  "plan-reviewer": {
-    write: false,
-    edit: false
-  }
-};
-function getAgentToolRestrictions(agentName, options = {}) {
-  const stripped = stripInvisibleAgentCharacters(agentName);
-  const agentRestrictions = AGENT_RESTRICTIONS[stripped] ?? Object.entries(AGENT_RESTRICTIONS).find(([key]) => key.toLowerCase() === stripped.toLowerCase())?.[1] ?? {};
-  return {
-    ...options.includeTeamToolDenylist === false ? {} : TEAM_TOOL_DENYLIST,
-    ...agentRestrictions
-  };
-}
-
 // ../../../../omo-engine/omo-opencode/src/plugin-handlers/tool-config-handler.ts
-var ALLOW_ALL = () => false;
-function lookupOverride(pluginConfig, displayName) {
-  const overrides = pluginConfig.agents;
-  if (!overrides)
-    return;
-  const configKey = getAgentConfigKey(displayName);
-  return overrides[displayName] ?? overrides[configKey];
-}
-function policyFromOverride(override) {
-  const tools = override?.tools;
-  if (!tools || typeof tools !== "object")
-    return;
-  const policy = {};
-  for (const [tool, granted] of Object.entries(tools)) {
-    if (granted === true)
-      policy[tool] = true;
-    else if (granted === false)
-      policy[tool] = false;
-  }
-  if (Object.keys(policy).length === 0)
-    return;
-  return policy;
-}
 function applyToolConfig(params) {
-  const isForceDisabled = params.isForceDisabledTool ?? ALLOW_ALL;
-  const globallyDenied = new Set(params.pluginConfig.disabled_tools ?? []);
+  const globallyDenied = [...new Set(params.pluginConfig.disabled_tools ?? [])].sort();
   for (const [displayName, entry] of Object.entries(params.hostConfig.agent)) {
-    const curated = getAgentToolRestrictions(displayName, { includeTeamToolDenylist: false });
-    const base = policyFromOverride(lookupOverride(params.pluginConfig, displayName));
-    const merged = {};
-    if (entry.tools && typeof entry.tools === "object")
-      Object.assign(merged, entry.tools);
-    for (const [tool, granted] of Object.entries(curated)) {
-      if (granted === false)
-        merged[tool] = false;
-    }
-    if (base)
-      Object.assign(merged, base);
-    for (const tool of globallyDenied) {
-      if (merged[tool] !== true)
-        merged[tool] = false;
-    }
-    for (const tool of Object.keys(merged)) {
-      if (isForceDisabled(tool))
-        merged[tool] = false;
-    }
-    const denied = Object.entries(merged).filter(([, granted]) => granted === false).map(([tool]) => tool).sort();
-    const flat = {};
-    for (const [tool, granted] of Object.entries(merged))
-      flat[tool] = granted;
-    const permission = {};
-    for (const tool of denied)
-      permission[tool] = "deny";
-    if (Object.keys(flat).length === 0 && denied.length === 0)
+    const { tools: _legacyTools, permission: _legacyPermission, ...shared } = entry;
+    if (globallyDenied.length === 0) {
+      if (_legacyTools !== undefined || _legacyPermission !== undefined) {
+        params.hostConfig.agent[displayName] = shared;
+      }
       continue;
-    params.hostConfig.agent[displayName] = {
-      ...entry,
-      tools: flat,
-      ...denied.length > 0 ? { permission: { ...typeof entry.permission === "object" ? entry.permission : {}, ...permission } } : {}
-    };
+    }
+    const tools = {};
+    for (const tool of globallyDenied)
+      tools[tool] = false;
+    params.hostConfig.agent[displayName] = { ...shared, tools };
   }
 }
 
@@ -46845,8 +45534,7 @@ function createConfigHandler(options) {
     applyProviderConfig({ hostConfig, pluginConfig });
     applyToolConfig({
       hostConfig,
-      pluginConfig,
-      isForceDisabledTool: options.isForceDisabledTool
+      pluginConfig
     });
   };
 }
@@ -46860,20 +45548,20 @@ var createManagers = (ctx) => {
         parentID: event.parentID,
         title: event.title
       });
-      log2("[create-managers] subagent born", { sessionID: event.sessionID });
+      log("[create-managers] subagent born", { sessionID: event.sessionID });
     },
     async noteSubagentDeath(event) {
       liveSubagents.delete(event.sessionID);
-      log2("[create-managers] subagent gone", { sessionID: event.sessionID });
+      log("[create-managers] subagent gone", { sessionID: event.sessionID });
     },
     async shutdown() {
       liveSubagents.clear();
-      log2("[create-managers] background manager shut down");
+      log("[create-managers] background manager shut down");
     }
   };
   const skillMcpManager = {
     async callSkillTool(request) {
-      log2("[create-managers] skill tool call", {
+      log("[create-managers] skill tool call", {
         serverName: request.serverName,
         toolName: request.toolName
       });
@@ -46883,7 +45571,7 @@ var createManagers = (ctx) => {
       };
     },
     async disconnectAll() {
-      log2("[create-managers] skill MCP connections closed");
+      log("[create-managers] skill MCP connections closed");
     }
   };
   let currentFallbackController = {
@@ -46904,7 +45592,7 @@ var createManagers = (ctx) => {
     managers.monitorManager = {
       enabled: true,
       async shutdown() {
-        log2("[create-managers] monitor manager shut down");
+        log("[create-managers] monitor manager shut down");
       }
     };
   }
@@ -46923,34 +45611,22 @@ var BASE_TOOLS = {
   task_output: { description: "Read a launched task's persisted output by its task id." },
   monitor: { description: "Watch a condition and wake the session instead of polling." },
   call_omo_agent: { description: "Delegate work to a named helper agent." },
-  teammate: { description: "Hand work to a teammate session." },
-  todo_write: { description: "Record and update the task checklist." },
   ulw_goal_create: { description: "Open a native ULW run from a brief; returns the run record." },
   ulw_status: { description: "Report a native ULW run (record, roster, receipts, missing) or list runs." },
   ulw_dispatch: { description: "Dispatch ULW goals: record worker sessions, or spawn them through the team pool." },
   ulw_evidence: { description: "Record a dispatched ULW goal's child result as evidence." },
   ulw_checkpoint: { description: "Gate a ULW checkpoint on recorded child results." },
   ulw_complete: { description: "Close a ULW run once every dispatched goal has its result." },
-  code_graph: { description: "Query the repository code graph: status, symbol context, search, call trace, blast-radius impact, or owning tests." },
-  LspHover: { description: "Show hover information for a code symbol." },
-  grep_app_search: { description: "Search the companion app index." }
+  code_graph: { description: "Query the repository code graph: status, symbol context, search, call trace, blast-radius impact, or owning tests." }
 };
 function isForceDisabledTool(toolName) {
-  if (toolName.startsWith("grep_app_"))
-    return true;
   if (toolName.startsWith("task_") && toolName !== "task_output")
-    return true;
-  if (toolName.startsWith("Lsp"))
-    return true;
-  if (toolName === "LspHover")
     return true;
   if (toolName === "teammate")
     return true;
-  if (toolName.toLowerCase().startsWith("todo"))
-    return true;
   return false;
 }
-function buildToolRegistry(args) {
+function buildToolRegistry(args = {}) {
   const userDisabled = new Set(args.disabledTools ?? []);
   const kept = {};
   for (const [name, entry] of Object.entries(BASE_TOOLS)) {
@@ -46959,30 +45635,6 @@ function buildToolRegistry(args) {
     if (userDisabled.has(name))
       continue;
     kept[name] = { description: entry.description };
-  }
-  if (args.getRestrictions) {
-    const agents = new Set([""]);
-    for (const skill of args.skills ?? []) {
-      if (skill && skill.name)
-        agents.add(skill.name);
-    }
-    const denied = new Set;
-    for (const agent of agents) {
-      let record;
-      try {
-        record = args.getRestrictions(agent);
-      } catch {
-        continue;
-      }
-      if (!record)
-        continue;
-      for (const [tool, allowed] of Object.entries(record)) {
-        if (allowed === false)
-          denied.add(tool);
-      }
-    }
-    for (const name of denied)
-      delete kept[name];
   }
   if (typeof args.maxTools === "number" && args.maxTools >= 0) {
     const overflow = Object.keys(kept).slice(args.maxTools);
@@ -47069,7 +45721,7 @@ import { homedir as homedir4 } from "node:os";
 import path5 from "node:path";
 
 // ../code-graph/runtime.js
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 import { execFile, fork } from "node:child_process";
 import { availableParallelism as availableParallelism2, freemem } from "node:os";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
@@ -47082,7 +45734,7 @@ var isFunction2 = (value) => {
   const tag = Object.prototype.toString.call(value);
   return tag === "[object Function]" || tag === "[object AsyncFunction]";
 };
-var isRecord10 = (value) => Object.prototype.toString.call(value) === "[object Object]";
+var isRecord9 = (value) => Object.prototype.toString.call(value) === "[object Object]";
 var safeSegment = (value) => String(value ?? "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80);
 var shardName = (text) => `${crypto.createHash("sha256").update(text).digest("hex").slice(0, 32)}.json`;
 var recordsName = (text) => `files-${crypto.createHash("sha256").update(text).digest("hex").slice(0, 32)}.json`;
@@ -47114,7 +45766,7 @@ var createSnapshotStorage = ({
     try {
       const text = await fsPromises.readFile(leasePath, "utf8");
       const parsed = JSON.parse(text);
-      if (!isRecord10(parsed))
+      if (!isRecord9(parsed))
         return null;
       return parsed;
     } catch {
@@ -47408,8 +46060,8 @@ var sanitizeSlug = (value, fallback) => {
   const slug = cleaned.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
   return slug || fallback;
 };
-var sha256Hex4 = (value) => createHash6("sha256").update(value, "utf8").digest("hex");
-var sha1Hex = (value) => createHash6("sha1").update(value, "utf8").digest("hex");
+var sha256Hex4 = (value) => createHash5("sha256").update(value, "utf8").digest("hex");
+var sha1Hex = (value) => createHash5("sha1").update(value, "utf8").digest("hex");
 var isString2 = (value) => Object.prototype.toString.call(value) === "[object String]";
 var isFunction3 = (value) => {
   const tag = Object.prototype.toString.call(value);
@@ -47419,8 +46071,8 @@ var CODE_GRAPH_CONFIG_BASENAME = "codegraph.json";
 var MAX_PROJECT_CONFIG_BYTES = 65536;
 var MAX_PROJECT_CONFIG_PATTERNS = 256;
 var MAX_PROJECT_CONFIG_EXTENSIONS = 64;
-var isRecord12 = (value) => Object.prototype.toString.call(value) === "[object Object]";
-var sha1Bytes = (bytes) => createHash6("sha1").update(bytes).digest("hex");
+var isRecord11 = (value) => Object.prototype.toString.call(value) === "[object Object]";
+var sha1Bytes = (bytes) => createHash5("sha1").update(bytes).digest("hex");
 var compileIgnorePattern = (raw) => {
   if (!isString2(raw))
     return null;
@@ -47512,7 +46164,7 @@ var lastPatternMatch = (compiledList, rel, isDir) => {
 };
 var verdictOfMatch = (match) => match === null ? null : !match.negated;
 var normalizeProjectConfig = (parsed) => {
-  const source = isRecord12(parsed) ? parsed : {};
+  const source = isRecord11(parsed) ? parsed : {};
   const cleanList = (value) => {
     if (!Array.isArray(value))
       return [];
@@ -47526,7 +46178,7 @@ var normalizeProjectConfig = (parsed) => {
     return out;
   };
   const extensions = {};
-  if (isRecord12(source.extensions)) {
+  if (isRecord11(source.extensions)) {
     for (const [key, mapped] of Object.entries(source.extensions)) {
       if (Object.keys(extensions).length >= MAX_PROJECT_CONFIG_EXTENSIONS)
         break;
@@ -47867,7 +46519,7 @@ var runShardedBuild = async ({ entries, rootDir, shards: shardsOption, budgets, 
         return;
       settled = true;
       stop();
-      if (isRecord12(message) && message.ok === true) {
+      if (isRecord11(message) && message.ok === true) {
         if (isFunction3(onProgress)) {
           onProgress({
             phase: "shard-done",
@@ -49338,9 +47990,9 @@ ${sizeLine}`), binding: "content", dirtyLines: [] };
         } catch {
           continue;
         }
-        if (!isRecord12(manifest))
+        if (!isRecord11(manifest))
           continue;
-        const scope = isRecord12(manifest.scope) ? manifest.scope : undefined;
+        const scope = isRecord11(manifest.scope) ? manifest.scope : undefined;
         const manifestRoot = scope === undefined ? undefined : scope.scopeRoot ?? scope.root;
         if (manifestRoot === undefined || manifestRoot === null || !sameScopeRoot(manifestRoot, canonical))
           continue;
@@ -49386,7 +48038,7 @@ ${sizeLine}`), binding: "content", dirtyLines: [] };
   const persistEntry = async (scopeKey, entry) => {
     if (entry.truncated)
       return;
-    const storage = await getStorage(isRecord12(entry) && isRecord12(entry.scope) ? entry.scope.scopeRoot ?? null : null);
+    const storage = await getStorage(isRecord11(entry) && isRecord11(entry.scope) ? entry.scope.scopeRoot ?? null : null);
     if (!storage)
       return;
     const result = await storage.write(scopeKey, entry);
@@ -52286,7 +50938,7 @@ function createWorkspaceBashTool(options) {
 }
 
 // ../../../../omo-engine/omo-opencode/src/tools/workspace/edit.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import { mkdirSync as mkdirSync3, readFileSync as readFileSync8, renameSync as renameSync2, statSync as statSync4, writeFileSync as writeFileSync3 } from "node:fs";
 import { dirname as dirname7, join as join11 } from "node:path";
 var EDIT_TOOL_NAME = "edit";
@@ -52299,7 +50951,7 @@ var EditArgs = object({
   newText: string2(),
   expectedDigest: string2().trim().regex(/^[0-9a-f]{64}$/).optional()
 });
-var digestOf = (buffer) => createHash7("sha256").update(buffer).digest("hex");
+var digestOf = (buffer) => createHash6("sha256").update(buffer).digest("hex");
 var staleContent = (path, expected, actual) => {
   throw new WorkspaceToolError(`'${path}' changed since it was read: expected sha256 ${expected}, found ${actual}. Re-read the file and retry.`, "INVALID_INPUT", path);
 };
@@ -52771,7 +51423,7 @@ ${capped}`;
 }
 
 // ../../../../omo-engine/omo-opencode/src/tools/workspace/write.ts
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { existsSync as existsSync16, mkdirSync as mkdirSync4, readFileSync as readFileSync11, renameSync as renameSync3, statSync as statSync7, writeFileSync as writeFileSync4 } from "node:fs";
 import { dirname as dirname8, join as join14 } from "node:path";
 var WRITE_TOOL_NAME = "write";
@@ -52782,7 +51434,7 @@ var WriteArgs = object({
   content: string2(),
   expectedDigest: string2().trim().regex(/^[0-9a-f]{64}$/).optional()
 });
-var digestOf2 = (buffer) => createHash8("sha256").update(buffer).digest("hex");
+var digestOf2 = (buffer) => createHash7("sha256").update(buffer).digest("hex");
 var staleContent2 = (path, expected, actual) => {
   throw new WorkspaceToolError(`'${path}' changed since it was read: expected sha256 ${expected}, found ${actual}. Re-read the file and retry.`, "INVALID_INPUT", path);
 };
@@ -54012,7 +52664,20 @@ var RuntimeBoundsSchema = object({
   maxParallelMembers: number2().int().default(4),
   maxMessagesPerRun: number2().int().default(1e4),
   maxWallClockMinutes: number2().int().default(120),
-  maxMemberTurns: number2().int().default(500)
+  maxMemberTurns: number2().int().default(500),
+  maxTokensPerRun: number2().int().positive().optional(),
+  maxCostUsdPerRun: number2().positive().optional(),
+  maxTurnsPerRun: number2().int().positive().optional(),
+  maxToolCallsPerRun: number2().int().positive().optional(),
+  maxRetriesPerRun: number2().int().nonnegative().optional(),
+  maxWorktreesPerRun: number2().int().positive().optional(),
+  maxTokensPerAgent: number2().int().positive().optional(),
+  maxCostUsdPerAgent: number2().positive().optional(),
+  maxTurnsPerAgent: number2().int().positive().optional(),
+  maxToolCallsPerAgent: number2().int().positive().optional(),
+  maxRetriesPerAgent: number2().int().nonnegative().optional(),
+  maxMinutesPerAgent: number2().int().positive().optional(),
+  maxWorktreesPerAgent: number2().int().positive().optional()
 }).strict();
 var ShutdownRequestSchema = object({
   memberId: string2(),
@@ -54093,7 +52758,7 @@ class TeamSpecError extends Error {
   }
 }
 var TEAM_LEAD_SENTINEL = "lead";
-function isRecord13(value) {
+function isRecord12(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function coerceStringSpec(rawSpec, teamName) {
@@ -54107,7 +52772,7 @@ function coerceStringSpec(rawSpec, teamName) {
   }
 }
 function wrapSingleMember(rawSpec) {
-  if (isRecord13(rawSpec) && isRecord13(rawSpec.members)) {
+  if (isRecord12(rawSpec) && isRecord12(rawSpec.members)) {
     return { ...rawSpec, members: [rawSpec.members] };
   }
   return rawSpec;
@@ -54122,17 +52787,17 @@ function describeReceived(rawSpec) {
   return `a ${typeof rawSpec}`;
 }
 function assertNoRawLeadField(rawSpec, teamName) {
-  if (isRecord13(rawSpec) && rawSpec.lead !== undefined && rawSpec.lead !== null) {
+  if (isRecord12(rawSpec) && rawSpec.lead !== undefined && rawSpec.lead !== null) {
     throw new TeamSpecError(`Team '${teamName}' declares a 'lead' field. '${TEAM_LEAD_SENTINEL}' is reserved for the calling-session sentinel; declare workers under 'members' only.`, "RESERVED_LEAD_FIELD", teamName);
   }
 }
 function remapAgentAliasRaw(rawSpec) {
-  if (!isRecord13(rawSpec) || !Array.isArray(rawSpec.members))
+  if (!isRecord12(rawSpec) || !Array.isArray(rawSpec.members))
     return rawSpec;
   return {
     ...rawSpec,
     members: rawSpec.members.map((member) => {
-      if (!isRecord13(member))
+      if (!isRecord12(member))
         return member;
       const remapped = { ...member };
       if (typeof remapped.agent === "string" && remapped.subagent_type === undefined) {
@@ -54148,7 +52813,7 @@ function remapAgentAliasRaw(rawSpec) {
 }
 function remapAgentAliasKind(members) {
   return members.map((member) => {
-    if (isRecord13(member) && member.kind === "agent") {
+    if (isRecord12(member) && member.kind === "agent") {
       return { ...member, kind: "subagent_type" };
     }
     return member;
@@ -54156,7 +52821,7 @@ function remapAgentAliasKind(members) {
 }
 function assertNoReservedMemberName(members, teamName) {
   for (const member of members) {
-    if (isRecord13(member) && member.name === TEAM_LEAD_SENTINEL) {
+    if (isRecord12(member) && member.name === TEAM_LEAD_SENTINEL) {
       throw new TeamSpecError(`Team '${teamName}' has a member named '${TEAM_LEAD_SENTINEL}', which is reserved for the calling-session sentinel. Rename the member.`, "RESERVED_LEAD_MEMBER", teamName);
     }
   }
@@ -54165,7 +52830,7 @@ function normalizeTeamSpec(rawSpec, teamName) {
   const coerced = wrapSingleMember(coerceStringSpec(rawSpec, teamName));
   assertNoRawLeadField(coerced, teamName);
   const normalized = normalizeTeamSpecInput(remapAgentAliasRaw(coerced));
-  if (!isRecord13(normalized)) {
+  if (!isRecord12(normalized)) {
     throw new TeamSpecError(`Team '${teamName}' spec must be an object like { name?, members: [...] }; received ${describeReceived(rawSpec)}. Pass the spec as a nested object, or as a valid JSON string of that object.`, "INVALID_SPEC", teamName);
   }
   const preNormalized = { ...normalized };
@@ -54276,2552 +52941,19 @@ function resolveGateRoleName(role) {
   throw gateRoleError(role);
 }
 
-// ../../../../omo-engine/omo-opencode/src/features/claude-code-session-state/state.ts
-var subagentSessions = new Set;
-var sessionAgentMap = new Map;
-
-// ../../../../omo-engine/omo-opencode/src/shared/opencode-server-auth.ts
-function getServerBasicAuthHeader() {
-  const password = process.env.OPENCODE_SERVER_PASSWORD;
-  if (!password) {
-    return;
-  }
-  const username = process.env.OPENCODE_SERVER_USERNAME ?? "opencode";
-  const token = Buffer.from(`${username}:${password}`, "utf8").toString("base64");
-  return `Basic ${token}`;
+// ../../../../omo-engine/omo-opencode/src/team/member-extension.ts
+var MEMBER_IDENTITY_ENV = "OMO_TEAM_MEMBER";
+var MEMBER_TASK_ID_ENV = "OMO_TEAM_MEMBER_TASK_ID";
+var MEMBER_TEAM_CONFIG_ENV = "OMO_TEAM_CONFIG";
+function formatMemberIdentity(teamRunId, memberName) {
+  return `${teamRunId}::${memberName}`;
 }
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-9rqn6x4v.js
-var __defProp2 = Object.defineProperty;
-var __returnValue2 = (v) => v;
-function __exportSetter2(name, newValue) {
-  this[name] = __returnValue2.bind(null, newValue);
-}
-var __export2 = (target, all) => {
-  for (var name in all)
-    __defProp2(target, name, {
-      get: all[name],
-      enumerable: true,
-      configurable: true,
-      set: __exportSetter2.bind(all, name)
-    });
-};
-
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-frbwqjmf.js
-var exports_shared_events = {};
-__export2(exports_shared_events, {
-  SharedEvents: () => exports_shared_events,
-  make: () => make7
-});
-function make7(connect) {
-  let current;
-  const capacity = 4096;
-  function stop(connection) {
-    connection.connected = undefined;
-    connection.controller.abort();
-    if (current === connection)
-      current = undefined;
-  }
-  async function run(connection) {
-    let iterator;
-    let completion = {};
-    try {
-      if (connection.controller.signal.aborted)
-        return;
-      iterator = connect(connection.controller.signal, () => {
-        connection.subscribers.forEach((subscriber) => subscriber.activity?.());
-      })[Symbol.asyncIterator]();
-      while (!connection.controller.signal.aborted) {
-        const item = await iterator.next();
-        if (item.done || connection.controller.signal.aborted)
-          break;
-        if (item.value.type === "server.connected")
-          connection.connected = item.value;
-        connection.subscribers.forEach((subscriber) => subscriber.push(item.value));
-      }
-    } catch (error) {
-      completion = { error };
-    } finally {
-      stop(connection);
-      try {
-        await iterator?.return?.();
-      } catch (error) {
-        if (!("error" in completion))
-          completion = { error };
-      }
-      connection.subscribers.forEach((subscriber) => subscriber.finish(completion));
-    }
-  }
+function buildMemberExtensionEnv(input) {
   return {
-    subscribe(options) {
-      return {
-        [Symbol.asyncIterator]() {
-          const pending = [];
-          const queued = [];
-          let started = false;
-          let completion;
-          let connection;
-          function finish(result, discard = true) {
-            completion = result;
-            if (discard)
-              queued.length = 0;
-            options?.signal?.removeEventListener("abort", abort);
-            if (connection?.subscribers.delete(subscriber) && !connection.subscribers.size)
-              stop(connection);
-            pending.splice(0).forEach((request) => {
-              if ("error" in result)
-                request.reject(result.error);
-              else
-                request.resolve({ done: true, value: undefined });
-            });
-          }
-          function abort() {
-            finish({});
-          }
-          const subscriber = {
-            activity: options?.onActivity,
-            finish(result) {
-              finish(result, false);
-            },
-            push(value) {
-              if (completion)
-                return;
-              const request = pending.shift();
-              if (request) {
-                request.resolve({ done: false, value });
-                return;
-              }
-              if (queued.length === capacity) {
-                finish({ error: new Error(`Event subscriber exceeded its ${capacity}-event capacity`) });
-                return;
-              }
-              queued.push(value);
-            }
-          };
-          function start() {
-            if (completion)
-              return;
-            const fresh = !current;
-            connection = current ?? {
-              controller: new AbortController,
-              subscribers: new Set
-            };
-            current = connection;
-            connection.subscribers.add(subscriber);
-            if (connection.connected)
-              subscriber.push(connection.connected);
-            if (fresh)
-              run(connection);
-          }
-          return {
-            next() {
-              const value = queued.shift();
-              if (value)
-                return Promise.resolve({ done: false, value });
-              if (completion) {
-                if ("error" in completion)
-                  return Promise.reject(completion.error);
-                return Promise.resolve({ done: true, value: undefined });
-              }
-              if (options?.signal?.aborted) {
-                abort();
-                return Promise.resolve({ done: true, value: undefined });
-              }
-              const request = Promise.withResolvers();
-              pending.push(request);
-              if (!started) {
-                started = true;
-                options?.signal?.addEventListener("abort", abort, { once: true });
-                start();
-              }
-              return request.promise;
-            },
-            return() {
-              finish({});
-              return Promise.resolve({ done: true, value: undefined });
-            }
-          };
-        }
-      };
-    }
+    [MEMBER_IDENTITY_ENV]: formatMemberIdentity(input.teamRunId, input.memberName),
+    [MEMBER_TASK_ID_ENV]: input.taskId,
+    [MEMBER_TEAM_CONFIG_ENV]: input.teamConfig
   };
-}
-
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-js54wxgp.js
-class ClientError2 extends Error {
-  reason;
-  name = "ClientError";
-  constructor(reason, options) {
-    const detail = options?.detail ?? (options?.cause instanceof Error ? options.cause.message : undefined);
-    super(detail ? `${reason}: ${detail}` : reason, options);
-    this.reason = reason;
-  }
-}
-
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-hqeq47hr.js
-var exports_client2 = {};
-__export2(exports_client2, {
-  make: () => make3
-});
-var maxSseEventBytes = 16 * 1024 * 1024;
-function make3(options) {
-  const fetch2 = options.fetch ?? globalThis.fetch;
-  const prepare = (descriptor, requestOptions) => {
-    const baseUrl = new URL(options.baseUrl);
-    if (!baseUrl.pathname.endsWith("/"))
-      baseUrl.pathname += "/";
-    const url = new URL(descriptor.path.slice(1), baseUrl);
-    for (const [key, value] of Object.entries(descriptor.query ?? {}))
-      appendQuery(url.searchParams, key, value);
-    const headers = new Headers(options.headers);
-    for (const [key, value] of Object.entries(descriptor.headers ?? {})) {
-      if (value !== undefined && value !== null)
-        headers.set(key, String(value));
-    }
-    for (const [key, value] of new Headers(requestOptions?.headers))
-      headers.set(key, value);
-    if (descriptor.body !== undefined && !headers.has("content-type"))
-      headers.set("content-type", descriptor.binaryBody ? "application/octet-stream" : "application/json");
-    return {
-      url,
-      init: {
-        method: descriptor.method,
-        signal: requestOptions?.signal,
-        headers,
-        body: descriptor.body === undefined ? undefined : descriptor.binaryBody ? descriptor.body : JSON.stringify(descriptor.body)
-      }
-    };
-  };
-  const execute = async (descriptor, requestOptions) => {
-    try {
-      const prepared = prepare(descriptor, requestOptions);
-      return await fetch2(prepared.url, prepared.init);
-    } catch (cause) {
-      throw new ClientError2("Transport", { cause });
-    }
-  };
-  const responseError = async (response, descriptor) => {
-    if (descriptor.declaredStatuses.includes(response.status))
-      throw declared(await json(response));
-    try {
-      await response.body?.cancel();
-    } catch {}
-    throw new ClientError2("UnexpectedStatus", { cause: { status: response.status }, detail: String(response.status) });
-  };
-  const request = async (descriptor, requestOptions) => {
-    const response = await execute(descriptor, requestOptions);
-    if (response.status !== descriptor.successStatus)
-      return responseError(response, descriptor);
-    if (descriptor.binary)
-      return new Uint8Array(await response.arrayBuffer());
-    if (descriptor.empty) {
-      try {
-        await response.body?.cancel();
-      } catch {}
-      return;
-    }
-    return await json(response);
-  };
-  const sse = (descriptor, requestOptions) => ({
-    async* [Symbol.asyncIterator]() {
-      const response = await execute(descriptor, requestOptions);
-      if (response.status !== descriptor.successStatus)
-        await responseError(response, descriptor);
-      if (!isContentType(response, "text/event-stream")) {
-        try {
-          await response.body?.cancel();
-        } catch {}
-        throw new ClientError2("UnsupportedContentType", { detail: response.headers.get("content-type") });
-      }
-      if (response.body === null)
-        throw new ClientError2("MalformedResponse");
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder;
-      let buffer = "";
-      try {
-        while (true) {
-          let next;
-          try {
-            next = await reader.read();
-          } catch (cause) {
-            throw new ClientError2("Transport", { cause });
-          }
-          if (!next.done)
-            requestOptions?.onActivity?.();
-          buffer += decoder.decode(next.value, { stream: !next.done });
-          if (buffer.length > maxSseEventBytes)
-            throw new ClientError2("SseEventTooLarge");
-          const trailingCarriageReturn = !next.done && buffer.endsWith("\r");
-          if (trailingCarriageReturn)
-            buffer = buffer.slice(0, -1);
-          buffer = buffer.replaceAll(`\r
-`, `
-`).replaceAll("\r", `
-`);
-          if (trailingCarriageReturn)
-            buffer += "\r";
-          if (next.done && buffer !== "")
-            buffer += `
-
-`;
-          let boundary = buffer.indexOf(`
-
-`);
-          while (boundary >= 0) {
-            const block = buffer.slice(0, boundary);
-            buffer = buffer.slice(boundary + 2);
-            const data = block.split(`
-`).flatMap((line) => line.startsWith("data:") ? [line.slice(5).trimStart()] : []).join(`
-`);
-            if (data !== "") {
-              try {
-                yield JSON.parse(data);
-              } catch (cause) {
-                throw new ClientError2("MalformedResponse", { cause });
-              }
-            }
-            boundary = buffer.indexOf(`
-
-`);
-          }
-          if (next.done)
-            return;
-        }
-      } finally {
-        try {
-          await reader.cancel();
-        } catch {}
-        reader.releaseLock();
-      }
-    }
-  });
-  return {
-    server: {
-      info: (requestOptions) => request({ method: "GET", path: `/api/info`, successStatus: 200, declaredStatuses: [400, 401], empty: false }, requestOptions),
-      pair: (requestOptions) => request({ method: "POST", path: `/api/pair`, successStatus: 200, declaredStatuses: [400, 401], empty: false }, requestOptions),
-      connect: (input, requestOptions) => request({
-        method: "GET",
-        path: `/auth/connect/${encodeURIComponent(input.code)}`,
-        successStatus: 200,
-        declaredStatuses: [400, 401],
-        empty: false
-      }, requestOptions)
-    },
-    location: {
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/location`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      reload: (requestOptions) => request({
-        method: "POST",
-        path: `/api/location/reload`,
-        successStatus: 204,
-        declaredStatuses: [400, 401, 503],
-        empty: true
-      }, requestOptions)
-    },
-    agent: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/agent`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/agent/${encodeURIComponent(input.agentID)}`,
-        query: { location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions)
-    },
-    plugin: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/plugin`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      check: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/plugin/check`,
-        query: { location: input?.["location"] },
-        body: { target: input?.["target"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      update: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/plugin/update`,
-        query: { location: input["location"] },
-        body: { targets: input["targets"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: true
-      }, requestOptions)
-    },
-    session: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session`,
-        query: {
-          limit: input?.["limit"],
-          order: input?.["order"],
-          search: input?.["search"],
-          parentID: input?.["parentID"],
-          directory: input?.["directory"],
-          project: input?.["project"],
-          subpath: input?.["subpath"],
-          cursor: input?.["cursor"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401],
-        empty: false
-      }, requestOptions),
-      stats: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/experimental/session/stats`,
-        query: {
-          from: input?.["from"],
-          to: input?.["to"],
-          project: input?.["project"],
-          timezone: input?.["timezone"],
-          tools: input?.["tools"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      create: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session`,
-        body: {
-          id: input?.["id"],
-          parentID: input?.["parentID"],
-          title: input?.["title"],
-          agent: input?.["agent"],
-          model: input?.["model"],
-          location: input?.["location"],
-          metadata: input?.["metadata"],
-          permissions: input?.["permissions"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      import: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/session/import`,
-        body: { info: input["info"], messages: input["messages"], location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 409],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      export: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/export`,
-        query: { sanitize: input["sanitize"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 500],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      active: (requestOptions) => request({
-        method: "GET",
-        path: `/api/session/active`,
-        successStatus: 200,
-        declaredStatuses: [400, 401],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}`,
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      remove: (input, requestOptions) => request({
-        method: "DELETE",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}`,
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      fork: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/fork`,
-        body: { before: input["before"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      switchAgent: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/agent`,
-        body: { agent: input["agent"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      switchModel: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/model`,
-        body: { model: input["model"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      update: (input, requestOptions) => request({
-        method: "PATCH",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}`,
-        body: { title: input["title"], metadata: input["metadata"], permissions: input["permissions"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      move: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/move`,
-        body: { directory: input["directory"], delivery: input["delivery"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      prompt: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/prompt`,
-        body: {
-          id: input["id"],
-          text: input["text"],
-          files: input["files"],
-          agents: input["agents"],
-          skills: input["skills"],
-          metadata: input["metadata"],
-          delivery: input["delivery"],
-          resume: input["resume"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 409],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      command: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/command`,
-        body: {
-          name: input["name"],
-          text: input["text"],
-          files: input["files"],
-          agents: input["agents"],
-          skills: input["skills"],
-          delivery: input["delivery"]
-        },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404, 500],
-        empty: true
-      }, requestOptions),
-      skill: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/skill`,
-        body: { id: input["id"], resume: input["resume"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      synthetic: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/synthetic`,
-        body: {
-          id: input["id"],
-          text: input["text"],
-          description: input["description"],
-          metadata: input["metadata"],
-          delivery: input["delivery"],
-          resume: input["resume"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 409],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      shell: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/shell`,
-        body: { id: input["id"], command: input["command"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      compact: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/compact`,
-        body: { id: input["id"], delivery: input["delivery"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 409],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      wait: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/wait`,
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: true
-      }, requestOptions),
-      revert: {
-        stage: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/revert/stage`,
-          body: { messageID: input["messageID"], files: input["files"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404, 409, 500],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        clear: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/revert`,
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404, 409, 500],
-          empty: true
-        }, requestOptions),
-        commit: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/revert/commit`,
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404, 409],
-          empty: true
-        }, requestOptions)
-      },
-      context: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/context`,
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 500],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      diff: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/diff`,
-        query: { from: input["from"], to: input["to"], context: input["context"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 500],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      inbox: {
-        list: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/inbox`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        cancel: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/inbox/${encodeURIComponent(input.inboxID)}`,
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions),
-        update: (input, requestOptions) => request({
-          method: "PATCH",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/inbox/${encodeURIComponent(input.inboxID)}`,
-          body: { delivery: input["delivery"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404, 409],
-          empty: true
-        }, requestOptions)
-      },
-      instructions: {
-        entry: {
-          list: (input, requestOptions) => request({
-            method: "GET",
-            path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/instructions/entries`,
-            successStatus: 200,
-            declaredStatuses: [400, 401, 404],
-            empty: false
-          }, requestOptions).then((value) => value.data),
-          put: (input, requestOptions) => request({
-            method: "PUT",
-            path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/instructions/entries/${encodeURIComponent(input.key)}`,
-            body: { value: input["value"] },
-            successStatus: 204,
-            declaredStatuses: [400, 401, 404, 413],
-            empty: true
-          }, requestOptions),
-          remove: (input, requestOptions) => request({
-            method: "DELETE",
-            path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/instructions/entries/${encodeURIComponent(input.key)}`,
-            successStatus: 204,
-            declaredStatuses: [400, 401, 404],
-            empty: true
-          }, requestOptions)
-        }
-      },
-      generate: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/generate`,
-        body: { prompt: input["prompt"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      log: (input, requestOptions) => sse({
-        method: "GET",
-        path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/log`,
-        query: { after: input["after"], follow: input["follow"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      interrupt: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/interrupt`,
-        query: { resume: input["resume"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      background: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/background`,
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      message: {
-        get: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/message/${encodeURIComponent(input.messageID)}`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions).then((value) => value.data)
-      },
-      form: {
-        list: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/form`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        create: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/form`,
-          body: { id: input["id"], title: input["title"], metadata: input["metadata"], fields: input["fields"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404, 409],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        get: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/form/${encodeURIComponent(input.formID)}`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        reply: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/form/${encodeURIComponent(input.formID)}/reply`,
-          body: { answer: input["answer"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404, 409],
-          empty: true
-        }, requestOptions),
-        cancel: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/session/${encodeURIComponent(input.sessionID)}/form/${encodeURIComponent(input.formID)}`,
-          query: { message: input["message"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404, 409],
-          empty: true
-        }, requestOptions)
-      },
-      environment: (input, requestOptions) => request({
-        method: "PUT",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/environment`,
-        body: { variables: input["variables"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      view: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/view`,
-        body: { idle: input["idle"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions)
-    },
-    message: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/message`,
-        query: { limit: input["limit"], order: input["order"], cursor: input["cursor"], type: input["type"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 500],
-        empty: false
-      }, requestOptions)
-    },
-    model: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/model`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions),
-      default: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/model/default`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions)
-    },
-    generate: {
-      text: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/generate`,
-        body: { prompt: input["prompt"], model: input["model"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions).then((value) => value.data)
-    },
-    voice: {
-      session: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/voice/session`,
-        body: { model: input["model"], session: input["session"], transport: input["transport"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions).then((value) => value.data)
-    },
-    provider: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/provider`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/provider/${encodeURIComponent(input.providerID)}`,
-        query: { location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions)
-    },
-    integration: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/integration`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/integration/${encodeURIComponent(input.integrationID)}`,
-        query: { location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      wellknown: {
-        add: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/experimental/integration/wellknown`,
-          query: { location: input["location"] },
-          body: { url: input["url"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions)
-      },
-      connect: {
-        key: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/key`,
-          query: { location: input["location"] },
-          body: { key: input["key"], answer: input["answer"], label: input["label"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions),
-        external: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/external`,
-          query: { location: input["location"] },
-          body: { methodID: input["methodID"], answer: input["answer"], label: input["label"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions)
-      },
-      oauth: {
-        connect: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/oauth`,
-          query: { location: input["location"] },
-          body: { methodID: input["methodID"], answer: input["answer"], label: input["label"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions),
-        status: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/oauth/${encodeURIComponent(input.attemptID)}`,
-          query: { location: input["location"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions),
-        complete: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/oauth/${encodeURIComponent(input.attemptID)}/complete`,
-          query: { location: input["location"] },
-          body: { code: input["code"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions),
-        cancel: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/oauth/${encodeURIComponent(input.attemptID)}`,
-          query: { location: input["location"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions)
-      },
-      command: {
-        connect: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/command`,
-          query: { location: input["location"] },
-          body: { methodID: input["methodID"], label: input["label"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions),
-        status: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/command/${encodeURIComponent(input.attemptID)}`,
-          query: { location: input["location"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions),
-        cancel: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/integration/${encodeURIComponent(input.integrationID)}/connect/command/${encodeURIComponent(input.attemptID)}`,
-          query: { location: input["location"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions)
-      }
-    },
-    mcp: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/mcp`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      add: (input, requestOptions) => request({
-        method: "PUT",
-        path: `/api/experimental/mcp/${encodeURIComponent(input.server)}`,
-        query: { location: input["location"] },
-        body: { config: input["config"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      remove: (input, requestOptions) => request({
-        method: "DELETE",
-        path: `/api/experimental/mcp/${encodeURIComponent(input.server)}`,
-        query: { location: input["location"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      connect: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/connect`,
-        query: { location: input["location"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      disconnect: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/mcp/${encodeURIComponent(input.server)}/disconnect`,
-        query: { location: input["location"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      resource: {
-        catalog: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/mcp/resource`,
-          query: { location: input?.["location"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions)
-      }
-    },
-    credential: {
-      list: (requestOptions) => request({ method: "GET", path: `/api/credential`, successStatus: 200, declaredStatuses: [400, 401], empty: false }, requestOptions).then((value) => value.data),
-      create: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/credential`,
-        body: {
-          id: input["id"],
-          integrationID: input["integrationID"],
-          label: input["label"],
-          value: input["value"],
-          activate: input["activate"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 409],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      update: (input, requestOptions) => request({
-        method: "PATCH",
-        path: `/api/credential/${encodeURIComponent(input.credentialID)}`,
-        body: { label: input["label"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401],
-        empty: true
-      }, requestOptions),
-      activate: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/credential/${encodeURIComponent(input.credentialID)}/activate`,
-        successStatus: 204,
-        declaredStatuses: [400, 401],
-        empty: true
-      }, requestOptions),
-      remove: (input, requestOptions) => request({
-        method: "DELETE",
-        path: `/api/credential/${encodeURIComponent(input.credentialID)}`,
-        successStatus: 204,
-        declaredStatuses: [400, 401],
-        empty: true
-      }, requestOptions)
-    },
-    project: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/project`,
-        query: { archived: input?.["archived"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      update: (input, requestOptions) => request({
-        method: "PATCH",
-        path: `/api/project/${encodeURIComponent(input.projectID)}`,
-        body: {
-          canonical: input["canonical"],
-          name: input["name"],
-          icon: input["icon"],
-          commands: input["commands"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions)
-    },
-    form: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/form`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions)
-    },
-    permission: {
-      request: {
-        list: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/permission/request`,
-          query: { location: input?.["location"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions)
-      },
-      saved: {
-        list: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/permission/saved`,
-          query: { projectID: input?.["projectID"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        remove: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/permission/saved/${encodeURIComponent(input.id)}`,
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404],
-          empty: true
-        }, requestOptions)
-      },
-      create: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/permission`,
-        body: {
-          id: input["id"],
-          action: input["action"],
-          resources: input["resources"],
-          save: input["save"],
-          metadata: input["metadata"],
-          source: input["source"],
-          agent: input["agent"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/permission`,
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/permission/${encodeURIComponent(input.requestID)}`,
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions).then((value) => value.data),
-      reply: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/session/${encodeURIComponent(input.sessionID)}/permission/${encodeURIComponent(input.requestID)}/reply`,
-        body: { decision: input["decision"], message: input["message"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions)
-    },
-    file: {
-      read: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/fs/read/${encodePath(input.path)}`,
-        query: { location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false,
-        binary: true
-      }, requestOptions),
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/fs/list`,
-        query: { location: input?.["location"], path: input?.["path"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      find: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/fs/find`,
-        query: { location: input["location"], query: input["query"], type: input["type"], limit: input["limit"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      write: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/experimental/fs/write`,
-        query: { location: input["location"], path: input["path"] },
-        body: input["payload"],
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false,
-        binaryBody: true
-      }, requestOptions)
-    },
-    command: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/command`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions)
-    },
-    skill: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/skill`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions)
-    },
-    rpc: {
-      call: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/rpc/${encodeURIComponent(input.rpcID)}/${encodeURIComponent(input.method)}`,
-        query: { location: input["location"] },
-        body: { input: input["input"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 500],
-        empty: false
-      }, requestOptions)
-    },
-    event: {
-      subscribe: (requestOptions) => sse({ method: "GET", path: `/api/event`, successStatus: 200, declaredStatuses: [400, 401], empty: false }, requestOptions)
-    },
-    pty: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/pty`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      create: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/pty`,
-        query: { location: input?.["location"] },
-        body: {
-          command: input?.["command"],
-          args: input?.["args"],
-          cwd: input?.["cwd"],
-          title: input?.["title"],
-          env: input?.["env"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/pty/${encodeURIComponent(input.ptyID)}`,
-        query: { location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      update: (input, requestOptions) => request({
-        method: "PUT",
-        path: `/api/pty/${encodeURIComponent(input.ptyID)}`,
-        query: { location: input["location"] },
-        body: { title: input["title"], size: input["size"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      remove: (input, requestOptions) => request({
-        method: "DELETE",
-        path: `/api/pty/${encodeURIComponent(input.ptyID)}`,
-        query: { location: input["location"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      connect: {
-        token: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/pty/${encodeURIComponent(input.ptyID)}/connect-token`,
-          query: { location: input["location"] },
-          headers: { "x-opencode-ticket": input["x-opencode-ticket"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 403, 404],
-          empty: false
-        }, requestOptions)
-      }
-    },
-    experimental: {
-      persistentPty: {
-        read: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/terminal/read`,
-          query: { lines: input["lines"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        list: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/terminal`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        create: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/terminal`,
-          body: {
-            command: input["command"],
-            args: input["args"],
-            cwd: input["cwd"],
-            title: input["title"],
-            env: input["env"],
-            size: input["size"]
-          },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        shutdown: (requestOptions) => request({
-          method: "POST",
-          path: `/api/experimental/persistent-pty/shutdown`,
-          successStatus: 204,
-          declaredStatuses: [400, 401, 503],
-          empty: true
-        }, requestOptions),
-        handoff: (requestOptions) => request({
-          method: "POST",
-          path: `/api/experimental/persistent-pty/handoff`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 503],
-          empty: false
-        }, requestOptions),
-        get: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        update: (input, requestOptions) => request({
-          method: "PUT",
-          path: `/api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}`,
-          body: { attachmentID: input["attachmentID"], size: input["size"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        snapshot: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}/snapshot`,
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data),
-        remove: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}`,
-          successStatus: 204,
-          declaredStatuses: [400, 401, 404, 503],
-          empty: true
-        }, requestOptions),
-        connectToken: (input, requestOptions) => request({
-          method: "POST",
-          path: `/api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}/connect-token`,
-          headers: { "x-opencode-ticket": input["x-opencode-ticket"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 403, 404, 503],
-          empty: false
-        }, requestOptions).then((value) => value.data)
-      }
-    },
-    shell: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/shell`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      create: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/shell`,
-        query: { location: input["location"] },
-        body: {
-          command: input["command"],
-          cwd: input["cwd"],
-          timeout: input["timeout"],
-          metadata: input["metadata"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/shell/${encodeURIComponent(input.id)}`,
-        query: { location: input["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      output: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/shell/${encodeURIComponent(input.id)}/output`,
-        query: { location: input["location"], cursor: input["cursor"], limit: input["limit"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      remove: (input, requestOptions) => request({
-        method: "DELETE",
-        path: `/api/shell/${encodeURIComponent(input.id)}`,
-        query: { location: input["location"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions)
-    },
-    reference: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/reference`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions)
-    },
-    worktree: {
-      list: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/worktree`,
-        query: { projectID: input["projectID"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      create: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/worktree`,
-        body: {
-          projectID: input["projectID"],
-          from: input["from"],
-          branch: input["branch"],
-          directory: input["directory"],
-          name: input["name"]
-        },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      remove: (input, requestOptions) => request({
-        method: "DELETE",
-        path: `/api/worktree`,
-        body: { projectID: input["projectID"], directory: input["directory"], force: input["force"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions),
-      refresh: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/worktree/refresh`,
-        body: { projectID: input["projectID"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions)
-    },
-    vcs: {
-      init: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/vcs/init`,
-        query: { location: input?.["location"], provider: input?.["provider"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404, 409, 501, 503],
-        empty: true
-      }, requestOptions),
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/vcs`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      base: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/vcs/base`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions),
-      status: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/vcs/status`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      branch: {
-        list: (input, requestOptions) => request({
-          method: "GET",
-          path: `/api/vcs/branch`,
-          query: { location: input?.["location"], search: input?.["search"], limit: input?.["limit"] },
-          successStatus: 200,
-          declaredStatuses: [400, 401, 404],
-          empty: false
-        }, requestOptions)
-      },
-      diff: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/vcs/diff`,
-        query: { location: input["location"], mode: input["mode"], base: input["base"], context: input["context"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions)
-    },
-    debug: {
-      location: {
-        list: (requestOptions) => request({
-          method: "GET",
-          path: `/api/debug/location`,
-          successStatus: 200,
-          declaredStatuses: [400, 401],
-          empty: false
-        }, requestOptions),
-        evict: (input, requestOptions) => request({
-          method: "DELETE",
-          path: `/api/debug/location`,
-          query: { location: input?.["location"] },
-          successStatus: 204,
-          declaredStatuses: [400, 401],
-          empty: true
-        }, requestOptions)
-      }
-    },
-    migration: {
-      v1: {
-        status: (requestOptions) => request({
-          method: "GET",
-          path: `/api/experimental/migration/v1`,
-          successStatus: 200,
-          declaredStatuses: [400, 401],
-          empty: false
-        }, requestOptions)
-      }
-    },
-    websearch: {
-      providers: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/websearch/provider`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions),
-      query: (input, requestOptions) => request({
-        method: "POST",
-        path: `/api/websearch`,
-        query: { location: input["location"] },
-        body: { query: input["query"], providerID: input["providerID"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404, 503],
-        empty: false
-      }, requestOptions)
-    },
-    config: {
-      get: (input, requestOptions) => request({
-        method: "GET",
-        path: `/api/config`,
-        query: { location: input?.["location"] },
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      shells: (requestOptions) => request({
-        method: "GET",
-        path: `/api/config/shell`,
-        successStatus: 200,
-        declaredStatuses: [400, 401, 404],
-        empty: false
-      }, requestOptions),
-      update: (input, requestOptions) => request({
-        method: "PATCH",
-        path: `/api/experimental/config`,
-        body: { shell: input["shell"] },
-        successStatus: 204,
-        declaredStatuses: [400, 401, 404],
-        empty: true
-      }, requestOptions)
-    }
-  };
-}
-function encodePath(value) {
-  return value.split("/").map(encodeURIComponent).join("/");
-}
-function appendQuery(params, key, value) {
-  if (value === undefined)
-    return;
-  if (value === null) {
-    params.append(key, "null");
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value)
-      appendQuery(params, key, item);
-    return;
-  }
-  if (typeof value === "object") {
-    for (const [child, item] of Object.entries(value))
-      appendQuery(params, `${key}[${child}]`, item);
-    return;
-  }
-  params.append(key, String(value));
-}
-async function json(response) {
-  if (!isContentType(response, "application/json") && !response.headers.get("content-type")?.includes("+json")) {
-    try {
-      await response.body?.cancel();
-    } catch {}
-    throw new ClientError2("UnsupportedContentType", { detail: response.headers.get("content-type") });
-  }
-  let text;
-  try {
-    text = await response.text();
-  } catch (cause) {
-    throw new ClientError2("Transport", { cause });
-  }
-  if (text === "")
-    throw new ClientError2("MalformedResponse");
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw new ClientError2("MalformedResponse", { cause });
-  }
-}
-function declared(body) {
-  const error = Object.assign(new Error(body.message ?? body.data?.message), body);
-  if (body._tag)
-    error.name = body._tag;
-  return error;
-}
-function isContentType(response, expected) {
-  return response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === expected;
-}
-
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-vt9jbch8.js
-var isRpcError2 = (value) => typeof value === "object" && value !== null && ("_tag" in value) && value["_tag"] === "RpcError";
-var isRpcInternalError2 = (value) => typeof value === "object" && value !== null && ("_tag" in value) && value["_tag"] === "RpcInternalError";
-
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-1y4a697q.js
-function makeRpc2(raw, events) {
-  return (definition) => {
-    const subscribe = (name, options) => {
-      if (!Object.hasOwn(definition.events, name))
-        throw new Error(`Unknown RPC event: ${definition.id}.${name}`);
-      const type = eventType(definition, name);
-      return {
-        [Symbol.asyncIterator]() {
-          const controller = new AbortController;
-          const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
-          const iterator = async function* () {
-            try {
-              for await (const published of events.subscribe({ signal })) {
-                if (signal.aborted)
-                  return;
-                if (published.type !== type)
-                  continue;
-                yield published;
-              }
-            } catch (error) {
-              if (!signal.aborted)
-                throw error;
-            } finally {
-              controller.abort();
-            }
-          }();
-          return {
-            next: () => iterator.next(),
-            return: () => {
-              controller.abort();
-              return iterator.return();
-            }
-          };
-        }
-      };
-    };
-    return Object.assign(Object.fromEntries(Object.keys(definition.methods).map((name) => [
-      name,
-      async (input, options) => {
-        try {
-          const result = await raw.rpc.call({
-            rpcID: definition.id,
-            method: name,
-            input,
-            location: options?.location
-          }, { signal: options?.signal, headers: options?.headers });
-          return result.output;
-        } catch (error) {
-          if (!isRpcError2(error) && !isRpcInternalError2(error))
-            throw error;
-          throw error.data === undefined ? { type: error.type, message: error.message } : { type: error.type, message: error.message, data: error.data };
-        }
-      }
-    ])), {
-      events: {
-        subscribe,
-        on: (name, handler, options) => {
-          const controller = new AbortController;
-          const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
-          const source = subscribe(name, { signal });
-          (async () => {
-            for await (const event of source)
-              await handler(event);
-          })().catch((error) => console.error(error));
-          return () => controller.abort();
-        }
-      }
-    });
-  };
-}
-function eventType(definition, name) {
-  return `rpc.${definition.id}.${name}`;
-}
-
-// ../../../../../node_modules/.bun/@opencode+client@2.0.32+43902b222b0d7d3e/node_modules/@opencode/client/dist/chunks/shared-events-q008jpwa.js
-var exports_client = {};
-__export2(exports_client, {
-  OpenCode: () => exports_client,
-  make: () => make2
-});
-function make2(options) {
-  const raw = make3(options);
-  const events = make7((signal, onActivity) => raw.event.subscribe({ signal, onActivity }));
-  return {
-    ...raw,
-    rpc: Object.assign(makeRpc2(raw, events), raw.rpc),
-    event: events
-  };
-}
-// ../../../../omo-engine/omo-opencode/src/cli/run/opencode-v2-client.ts
-var MIN_SUPPORTED_MAJOR = 2;
-var MIN_SUPPORTED_VERSION = "2.0.20";
-class V2ProtocolError extends Error {
-  status;
-  code;
-  tag;
-  constructor(message, options) {
-    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
-    this.name = "V2ProtocolError";
-    this.status = options?.status;
-    this.code = options?.code ?? "V2_PROTOCOL_ERROR";
-    this.tag = options?.tag;
-  }
-}
-
-class V2UnsupportedServerError extends V2ProtocolError {
-  constructor(version) {
-    super(`Unsupported OpenCode server version ${version}: Alcode requires OpenCode ${MIN_SUPPORTED_VERSION} or newer (major ${MIN_SUPPORTED_MAJOR}).`, {
-      code: "V2_UNSUPPORTED_SERVER"
-    });
-    this.name = "V2UnsupportedServerError";
-  }
-}
-function compareRelease(left, right) {
-  const parse = (version) => version.split(/[-+]/, 1)[0].split(".").map((part) => Number.parseInt(part, 10));
-  const leftParts = parse(left);
-  const rightParts = parse(right);
-  for (let index = 0;index < 3; index += 1) {
-    const diff = (leftParts[index] ?? 0) - (rightParts[index] ?? 0);
-    if (!Number.isNaN(diff) && diff !== 0)
-      return diff;
-  }
-  return 0;
-}
-function assertSupportedServerVersion(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/.exec(version.trim());
-  if (!match) {
-    throw new V2UnsupportedServerError(version);
-  }
-  const major = Number.parseInt(match[1] ?? "0", 10);
-  if (major !== MIN_SUPPORTED_MAJOR || compareRelease(version, MIN_SUPPORTED_VERSION) < 0) {
-    throw new V2UnsupportedServerError(version);
-  }
-}
-var serverInfoSchema = object({ version: string2() });
-var STATUS_BY_TAG = new Map([
-  ["InvalidRequestError", 400],
-  ["InvalidCursorError", 400],
-  ["FormInvalidAnswerError", 400],
-  ["UnauthorizedError", 401],
-  ["ForbiddenError", 403],
-  ["SessionNotFoundError", 404],
-  ["MessageNotFoundError", 404],
-  ["PermissionNotFoundError", 404],
-  ["FormNotFoundError", 404],
-  ["AgentNotFoundError", 404],
-  ["CommandNotFoundError", 404],
-  ["SkillNotFoundError", 404],
-  ["ProviderNotFoundError", 404],
-  ["McpServerNotFoundError", 404],
-  ["ProjectNotFoundError", 404],
-  ["FileNotFoundError", 404],
-  ["PtyNotFoundError", 404],
-  ["ShellNotFoundError", 404],
-  ["ConflictError", 409],
-  ["SessionBusyError", 409],
-  ["ServiceUnavailableError", 503],
-  ["UnknownError", 500]
-]);
-var taggedErrorSchema = object({
-  _tag: string2(),
-  message: string2().optional(),
-  ref: string2().optional()
-});
-var clientErrorValidator = object({
-  name: string2(),
-  reason: string2().optional(),
-  cause: unknown().optional()
-});
-var unexpectedStatusValidator = object({ status: number2() });
-function normalizeV2Failure(operation, error) {
-  const tagged = taggedErrorSchema.safeParse(error);
-  if (tagged.success) {
-    const status = STATUS_BY_TAG.get(tagged.data._tag);
-    throw new V2ProtocolError(`${operation} failed${status ? ` (${status})` : ""}: ${tagged.data.message ?? tagged.data._tag}`, {
-      status,
-      tag: tagged.data._tag,
-      code: status === 404 ? "V2_ROUTE_MISSING" : "V2_REQUEST_FAILED",
-      cause: error instanceof Error ? error : undefined
-    });
-  }
-  if (error instanceof Error) {
-    const parsedClientError = clientErrorValidator.safeParse(error);
-    if (parsedClientError.success && parsedClientError.data.name === "ClientError") {
-      if (parsedClientError.data.reason === "Transport") {
-        const cause = parsedClientError.data.cause;
-        throw cause instanceof Error ? cause : error;
-      }
-      const parsedStatus = unexpectedStatusValidator.safeParse(parsedClientError.data.cause);
-      const status = parsedStatus.success ? parsedStatus.data.status : undefined;
-      throw new V2ProtocolError(`${operation} failed${status ? ` (${status})` : ""}: ${parsedClientError.data.reason ?? "unexpected client failure"}`, { status, code: "V2_REQUEST_FAILED", cause: error });
-    }
-  }
-  throw error;
-}
-async function envelope(operation, run) {
-  try {
-    return { data: await run() };
-  } catch (error) {
-    if (error instanceof V2ProtocolError)
-      return { error };
-    try {
-      normalizeV2Failure(operation, error);
-    } catch (normalized) {
-      if (normalized instanceof V2ProtocolError)
-        return { error: normalized };
-      throw normalized;
-    }
-    throw error;
-  }
-}
-function authHeaders(password) {
-  const header = password ? `Basic ${Buffer.from(`opencode:${password}`, "utf8").toString("base64")}` : getServerBasicAuthHeader();
-  if (!header)
-    return {};
-  return { Authorization: header };
-}
-function mapPermission(permission) {
-  if (!permission)
-    return;
-  return permission.map((entry) => ({
-    action: entry.permission ?? "question",
-    resource: entry.pattern ?? "*",
-    effect: entry.action === "deny" ? "deny" : entry.action === "allow" ? "allow" : "ask"
-  }));
-}
-function mapAssistantPart(part) {
-  if (part.type !== "assistant")
-    return [];
-  if (!Array.isArray(part.content))
-    return [];
-  return part.content.map((item) => {
-    if (item.type === "text" || item.type === "reasoning") {
-      return { type: item.type, text: item.text };
-    }
-    return { type: item.type };
-  });
-}
-function mapEngineMessage(record2) {
-  if (record2.type === "assistant") {
-    return {
-      id: record2.id,
-      info: {
-        agent: record2.agent,
-        model: record2.model ? { providerID: record2.model.providerID, modelID: record2.model.id, variant: record2.model.variant } : undefined,
-        role: "assistant",
-        time: { created: record2.time.created }
-      },
-      parts: mapAssistantPart(record2)
-    };
-  }
-  if (record2.type === "user") {
-    return {
-      id: record2.id,
-      info: { role: "user", time: { created: record2.time.created } },
-      parts: []
-    };
-  }
-  return { id: record2.id, info: { role: record2.type }, parts: [] };
-}
-var TODO_TOOL_PATTERN = /^todo/i;
-function readToolText(content) {
-  const texts = [];
-  for (const item of content) {
-    if (item.type !== "text")
-      continue;
-    texts.push(item.text);
-  }
-  return texts.length > 0 ? texts.join(`
-`) : null;
-}
-var todoItemValidator = object({
-  id: string2().optional(),
-  content: string2().optional(),
-  title: string2().optional(),
-  status: string2().optional(),
-  priority: string2().optional()
-});
-var flexibleTodoListValidator = array(todoItemValidator).or(object({ todos: array(todoItemValidator) }));
-function parseTodoList(rawText, sessionID) {
-  let parsed = null;
-  try {
-    const validated = flexibleTodoListValidator.safeParse(JSON.parse(rawText));
-    if (validated.success)
-      parsed = validated.data;
-  } catch {
-    parsed = null;
-  }
-  if (!parsed) {
-    throw new V2ProtocolError(`Session ${sessionID} has todo tool output the engine cannot parse; refusing to treat todos as complete.`, { code: "V2_TODO_UNPARSEABLE" });
-  }
-  const list = Array.isArray(parsed) ? parsed : parsed.todos;
-  return list.map((entry) => ({
-    id: entry.id,
-    content: entry.content ?? entry.title ?? "",
-    status: entry.status ?? "pending",
-    priority: entry.priority ?? ""
-  }));
-}
-function createV2EngineClient(options) {
-  const baseUrl = options.baseUrl.replace(/\/$/, "");
-  const headers = { ...authHeaders(options.password) };
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const raw = exports_client.make({
-    baseUrl,
-    headers,
-    fetch: (...args) => fetchImpl(...args)
-  });
-  const withDir = (directory) => directory ? { headers: { "x-opencode-directory": encodeURIComponent(directory) } } : {};
-  const session = {
-    create: (input) => envelope("session.create", async () => {
-      const model = input.body?.model;
-      const created = await raw.session.create({
-        id: input.body?.id,
-        parentID: input.body?.parentID,
-        title: input.body?.title,
-        agent: input.body?.agent,
-        model: model?.providerID && model?.modelID ? { providerID: model.providerID, id: model.modelID } : undefined,
-        metadata: input.body?.metadata,
-        permissions: mapPermission(input.body?.permission),
-        location: input.query?.directory ? { directory: input.query.directory } : undefined
-      }, withDir(input.query?.directory));
-      return created;
-    }),
-    get: (input) => envelope("session.get", () => raw.session.get({ sessionID: input.path.id }, withDir(input.query?.directory))),
-    remove: (input) => envelope("session.remove", async () => {
-      await raw.session.remove({ sessionID: input.path.id }, withDir(input.query?.directory));
-      return null;
-    }),
-    messages: (input) => envelope("session.messages", async () => {
-      const page = await raw.message.list({ sessionID: input.path.id }, withDir(input.query?.directory));
-      const records = Array.isArray(page) ? page : page.data ?? [];
-      return records.map(mapEngineMessage);
-    }),
-    status: (input) => envelope("session.status", async () => {
-      const active = await raw.session.active(withDir(input.query?.directory));
-      const statuses = {};
-      for (const id of Object.keys(active ?? {})) {
-        if (input.query?.directory) {
-          const info = await raw.session.get({ sessionID: id }, withDir(input.query.directory));
-          if (!sameDirectory(info.location?.directory, input.query.directory))
-            continue;
-        }
-        statuses[id] = { type: "busy" };
-      }
-      return statuses;
-    }),
-    todo: (input) => envelope("session.todo", async () => {
-      const page = await raw.message.list({ sessionID: input.path.id, limit: 100 }, withDir(input.query?.directory));
-      const records = Array.isArray(page) ? page : page.data ?? [];
-      let latest = null;
-      for (const record2 of records) {
-        if (record2.type !== "assistant" || !Array.isArray(record2.content))
-          continue;
-        for (const part of record2.content) {
-          if (part.type !== "tool" || !TODO_TOOL_PATTERN.test(part.name))
-            continue;
-          if (part.state.status !== "completed" && part.state.status !== "error")
-            continue;
-          const text = readToolText(part.state.content ?? []);
-          if (text === null)
-            continue;
-          latest = parseTodoList(text, input.path.id);
-        }
-      }
-      return latest ?? [];
-    }),
-    children: (input) => envelope("session.children", async () => {
-      const page = await raw.session.list({ parentID: input.path.id, directory: input.query?.directory }, withDir(input.query?.directory));
-      const records = Array.isArray(page) ? page : page.data ?? [];
-      return records.filter((entry) => entry.id !== undefined).map((entry) => ({ id: entry.id }));
-    }),
-    synthetic: (input) => envelope("session.synthetic", () => raw.session.synthetic({
-      sessionID: input.sessionID,
-      text: input.text,
-      description: input.description,
-      resume: input.resume ?? false
-    }, withDir(input.query?.directory))),
-    interrupt: (input) => envelope("session.interrupt", () => raw.session.interrupt({ sessionID: input.sessionID }, withDir(input.query?.directory))),
-    promptAsync: (input) => envelope("session.promptAsync", async () => {
-      const parts = input.body?.parts ?? [];
-      const earlyText = parts.filter((part) => part.type === undefined || part.type === "text").map((part) => part.text).filter((partText) => partText !== undefined).join(`
-
-`);
-      if (!earlyText.trim()) {
-        throw new V2ProtocolError("session.promptAsync needs at least one text part.", {
-          code: "V2_PROMPT_EMPTY"
-        });
-      }
-      if (input.body?.agent) {
-        await raw.session.switchAgent({ sessionID: input.path.id, agent: input.body.agent }, withDir(input.query?.directory));
-      }
-      const promptModel = input.body?.model;
-      if (promptModel?.providerID && promptModel?.modelID) {
-        await raw.session.switchModel({ sessionID: input.path.id, model: { providerID: promptModel.providerID, id: promptModel.modelID } }, withDir(input.query?.directory));
-      }
-      const text = earlyText;
-      const model = input.body?.model;
-      const sent = await raw.session.prompt({
-        sessionID: input.path.id,
-        agent: input.body?.agent,
-        model: model ? { providerID: model.providerID, id: model.modelID } : undefined,
-        text
-      }, withDir(input.query?.directory));
-      return sent;
-    })
-  };
-  const app = {
-    agents: (directory) => envelope("app.agents", async () => {
-      const output = await raw.agent.list(directory ? { location: { directory } } : undefined, withDir(directory));
-      const agents = Array.isArray(output) ? output : output.data ?? [];
-      return agents.map((agent) => ({
-        name: agent.name,
-        color: agent.color
-      }));
-    })
-  };
-  const event = {
-    subscribe: (input) => subscribeTranslated(raw, input?.signal)
-  };
-  return { session, app, event };
-}
-var wireEventSchema = object({
-  type: string2(),
-  data: record(string2(), unknown()).optional()
-});
-function wireString(data, key) {
-  const parsed = string2().safeParse(data[key]);
-  return parsed.success ? parsed.data : undefined;
-}
-function sameDirectory(left, right) {
-  if (!left || !right)
-    return false;
-  const normalize = (value) => value.replace(/\\/g, "/").replace(/\/+$/, "");
-  return normalize(left) === normalize(right);
-}
-function translateV2Event(event) {
-  const data = event.data ?? {};
-  const sessionID = wireString(data, "sessionID");
-  if (!sessionID)
-    return [];
-  const base = { sessionID };
-  switch (event.type) {
-    case "session.status": {
-      const status = object({ type: string2() }).safeParse(data.status);
-      const statusType = status.success ? status.data.type : "idle";
-      const mapped = statusType === "busy" || statusType === "retry" ? statusType : "idle";
-      return [{ type: "session.status", properties: { ...base, status: { type: mapped } } }];
-    }
-    case "session.execution.started":
-      return [{ type: "session.status", properties: { ...base, status: { type: "busy" } } }];
-    case "session.execution.succeeded":
-    case "session.execution.interrupted":
-      return [{ type: "session.status", properties: { ...base, status: { type: "idle" } } }];
-    case "session.execution.failed": {
-      const failure = object({ message: string2() }).safeParse(data.error);
-      const message = failure.success ? failure.data.message : "session execution failed";
-      return [
-        { type: "session.error", properties: { ...base, error: message } },
-        { type: "session.status", properties: { ...base, status: { type: "idle" } } }
-      ];
-    }
-    case "session.step.started": {
-      const messageID = wireString(data, "assistantMessageID");
-      if (!messageID)
-        return [];
-      return [{
-        type: "message.updated",
-        properties: { info: { ...base, id: messageID, role: "assistant" } }
-      }];
-    }
-    case "session.text.started": {
-      const messageID = wireString(data, "assistantMessageID");
-      if (!messageID)
-        return [];
-      return [{
-        type: "message.part.updated",
-        properties: {
-          info: { ...base, id: messageID, role: "assistant" },
-          part: { ...base, id: `${messageID}:text`, messageID, type: "text" }
-        }
-      }];
-    }
-    case "session.text.delta": {
-      const messageID = wireString(data, "assistantMessageID");
-      const delta = wireString(data, "delta");
-      if (!messageID || !delta)
-        return [];
-      return [{
-        type: "message.part.delta",
-        properties: { ...base, messageID, partID: `${messageID}:text`, field: "text", delta }
-      }];
-    }
-    case "session.text.ended": {
-      const messageID = wireString(data, "assistantMessageID");
-      if (!messageID)
-        return [];
-      return [{
-        type: "message.part.updated",
-        properties: {
-          info: { ...base, id: messageID, role: "assistant" },
-          part: { ...base, id: `${messageID}:text`, messageID, type: "text", time: { end: Date.now() } }
-        }
-      }];
-    }
-    case "session.reasoning.started": {
-      const messageID = wireString(data, "assistantMessageID");
-      if (!messageID)
-        return [];
-      return [{
-        type: "message.part.updated",
-        properties: {
-          info: { ...base, id: messageID, role: "assistant" },
-          part: { ...base, id: `${messageID}:reasoning`, messageID, type: "reasoning" }
-        }
-      }];
-    }
-    case "session.reasoning.delta": {
-      const messageID = wireString(data, "assistantMessageID");
-      const delta = wireString(data, "delta");
-      if (!messageID || !delta)
-        return [];
-      return [{
-        type: "message.part.delta",
-        properties: { ...base, messageID, partID: `${messageID}:reasoning`, field: "text", delta }
-      }];
-    }
-    case "session.tool.called": {
-      const callID = wireString(data, "id");
-      const properties = { ...base, name: "unknown", input: data.input };
-      return [{ type: "tool.execute", properties: callID ? { ...properties, id: callID } : properties }];
-    }
-    case "session.tool.success":
-    case "session.tool.failed": {
-      const output = readToolTextFromData(data);
-      return [{ type: "tool.result", properties: { ...base, output } }];
-    }
-    default:
-      return [];
-  }
-}
-function readToolTextFromData(data) {
-  const content = Array.isArray(data.content) ? data.content : [];
-  const texts = [];
-  for (const item of content) {
-    const textPart = object({ type: string2(), text: string2() }).safeParse(item);
-    if (textPart.success && textPart.data.type === "text")
-      texts.push(textPart.data.text);
-  }
-  if (texts.length > 0)
-    return texts.join(`
-`);
-  const failure = object({ message: string2() }).safeParse(data.error);
-  if (failure.success)
-    return failure.data.message;
-  try {
-    return JSON.stringify(data.content ?? data.error ?? null);
-  } catch {
-    return "";
-  }
-}
-async function* subscribeTranslated(raw, signal) {
-  const stream = await raw.event.subscribe();
-  const iterator = stream[Symbol.asyncIterator]();
-  if (signal?.aborted) {
-    await iterator.return?.();
-    return;
-  }
-  const abortListener = () => {
-    iterator.return?.();
-  };
-  signal?.addEventListener("abort", abortListener, { once: true });
-  try {
-    while (true) {
-      const next = await iterator.next();
-      if (next.done)
-        break;
-      if (signal?.aborted)
-        break;
-      const parsed = wireEventSchema.safeParse(next.value);
-      if (!parsed.success)
-        continue;
-      for (const payload of translateV2Event(parsed.data)) {
-        yield payload;
-      }
-    }
-  } finally {
-    signal?.removeEventListener("abort", abortListener);
-  }
-}
-
-// ../../../../omo-engine/omo-opencode/src/shared/live-server-route.ts
-var PROBE_TTL_MS = 60000;
-var PROBE_ABORT_MS = 1500;
-var AFFINITY_TTL_MS = 60000;
-var registrations = new Map;
-var liveParentWakeRoutingDisabled = false;
-var fetchImplementationForTesting;
-function getFetch() {
-  return fetchImplementationForTesting ?? fetch;
-}
-async function probe(registration) {
-  if (!registration.serverUrl) {
-    registration.available = false;
-    return false;
-  }
-  const probeUrl = new URL("/api/info", registration.serverUrl);
-  const authHeader = getServerBasicAuthHeader();
-  const headers = authHeader ? { Authorization: authHeader } : {};
-  try {
-    const controller = new AbortController;
-    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("probe timeout")), PROBE_ABORT_MS));
-    const timeoutId = setTimeout(() => controller.abort(), PROBE_ABORT_MS);
-    let response;
-    try {
-      response = await Promise.race([
-        getFetch()(probeUrl, { headers, signal: controller.signal }),
-        timeoutPromise
-      ]);
-    } finally {
-      clearTimeout(timeoutId);
-    }
-    if (response.status === 401 || response.status === 403) {
-      if (!registration.warnedOnce) {
-        registration.warnedOnce = true;
-        log2("[live-server-route] listener requires auth we cannot satisfy; live wake routing disabled");
-      }
-      registration.available = false;
-      registration.probeTimestamp = Date.now();
-      return false;
-    }
-    if (!response.ok) {
-      registration.available = false;
-      registration.probeTimestamp = Date.now();
-      return false;
-    }
-    const versionSchema = object({ version: string2() });
-    const parsed = versionSchema.safeParse(await response.json().catch(() => null));
-    const version = parsed.success ? parsed.data.version : null;
-    try {
-      if (!version)
-        throw new Error("missing version");
-      assertSupportedServerVersion(version);
-    } catch {
-      if (!registration.warnedOnce) {
-        registration.warnedOnce = true;
-        log2("[live-server-route] listener is not a supported OpenCode 2.x server; live wake routing disabled", { version });
-      }
-      registration.available = false;
-      registration.probeTimestamp = Date.now();
-      return false;
-    }
-    registration.available = true;
-    registration.probeTimestamp = Date.now();
-    return true;
-  } catch {
-    registration.available = false;
-    registration.probeTimestamp = Date.now();
-    return false;
-  }
-}
-async function probeSessionAffinity(registration, sessionID) {
-  if (!registration.serverUrl) {
-    return;
-  }
-  const probeUrl = new URL(`/api/session/${sessionID}`, registration.serverUrl);
-  const authHeader = getServerBasicAuthHeader();
-  const headers = authHeader ? { Authorization: authHeader } : {};
-  try {
-    const controller = new AbortController;
-    const timeoutId = setTimeout(() => controller.abort(), PROBE_ABORT_MS);
-    let response;
-    try {
-      response = await getFetch()(probeUrl, { headers, signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-    if (response.ok) {
-      setSessionAffinity(registration, sessionID, true);
-      return true;
-    }
-    if (response.status === 404) {
-      setSessionAffinity(registration, sessionID, false);
-      log2("[live-server-route] live listener does not own session; falling back to in-process client", { sessionID });
-      return false;
-    }
-    return;
-  } catch {
-    return;
-  }
-}
-function setSessionAffinity(registration, sessionID, owned) {
-  const now = Date.now();
-  for (const [key, entry] of registration.sessionAffinity) {
-    if (now - entry.timestamp >= AFFINITY_TTL_MS) {
-      registration.sessionAffinity.delete(key);
-    }
-  }
-  registration.sessionAffinity.set(sessionID, { owned, timestamp: now });
-}
-function getFreshSessionAffinity(registration, sessionID) {
-  const entry = registration.sessionAffinity.get(sessionID);
-  if (!entry || Date.now() - entry.timestamp >= AFFINITY_TTL_MS) {
-    return;
-  }
-  return entry.owned;
-}
-async function resolveSessionAffinity(registration, sessionID) {
-  const cached = getFreshSessionAffinity(registration, sessionID);
-  if (cached !== undefined) {
-    return cached;
-  }
-  let inFlight = registration.inFlightAffinity.get(sessionID);
-  if (!inFlight) {
-    inFlight = probeSessionAffinity(registration, sessionID).finally(() => {
-      registration.inFlightAffinity.delete(sessionID);
-    });
-    registration.inFlightAffinity.set(sessionID, inFlight);
-  }
-  return inFlight;
-}
-function getFreshProbeAvailability(registration) {
-  const available = registration.available;
-  if (available === undefined || Date.now() - registration.probeTimestamp >= PROBE_TTL_MS) {
-    return;
-  }
-  return available;
-}
-async function resolveAvailability(registration) {
-  const freshAvailability = getFreshProbeAvailability(registration);
-  if (freshAvailability !== undefined) {
-    return freshAvailability;
-  }
-  if (!registration.inFlightProbe) {
-    registration.inFlightProbe = probe(registration).finally(() => {
-      registration.inFlightProbe = undefined;
-    });
-  }
-  return registration.inFlightProbe;
-}
-function getOrBuildLiveClient(registration) {
-  if (registration.liveClient) {
-    return registration.liveClient;
-  }
-  if (!registration.serverUrl) {
-    return;
-  }
-  const client = createV2EngineClient({
-    baseUrl: registration.serverUrl.toString(),
-    password: undefined
-  });
-  registration.liveClient = client;
-  return registration.liveClient;
-}
-function tryResolveDispatchClientSync2(client, sessionID) {
-  const registration = registrations.get(client);
-  if (!registration) {
-    return { client, route: "in-process", reason: "identity" };
-  }
-  if (liveParentWakeRoutingDisabled) {
-    return { client, route: "in-process", reason: "flag" };
-  }
-  if (subagentSessions.has(sessionID)) {
-    return { client, route: "in-process", reason: "child" };
-  }
-  if (!registration.serverUrl) {
-    return { client, route: "in-process", reason: "unavailable" };
-  }
-  const freshAvailability = getFreshProbeAvailability(registration);
-  if (freshAvailability === undefined) {
-    return;
-  }
-  if (!freshAvailability) {
-    return { client, route: "in-process", reason: "unavailable" };
-  }
-  const cachedAffinity = getFreshSessionAffinity(registration, sessionID);
-  if (cachedAffinity === undefined) {
-    return;
-  }
-  if (!cachedAffinity) {
-    return { client, route: "in-process", reason: "affinity" };
-  }
-  const resolvedLiveClient = getOrBuildLiveClient(registration);
-  if (!resolvedLiveClient) {
-    return { client, route: "in-process", reason: "unavailable" };
-  }
-  return { client: resolvedLiveClient, route: "live", reason: "live" };
-}
-async function resolveDispatchClient2(client, sessionID) {
-  const syncResult = tryResolveDispatchClientSync2(client, sessionID);
-  if (syncResult) {
-    return syncResult;
-  }
-  const registration = registrations.get(client);
-  if (!registration) {
-    return { client, route: "in-process", reason: "identity" };
-  }
-  const isAvailable = await resolveAvailability(registration);
-  if (!isAvailable) {
-    return { client, route: "in-process", reason: "unavailable" };
-  }
-  const affinity = await resolveSessionAffinity(registration, sessionID);
-  if (affinity === false) {
-    return { client, route: "in-process", reason: "affinity" };
-  }
-  const resolvedLiveClient = getOrBuildLiveClient(registration);
-  if (!resolvedLiveClient) {
-    return { client, route: "in-process", reason: "unavailable" };
-  }
-  return { client: resolvedLiveClient, route: "live", reason: "live" };
-}
-function isPreSendConnectionFailure2(error) {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-  if (error.name === "AbortError") {
-    return false;
-  }
-  const CONNECTION_CODES = new Set([
-    "ECONNREFUSED",
-    "ENOTFOUND",
-    "EAI_AGAIN",
-    "ENETUNREACH",
-    "EHOSTUNREACH",
-    "ENETDOWN",
-    "EHOSTDOWN",
-    "EADDRNOTAVAIL",
-    "UND_ERR_CONNECT_TIMEOUT"
-  ]);
-  const self = error;
-  if (self.code && CONNECTION_CODES.has(self.code)) {
-    return true;
-  }
-  const cause = error.cause;
-  if (cause && typeof cause === "object" && cause !== null) {
-    const causeCode = cause.code;
-    if (causeCode && CONNECTION_CODES.has(causeCode)) {
-      return true;
-    }
-  }
-  return false;
-}
-function markLiveRouteUnavailable2(reason) {
-  for (const registration of registrations.values()) {
-    registration.available = false;
-    registration.probeTimestamp = Date.now();
-    registration.sessionAffinity.clear();
-  }
-  log2(`[live-server-route] marked unavailable: ${reason}`);
-}
-
-// ../../../../omo-engine/omo-opencode/src/shared/prompt-async-gate.ts
-configureSharedSubunitLogger(log2);
-configurePromptDispatchRouteResolver({
-  tryResolveDispatchClientSync: tryResolveDispatchClientSync2,
-  resolveDispatchClient: resolveDispatchClient2,
-  isPreSendConnectionFailure: isPreSendConnectionFailure2,
-  markLiveRouteUnavailable: markLiveRouteUnavailable2
-});
-// ../../../../omo-engine/omo-opencode/src/shared/session-route.ts
-function routeSessionPrompt(args, directory) {
-  return {
-    ...args,
-    query: { directory }
-  };
-}
-function promptAsyncInDirectory(client, args, directory) {
-  const routedArgs = routeSessionPrompt(args, directory);
-  const sessionID = routedArgs.path?.id;
-  if (!sessionID) {
-    return Promise.reject(new Error("session id is required for routed promptAsync"));
-  }
-  return dispatchInternalPrompt({
-    mode: "async",
-    client,
-    sessionID,
-    input: routedArgs,
-    source: "session-route",
-    settleMs: 0,
-    queueBehavior: "defer"
-  }).then((result) => {
-    if (result.status === "failed") {
-      if (isAmbiguousPostDispatchPromptFailure(result)) {
-        return;
-      }
-      throw result.error;
-    }
-    if (!isInternalPromptDispatchAccepted(result)) {
-      throw new Error(`promptAsync skipped by gate: ${result.status}`);
-    }
-    return result.status === "dispatched" ? result.response : undefined;
-  });
 }
 
 // ../../../../omo-engine/omo-opencode/src/team/runtime-errors.ts
@@ -56841,6 +52973,9 @@ function nowMs(input) {
   return (input.now ?? Date.now)();
 }
 async function spawnTeamMembers(input) {
+  if (!Number.isInteger(input.maxParallel) || input.maxParallel < 1) {
+    throw new TeamRuntimeError(`team '${input.spec.name}' has invalid maxParallel ${input.maxParallel}; the parallel cap must be at least 1`, "invalid_bounds", input.teamRunId);
+  }
   const spawned = new Map;
   let failure;
   let nextIndex = 0;
@@ -56857,18 +52992,19 @@ async function spawnTeamMembers(input) {
       try {
         spawned.set(member.name, await spawnOneMember(input, member));
       } catch (error) {
-        failure = toSpawnFailure(input.teamRunId, member.name, error);
+        failure = toSpawnFailure(input.teamRunId, member.name, error instanceof Error ? error : new Error(String(error)));
         return;
       }
     }
   };
   await Promise.all(Array.from({ length: workerCount }, runWorker));
-  return failure !== undefined ? { spawned, failure } : { spawned };
+  const messagingGaps = [...spawned.values()].flatMap((member) => member.messaging.gap === undefined ? [] : [{ memberName: member.name, ...member.messaging.gap }]);
+  return failure !== undefined ? { spawned, failure, messagingGaps } : { spawned, messagingGaps };
 }
 function toSpawnFailure(teamRunId, memberName, error) {
   if (error instanceof TeamRuntimeError)
     return error;
-  const detail = error instanceof Error ? error.message : String(error);
+  const detail = error.message;
   const failure = new TeamRuntimeError(`member '${memberName}' failed to start: ${detail}`, "member_start_rejected", teamRunId);
   failure.cause = error;
   return failure;
@@ -56896,36 +53032,54 @@ function enforceDispatchGuards(input, member) {
 }
 async function spawnOneMember(input, member) {
   enforceDispatchGuards(input, member);
-  const created = await input.client.session.create({
-    body: { parentID: input.parentSessionId, title: `team ${input.teamRunId}: ${member.name}` },
-    query: { directory: input.directory }
-  });
-  if (created.error) {
-    const detail = created.error instanceof Error ? created.error.message : String(created.error);
-    throw new TeamRuntimeError(`member '${member.name}' session creation failed: ${detail}`, "member_start_rejected", input.teamRunId);
+  const model = input.models?.[member.name];
+  const request = {
+    teamRunId: input.teamRunId,
+    memberName: member.name,
+    title: `team ${input.teamRunId}: ${member.name}`,
+    parentSessionId: input.parentSessionId,
+    directory: input.directory,
+    prompt: buildMemberPrompt(input.spec, member)
+  };
+  if (member.kind === "subagent_type")
+    request.agent = member.subagent_type;
+  if (member.worktreePath !== undefined)
+    request.worktreeDirectory = member.worktreePath;
+  if (model !== undefined)
+    request.model = model;
+  if (input.teamConfig !== undefined) {
+    request.memberEnv = buildMemberExtensionEnv({
+      teamRunId: input.teamRunId,
+      memberName: member.name,
+      taskId: member.name,
+      teamConfig: JSON.stringify({
+        ...input.teamConfig,
+        members: input.spec.members.map((candidate) => candidate.name)
+      })
+    });
   }
-  const childSessionId = created.data?.id;
+  const started = await input.createAndStartMember(request);
+  const childSessionId = started.sessionId;
   if (!childSessionId) {
     throw new TeamRuntimeError(`member '${member.name}' session creation returned no session id`, "member_start_rejected", input.teamRunId);
   }
-  const model = input.models?.[member.name];
-  await promptAsyncInDirectory(input.client, {
-    path: { id: childSessionId },
-    body: {
-      ...member.kind === "subagent_type" ? { agent: member.subagent_type } : {},
-      ...model !== undefined ? { model: { providerID: model.providerID, modelID: model.modelID } } : {},
-      parts: [{ type: "text", text: buildMemberPrompt(input.spec, member) }]
-    },
-    query: { directory: input.directory }
-  }, input.directory);
-  return {
+  const extensionApplied = started.memberExtensionApplied === true;
+  const messaging = extensionApplied ? { mode: "member-extension" } : {
+    mode: "host-injection",
+    gap: {
+      code: "member_extension_not_applied",
+      message: started.messagingGap ?? `member '${member.name}' started without the OMO_TEAM_* extension; the host must deliver its inbox through the SDK prompt queue`
+    }
+  };
+  const spawned = {
     name: member.name,
     sessionId: childSessionId,
     status: "running",
     agentType: input.spec.leadAgentId === member.name ? "leader" : "general-purpose",
-    ...member.kind === "subagent_type" ? { subagent_type: member.subagent_type } : { category: member.category },
-    ...model !== undefined ? { model } : {}
+    messaging
   };
+  const withRole = member.kind === "subagent_type" ? { ...spawned, subagent_type: member.subagent_type } : { ...spawned, category: member.category };
+  return model === undefined ? withRole : { ...withRole, model };
 }
 function buildMemberPrompt(spec, member) {
   const role = member.prompt ?? `You are team member '${member.name}' in team '${spec.name}'.`;
@@ -56948,6 +53102,9 @@ var DEFAULT_POOL_BOUNDS = {
 };
 var MAX_BATCH_SPAWNS = 8;
 var MS_PER_MINUTE = 60000;
+var missingMemberStarter = async () => {
+  throw new Error("this runtime injects no canonical workspace member starter; pass workerSessionId per goal instead");
+};
 var SingleDispatchArgs = object({
   runId: NonEmptyText,
   goalId: NonEmptyText,
@@ -57012,6 +53169,7 @@ async function rollbackSpawnedWorkers(client, parentSessionId, directory, runId,
 function createUlwDispatchTool(deps = {}) {
   const store = deps.store ?? getUlwStore();
   const spawnMembers = deps.spawnMembers ?? spawnTeamMembers;
+  const createAndStartMember = deps.createAndStartMember ?? missingMemberStarter;
   const bounds = { ...DEFAULT_POOL_BOUNDS, ...deps.bounds };
   const now = deps.now ?? Date.now;
   return {
@@ -57094,6 +53252,7 @@ function createUlwDispatchTool(deps = {}) {
           parentSessionId: context.sessionID,
           directory: context.directory,
           client,
+          createAndStartMember,
           maxParallel: parsed.data.maxParallel ?? bounds.maxParallelMembers,
           deadlineAt: now() + bounds.maxWallClockMinutes * MS_PER_MINUTE,
           now
@@ -57312,7 +53471,7 @@ async function resolveLoader() {
   }
   return null;
 }
-function isRecord14(value) {
+function isRecord13(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function tryDiscover(discover, directory) {
@@ -57331,7 +53490,7 @@ async function tryDiscover(discover, directory) {
       const out = await call(...callArgs);
       if (Array.isArray(out))
         return out;
-      if (isRecord14(out) && Array.isArray(out["skills"])) {
+      if (isRecord13(out) && Array.isArray(out["skills"])) {
         return out["skills"];
       }
     } catch {}
@@ -57341,10 +53500,10 @@ async function tryDiscover(discover, directory) {
 function normalizeSkills(raw) {
   const merged = [];
   for (const entry of raw) {
-    if (!isRecord14(entry))
+    if (!isRecord13(entry))
       continue;
     const name = typeof entry["name"] === "string" && entry["name"].length > 0 ? entry["name"] : "skill";
-    const def = isRecord14(entry["definition"]) ? entry["definition"] : {};
+    const def = isRecord13(entry["definition"]) ? entry["definition"] : {};
     const description = typeof def["description"] === "string" ? def["description"] : typeof entry["description"] === "string" ? entry["description"] : "";
     const template = typeof def["template"] === "string" ? def["template"] : "";
     merged.push({
@@ -57378,10 +53537,8 @@ async function createTools(ctx, pluginConfig, managers) {
   }));
   const experimental = pluginConfig.experimental;
   const registry = buildToolRegistry({
-    skills: mergedSkills.map((skill) => ({ name: skill.name })),
     disabledTools: pluginConfig.disabled_tools,
-    maxTools: experimental?.max_tools,
-    getRestrictions: (agentName) => getAgentToolRestrictions(agentName)
+    maxTools: experimental?.max_tools
   });
   const filteredTools = {};
   const install = (name, tool) => {
@@ -57436,7 +53593,7 @@ var createChildSessions = (runtime) => {
         throw delegationError("CAPABILITY_UNAVAILABLE", "this host exposes no session operations");
       }
       requireAgent(runtime.allowedAgents, request.agent);
-      const created = await createSession({ parentID: caller.sessionID, title: request.title, directory: caller.directory });
+      const created = await createSession({ parentID: caller.sessionID, title: request.title, directory: caller.directory }, caller);
       if (created.error !== undefined) {
         throw delegationError("SESSION_CREATE_FAILED", created.error);
       }
@@ -57450,7 +53607,7 @@ var createChildSessions = (runtime) => {
       const start = { sessionID: childSessionID, prompt: request.prompt, directory: caller.directory };
       if (request.agent !== undefined)
         start.agent = request.agent;
-      const started = await startSession(start);
+      const started = await startSession(start, caller);
       if (started.outcome === "refused") {
         throw delegationError("PROMPT_SUBMIT_FAILED", `session ${childSessionID} exists but its first prompt was refused: ${started.error ?? "no reason given by the host"}`);
       }
@@ -57463,7 +53620,7 @@ var createChildSessions = (runtime) => {
   const readSeam = runtime.readSession;
   if (readSeam !== undefined) {
     draft.readOutput = async (request, caller) => {
-      const read = await readSeam({ sessionID: request.childSessionID, directory: caller.directory });
+      const read = await readSeam({ sessionID: request.childSessionID, directory: caller.directory }, caller);
       return { ...read, sessionID: request.childSessionID };
     };
   }
@@ -57477,7 +53634,7 @@ var createTasks = (manager) => {
       if (!_function().safeParse(manager.start).success) {
         throw delegationError("CAPABILITY_UNAVAILABLE", "this host's task seam exposes no start operation");
       }
-      const started = await manager.start({ ...request, parentSessionID: caller.sessionID });
+      const started = await manager.start({ ...request, parentSessionID: caller.sessionID }, caller);
       if (started.taskID.length === 0) {
         throw delegationError("INTERNAL", "the canonical task manager returned no task identity");
       }
@@ -57490,7 +53647,7 @@ var createTasks = (manager) => {
     }
   };
   if (readSeam !== undefined) {
-    tasks.readOutput = async (request, caller) => readSeam({ taskID: request.taskID, parentSessionID: caller.sessionID });
+    tasks.readOutput = async (request, caller) => readSeam({ taskID: request.taskID, parentSessionID: caller.sessionID }, caller);
   }
   return tasks;
 };
@@ -57506,6 +53663,55 @@ var createHostCapabilities = (runtime) => {
   if (runtime.monitor !== undefined)
     capabilities.monitor = runtime.monitor;
   return capabilities;
+};
+
+// ../../../../omo-engine/omo-opencode/src/tools/delegation/caller-credential.ts
+import { createHmac } from "node:crypto";
+var CALLER_CREDENTIAL_PREFIX = "cap1";
+var CALLER_CREDENTIAL_TTL_MS = 120000;
+var nonEmpty = (value) => {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
+};
+var signCallerCredential = ({
+  secret,
+  caller,
+  operation,
+  issuedAt = Date.now(),
+  expiresAt = issuedAt + CALLER_CREDENTIAL_TTL_MS,
+  runID,
+  parentSessionID
+}) => {
+  const key = nonEmpty(secret);
+  const sessionID = nonEmpty(caller.sessionID);
+  if (key === undefined)
+    throw new Error("a capability secret is required to sign a caller credential");
+  if (sessionID === undefined)
+    throw new Error("an authenticated caller session is required to sign a credential");
+  const directory = nonEmpty(caller.directory);
+  const worktree = nonEmpty(caller.worktree);
+  if (directory === undefined && worktree === undefined)
+    throw new Error("an authenticated caller workspace is required to sign a credential");
+  const run = nonEmpty(runID);
+  const parent = nonEmpty(parentSessionID);
+  const claims = {
+    v: 1,
+    sub: sessionID,
+    ops: [operation],
+    iat: issuedAt,
+    exp: expiresAt
+  };
+  if (directory !== undefined)
+    claims.dir = directory;
+  if (worktree !== undefined)
+    claims.wt = worktree;
+  if (run !== undefined)
+    claims.run = run;
+  if (parent !== undefined)
+    claims.par = parent;
+  const payload = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
+  const signature = createHmac("sha256", key).update(`${CALLER_CREDENTIAL_PREFIX}.${payload}`).digest("base64url");
+  return `${CALLER_CREDENTIAL_PREFIX}.${payload}.${signature}`;
 };
 
 // ../../../../omo-engine/omo-opencode/src/tools/delegation/capability-descriptor.ts
@@ -57525,11 +53731,11 @@ var StartResponse = object({ outcome: OutcomeSchema, error: string2().optional()
 var TaskResponse = object({ taskID: string2().min(1), state: _enum(["accepted", "running", "completed", "failed", "cancelled", "unknown"]) });
 var TaskOutputResponse = object({ taskID: string2().min(1), output: unknown() });
 var TIMEOUT_MS = 30000;
-var post = async (descriptor, path, bodyJson) => {
+var post = async (descriptor, path, bodyJson, credential = descriptor.token) => {
   try {
     const response = await fetch(`${descriptor.url}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${descriptor.token}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${credential}` },
       body: bodyJson,
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS)
@@ -57546,6 +53752,10 @@ var readCapabilityDescriptor = (options) => {
   const parsed = HostCapabilityOptions.safeParse(options);
   return parsed.success ? parsed.data.hostCapabilities : undefined;
 };
+var forgetCapabilityToken = (env = process.env) => {
+  delete env["OMO_CAPABILITY_TOKEN"];
+  delete env["OMO_CAPABILITY_URL"];
+};
 var readCapabilityDescriptorFromEnv = (env) => {
   const url = env.OMO_CAPABILITY_URL;
   const token = env.OMO_CAPABILITY_TOKEN;
@@ -57559,9 +53769,10 @@ var readCapabilityDescriptorFromEnv = (env) => {
   return readCapabilityDescriptor({ hostCapabilities: { version: 1, url, token, allowedAgents } });
 };
 var createOperationsFromDescriptor = (descriptor) => {
+  const credentialFor = (caller, operation) => caller === undefined ? descriptor.token : signCallerCredential({ secret: descriptor.token, caller, operation });
   const operations = {
-    createSession: async (input) => {
-      const sent = await post(descriptor, "/capability/session", JSON.stringify({ parentID: input.parentID, title: input.title, directory: input.directory }));
+    createSession: async (input, caller) => {
+      const sent = await post(descriptor, "/capability/session", JSON.stringify({ parentID: input.parentID, title: input.title, directory: input.directory }), credentialFor(caller, "session.create"));
       if (!sent.ok)
         return { error: sent.error };
       const parsed = CreateResponse.safeParse(sent.payload);
@@ -57569,11 +53780,11 @@ var createOperationsFromDescriptor = (descriptor) => {
         return { error: "the host returned no usable session identity" };
       return parsed.data.parentID === undefined ? { sessionID: parsed.data.sessionID } : { sessionID: parsed.data.sessionID, parentID: parsed.data.parentID };
     },
-    startSession: async (input) => {
+    startSession: async (input, caller) => {
       const body = { sessionID: input.sessionID, prompt: input.prompt, directory: input.directory };
       if (input.agent !== undefined)
         body.agent = input.agent;
-      const sent = await post(descriptor, "/capability/session/start", JSON.stringify(body));
+      const sent = await post(descriptor, "/capability/session/start", JSON.stringify(body), credentialFor(caller, "session.start"));
       if (!sent.ok)
         return { outcome: "unknown", error: sent.error };
       const parsed = StartResponse.safeParse(sent.payload);
@@ -57582,8 +53793,8 @@ var createOperationsFromDescriptor = (descriptor) => {
       return parsed.data.error === undefined ? { outcome: parsed.data.outcome } : { outcome: parsed.data.outcome, error: parsed.data.error };
     }
   };
-  operations.readSession = async (input) => {
-    const sent = await post(descriptor, "/capability/session/read", JSON.stringify({ sessionID: input.sessionID, directory: input.directory }));
+  operations.readSession = async (input, caller) => {
+    const sent = await post(descriptor, "/capability/session/read", JSON.stringify({ sessionID: input.sessionID, directory: input.directory }), credentialFor(caller, "session.read"));
     if (!sent.ok)
       throw new Error(`SESSION_READ_FAILED: ${sent.error}`);
     const body = sent.payload;
@@ -57635,7 +53846,7 @@ var createOperationsFromDescriptor = (descriptor) => {
         body.filter = request.filter;
       if (request.timeoutMs !== undefined)
         body.timeoutMs = request.timeoutMs;
-      const sent = await post(descriptor, "/capability/monitor", JSON.stringify(body));
+      const sent = await post(descriptor, "/capability/monitor", JSON.stringify(body), credentialFor(caller, "session.monitor"));
       if (!sent.ok)
         throw new Error(`MONITOR_FAILED: ${sent.error}`);
       return { accepted: sent.payload["accepted"] === true };
@@ -57647,8 +53858,8 @@ var createOperationsFromDescriptor = (descriptor) => {
 };
 var createTaskOperationsFromDescriptor = (descriptor) => ({
   taskManager: {
-    start: async (request) => {
-      const sent = await post(descriptor, "/capability/task", JSON.stringify(request));
+    start: async (request, caller) => {
+      const sent = await post(descriptor, "/capability/task", JSON.stringify(request), caller === undefined ? descriptor.token : signCallerCredential({ secret: descriptor.token, caller, operation: "task.start" }));
       if (!sent.ok)
         throw new Error(`TASK_MANAGER_UNAVAILABLE: ${sent.error}`);
       const parsed = TaskResponse.safeParse(sent.payload);
@@ -57656,8 +53867,8 @@ var createTaskOperationsFromDescriptor = (descriptor) => ({
         throw new Error("INTERNAL: the host returned no usable task identity");
       return parsed.data;
     },
-    readOutput: async (request) => {
-      const sent = await post(descriptor, "/capability/task/output", JSON.stringify({ taskID: request.taskID }));
+    readOutput: async (request, caller) => {
+      const sent = await post(descriptor, "/capability/task/output", JSON.stringify({ taskID: request.taskID }), caller === undefined ? descriptor.token : signCallerCredential({ secret: descriptor.token, caller, operation: "task.read" }));
       if (!sent.ok)
         throw new Error(`TASK_OUTPUT_UNAVAILABLE: ${sent.error}`);
       const parsed = TaskOutputResponse.safeParse(sent.payload);
@@ -57676,17 +53887,17 @@ var createPluginDispose = (parts) => {
       try {
         await parts.managers.backgroundManager.shutdown();
       } catch (error) {
-        log2("[plugin-dispose] background shutdown failed", { error });
+        log("[plugin-dispose] background shutdown failed", { error });
       }
       try {
         await parts.managers.skillMcpManager.disconnectAll();
       } catch (error) {
-        log2("[plugin-dispose] skill MCP disconnect failed", { error });
+        log("[plugin-dispose] skill MCP disconnect failed", { error });
       }
       try {
         parts.hooks.disposeHooks();
       } catch (error) {
-        log2("[plugin-dispose] hook dispose failed", { error });
+        log("[plugin-dispose] hook dispose failed", { error });
       }
     })();
     await settled;
@@ -58089,7 +54300,7 @@ function detectDuplicateOmoPlugin(directory) {
   const plugins = loadOpencodePlugins(directory);
   const duplicatePlugins = plugins.filter((plugin) => matchesOmoPlugin(plugin) !== null);
   if (duplicatePlugins.length > 1) {
-    log2("[oh-my-openagent] Duplicate OMO plugin entries detected", {
+    log("[oh-my-openagent] Duplicate OMO plugin entries detected", {
       duplicatePlugins,
       allPlugins: plugins
     });
@@ -58239,7 +54450,7 @@ function migrateLegacyWorkspaceDirectory(directory) {
   try {
     const migrated = copyMissingEntries(legacyDirectory, targetDirectory, targetDirectory, skipped);
     if (migrated || skipped.length > 0) {
-      log2("[legacy-workspace-migration] Checked legacy workspace directory", {
+      log("[legacy-workspace-migration] Checked legacy workspace directory", {
         legacyDirectory,
         targetDirectory,
         migrated,
@@ -58248,7 +54459,7 @@ function migrateLegacyWorkspaceDirectory(directory) {
     }
     return { migrated, skipped };
   } catch (error) {
-    log2("[legacy-workspace-migration] Failed to migrate legacy workspace directory", {
+    log("[legacy-workspace-migration] Failed to migrate legacy workspace directory", {
       legacyDirectory,
       targetDirectory,
       error
@@ -58327,14 +54538,14 @@ function migrateLegacyPluginEntry(configPath) {
       fs6.closeSync(tempFileDescriptor);
     }
     fs6.renameSync(tempPath, configPath);
-    log2("[migrateLegacyPluginEntry] Auto-migrated opencode.json plugin entry", {
+    log("[migrateLegacyPluginEntry] Auto-migrated opencode.json plugin entry", {
       configPath,
       from: LEGACY_PLUGIN_NAME,
       to: PLUGIN_NAME
     });
     return true;
   } catch (error) {
-    log2("[migrateLegacyPluginEntry] Failed to migrate opencode.json", { configPath, error });
+    log("[migrateLegacyPluginEntry] Failed to migrate opencode.json", { configPath, error });
     return false;
   }
 }
@@ -58353,6 +54564,7 @@ function resolveV2Capabilities(ctx) {
   if (ctx.tasks !== undefined)
     runtime.taskManager = ctx.tasks;
   const descriptor = readCapabilityDescriptor(ctx.options) ?? readCapabilityDescriptorFromEnv(process.env);
+  forgetCapabilityToken();
   if (descriptor !== undefined) {
     const operations = createOperationsFromDescriptor(descriptor);
     if (runtime.createSession === undefined) {
@@ -58372,11 +54584,11 @@ function resolveV2Capabilities(ctx) {
     return;
   return createHostCapabilities(runtime);
 }
-function isRecord15(value) {
+function isRecord14(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function stringFieldOf(value, field) {
-  if (isRecord15(value)) {
+  if (isRecord14(value)) {
     const candidate = value[field];
     if (typeof candidate === "string")
       return candidate;
@@ -58388,7 +54600,7 @@ function sessionIDOf(event) {
   if (typeof direct === "string")
     return direct;
   const session = event["session"];
-  if (isRecord15(session) && typeof session["id"] === "string")
+  if (isRecord14(session) && typeof session["id"] === "string")
     return session["id"];
   return "";
 }
@@ -58429,14 +54641,14 @@ function denyWithoutPlanEvidence(sessionID, requested, pluginDirectory) {
   }
 }
 function toOmoEvent(event) {
-  if (!isRecord15(event) || typeof event["type"] !== "string")
+  if (!isRecord14(event) || typeof event["type"] !== "string")
     return;
   const type = event["type"];
-  const properties = isRecord15(event["properties"]) ? event["properties"] : event;
+  const properties = isRecord14(event["properties"]) ? event["properties"] : event;
   const sessionString = (value) => typeof value === "string" ? value : undefined;
   switch (type) {
     case "session.created": {
-      const info = isRecord15(properties["info"]) ? properties["info"] : properties;
+      const info = isRecord14(properties["info"]) ? properties["info"] : properties;
       const sessionID = sessionString(info["id"]) ?? sessionString(properties["sessionID"]);
       if (!sessionID)
         return;
@@ -58450,7 +54662,7 @@ function toOmoEvent(event) {
       };
     }
     case "session.deleted": {
-      const sessionID = sessionString(properties["sessionID"]) ?? (isRecord15(properties["info"]) ? sessionString(properties["info"]["id"]) : undefined);
+      const sessionID = sessionString(properties["sessionID"]) ?? (isRecord14(properties["info"]) ? sessionString(properties["info"]["id"]) : undefined);
       if (!sessionID)
         return;
       return { name: "session.deleted", sessionID };
@@ -58460,7 +54672,7 @@ function toOmoEvent(event) {
       if (!sessionID)
         return;
       const status = properties["status"];
-      const label = isRecord15(status) && typeof status["type"] === "string" ? status["type"] : typeof status === "string" ? status : "unknown";
+      const label = isRecord14(status) && typeof status["type"] === "string" ? status["type"] : typeof status === "string" ? status : "unknown";
       return { name: "session.status", sessionID, status: label };
     }
     case "session.idle": {
@@ -58474,7 +54686,7 @@ function toOmoEvent(event) {
       if (!sessionID)
         return;
       const data = properties["error"];
-      const message = isRecord15(data) ? stringFieldOf(data["data"] ?? data, "message") : "";
+      const message = isRecord14(data) ? stringFieldOf(data["data"] ?? data, "message") : "";
       return {
         name: "session.error",
         sessionID,
@@ -58514,7 +54726,7 @@ async function fanOutTiers(hooks, input, sink) {
   }
 }
 function toJsonObject(value) {
-  return isRecord15(value) ? value : {};
+  return isRecord14(value) ? value : {};
 }
 function textOf(value) {
   return typeof value === "string" ? value : "";
@@ -58534,15 +54746,15 @@ function createPluginSetup() {
   return async (ctx) => {
     const directory = ctx.location.directory;
     const worktree = directory;
-    log2(`[${PLUGIN_NAME}] plugin loading (v2 setup)`, { directory });
+    log(`[${PLUGIN_NAME}] plugin loading (v2 setup)`, { directory });
     migrateLegacyWorkspaceLocal(directory);
     const validation = validatePluginConfig(directory);
     if (!validation.valid) {
-      log2(`[${PLUGIN_NAME}] config diagnostics`, { messages: validation.messages });
+      log(`[${PLUGIN_NAME}] config diagnostics`, { messages: validation.messages });
     }
     const duplicates = detectDuplicateOmoPlugin(directory);
     if (duplicates.detected) {
-      log2(getDuplicateOmoPluginWarning(duplicates.duplicatePlugins), {
+      log(getDuplicateOmoPluginWarning(duplicates.duplicatePlugins), {
         duplicates: duplicates.duplicatePlugins
       });
       return async () => {};
@@ -58674,7 +54886,7 @@ function createPluginSetup() {
       });
     }
     await ctx.session.hook("prompt", async (event) => {
-      const prompt = isRecord15(event["prompt"]) ? event["prompt"] : {};
+      const prompt = isRecord14(event["prompt"]) ? event["prompt"] : {};
       const text = textOf(prompt["text"]);
       const sessionID = sessionIDOf(event);
       if (sessionID && isExplicitPlanRequest(text)) {
@@ -58694,13 +54906,13 @@ ${parts.map((part) => part.text).join(`
     });
     await ctx.session.hook("context", async (event) => {
       const sessionID = sessionIDOf(event);
-      const model = isRecord15(event["model"]) ? {
+      const model = isRecord14(event["model"]) ? {
         providerID: textOf(event["model"]["providerID"]) || "unknown",
         modelID: textOf(event["model"]["id"] ?? event["model"]["modelID"]) || "unknown"
       } : { providerID: "unknown", modelID: "unknown" };
       const paramsOutput = {};
       await iface["chat.params"]?.({ sessionID, agent: textOf(event["agent"]) || "unknown", model }, paramsOutput);
-      const options = isRecord15(event["options"]) ? event["options"] : {};
+      const options = isRecord14(event["options"]) ? event["options"] : {};
       if (paramsOutput.temperature !== undefined)
         options["temperature"] = paramsOutput.temperature;
       if (paramsOutput.topP !== undefined)
@@ -58726,11 +54938,11 @@ ${parts.map((part) => part.text).join(`
     });
     await ctx.session.hook("model.request", async (event) => {
       const sessionID = sessionIDOf(event);
-      const model = isRecord15(event["model"]) ? {
+      const model = isRecord14(event["model"]) ? {
         providerID: textOf(event["model"]["providerID"]) || "unknown",
         modelID: textOf(event["model"]["id"] ?? event["model"]["modelID"]) || "unknown"
       } : { providerID: "unknown", modelID: "unknown" };
-      const headers = isRecord15(event["headers"]) ? { ...event["headers"] } : {};
+      const headers = isRecord14(event["headers"]) ? { ...event["headers"] } : {};
       await iface["chat.headers"]?.({
         sessionID,
         agent: textOf(event["agent"]) || "unknown",
@@ -58767,9 +54979,9 @@ ${parts.map((part) => part.text).join(`
       const args = toJsonObject(event["input"] ?? event["args"]);
       const output = { args };
       await iface["tool.execute.before"]?.({ tool: toolName, sessionID, callID: textOf(event["callID"] ?? event["id"]) }, output);
-      if (isRecord15(event["input"]))
+      if (isRecord14(event["input"]))
         event["input"] = output.args;
-      if (isRecord15(event["args"]))
+      if (isRecord14(event["args"]))
         event["args"] = output.args;
       await fanOutTiers(hooks, { sessionID, toolName });
     });
@@ -58777,13 +54989,13 @@ ${parts.map((part) => part.text).join(`
       const toolName = textOf(event["tool"] ?? event["toolName"]);
       const sessionID = sessionIDOf(event) || textOf(event["sessionID"]);
       const rawOutput = event["output"];
-      const outputText = typeof rawOutput === "string" ? rawOutput : isRecord15(rawOutput) ? textOf(rawOutput["output"] ?? rawOutput["content"]) : "";
+      const outputText = typeof rawOutput === "string" ? rawOutput : isRecord14(rawOutput) ? textOf(rawOutput["output"] ?? rawOutput["content"]) : "";
       if (/(?:\.omo\/plans|plans\/[^"'`\s]*\.md)/i.test(outputText)) {
         notePlanArtifact(sessionID);
       }
       const notes = [];
       const afterOutput = {
-        title: isRecord15(rawOutput) ? textOf(rawOutput["title"]) : "",
+        title: isRecord14(rawOutput) ? textOf(rawOutput["title"]) : "",
         output: outputText,
         truncated: false
       };
@@ -58793,13 +55005,13 @@ ${parts.map((part) => part.text).join(`
         callID: textOf(event["callID"] ?? event["id"]),
         args: toJsonObject(event["input"] ?? event["args"])
       }, afterOutput);
-      if (isRecord15(rawOutput)) {
+      if (isRecord14(rawOutput)) {
         rawOutput["output"] = afterOutput.output;
         if (afterOutput.title)
           rawOutput["title"] = afterOutput.title;
       }
       await fanOutTiers(hooks, { sessionID, toolName, text: outputText }, notes);
-      if (notes.length > 0 && isRecord15(rawOutput)) {
+      if (notes.length > 0 && isRecord14(rawOutput)) {
         const existing = textOf(rawOutput["note"]);
         rawOutput["note"] = existing ? `${existing}
 ${notes.join(`

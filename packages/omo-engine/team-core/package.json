@@ -29,6 +29,10 @@
       "types": "./src/team-state-store/index.ts",
       "import": "./src/team-state-store/index.ts"
     },
+    "./team-workspace-store": {
+      "types": "./src/team-workspace-store/index.ts",
+      "import": "./src/team-workspace-store/index.ts"
+    },
     "./team-worktree": {
       "types": "./src/team-worktree/index.ts",
       "import": "./src/team-worktree/index.ts"

@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test"
 import { z } from "zod"
 
 import type { OmoJsonObject, OmoToolContext, OmoToolDefinition } from "../../plugin-types.ts"
-import { createFakeHostClient } from "../../team/fake-host-client.ts"
+import { createFakeHostClient, createFakeMemberStarter } from "../../team/fake-host-client.ts"
 import { TeamRuntimeError } from "../../team/runtime-errors.ts"
 import { UlwUsageError } from "../../ulw/errors.ts"
 import { UlwStore } from "../../ulw/store.ts"
@@ -76,7 +76,7 @@ describe("lifecycle (4) child sessions stay with their parent", () => {
     const store = testStore()
     const fake = createFakeHostClient()
     const goalCreate = createUlwGoalCreateTool({ store })
-    const dispatch = createUlwDispatchTool({ store, getClient: () => fake.client })
+    const dispatch = createUlwDispatchTool({ store, getClient: () => fake.client, createAndStartMember: createFakeMemberStarter(fake) })
     await jsonOf(goalCreate, { brief: "Run A", id: "run-4a" }, toolContext("ses_main"))
     await jsonOf(goalCreate, { brief: "Run B", id: "run-4b" }, toolContext("ses_main"))
 

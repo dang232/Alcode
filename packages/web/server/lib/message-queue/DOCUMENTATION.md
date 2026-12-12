@@ -51,15 +51,17 @@ send never re-resolves mutable UI state:
     { kind: 'synthetic', text },                         // handed to the composer by another surface
   ],
   sendConfig: { providerID, modelID, agent?, variant? },  // required
-  goal?: { objective?, tokenBudget }  // queued with "run as goal" armed
+  goal?: { objective?, tokenBudget, strategy? }  // queued with "run as goal" armed
 }
 ```
 
 `goal` is the composer's armed goal, taken off the composer when the message
 is queued so it belongs to this message and no other. `objective` is present
 only when the arming flow supplied its own (the plan flow); otherwise the
-delivered `text` is the objective. A goal needs message text. Snapshots keep
-`goal`, so the queue row can show it.
+delivered `text` is the objective. `strategy` is optional: `workspace` selects
+the Agent Workspace path, the legacy `double` name aliases it, and anything
+missing or malformed falls back to `solo`. A goal needs message text. Snapshots
+keep `goal`, so the queue row can show it.
 
 The server is a courier for `context`: it validates the shape (a kind it
 knows, a `metadata` object on `context` entries) and delivers each entry as a

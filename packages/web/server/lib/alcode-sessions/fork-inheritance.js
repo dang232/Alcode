@@ -10,8 +10,9 @@ import { z } from 'zod';
  * goal already arrives. Two repairs remain:
  *
  * - Source-owned links: the source's btw fork (`btwSessionID`), its review
- *   session (`reviewSessionID`), and the btw marker when the source is itself a
- *   btw side thread.
+ *   session (`reviewSessionID`), the btw marker when the source is itself a
+ *   btw side thread, and any live workspace/legacy-double run pointer — a
+ *   fork is a new session, never a second member of the source's run.
  * - A file-backed goal objective: the text lives in a file keyed by the session
  *   id, so the fork needs its own copy. When the copy cannot be written the
  *   fork's goal carries the text inline instead.
@@ -22,6 +23,8 @@ const NamespaceSchema = z.looseObject({
   reviewSessionID: z.unknown().optional(),
   kind: z.unknown().optional(),
   goal: z.unknown().optional(),
+  workspaceRun: z.unknown().optional(),
+  doubleRun: z.unknown().optional(),
 });
 const FileBackedGoalSchema = z.looseObject({ id: z.string().min(1), objectiveFile: z.literal(true) });
 
@@ -35,7 +38,7 @@ export const sourceOwnedLinksPatch = (metadata) => {
   const namespace = alcodeNamespace(metadata);
   if (!namespace) return null;
   const patch = {};
-  for (const key of ['btwSessionID', 'reviewSessionID']) {
+  for (const key of ['btwSessionID', 'reviewSessionID', 'workspaceRun', 'doubleRun']) {
     if (key in namespace) patch[key] = null;
   }
   if (namespace.kind === 'btw') {

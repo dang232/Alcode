@@ -26,6 +26,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict = {
   "opencodeCompatibility.bundled": "OpenCode is inbegrepen bij Alcode. Werk Alcode bij om OpenCode v2 te krijgen.",
@@ -162,6 +165,9 @@ export const dict = {
   ...pluginsGridI18n.nl,
   ...integrationsCatalogI18n['nl'],
   ...diffFindI18n['nl'],
+  ...agentLibraryI18n.nl,
+  ...agentWorkspaceI18n.nl,
+  ...manageI18n.nl,
   'terminalView.actions.attachSelection': 'Geselecteerde uitvoer toevoegen',
   'terminalView.actions.copySelection': 'Geselecteerde uitvoer kopiëren',
   'terminalView.toast.selectionCopied': 'Uitvoer gekopieerd',
@@ -3712,6 +3718,8 @@ export const dict = {
   'chat.workStatus.mcp.authorizeFailed': 'Kan niet autoriseren',
   'chat.formCard.inputNeeded': 'Invoer nodig',
   'chat.formCard.fromSubagent': 'van een subagent',
+  'chat.formCard.routedToLead': "naar de lead gestuurd",
+  'chat.formCard.routedNotice': "Deze vraag is van de teamlead, die hem voor de subagent beantwoordt. Hij staat hier alleen als terugval.",
   'chat.formCard.required': 'Verplicht',
   'chat.formCard.openLink': 'Link openen',
   'chat.formCard.yes': 'Ja',

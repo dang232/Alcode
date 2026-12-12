@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
-import { createFakeHostClient, callArgs } from "./fake-host-client.ts"
+import { createFakeHostClient, createFakeMemberStarter, callArgs } from "./fake-host-client.ts"
+import {
+  MEMBER_IDENTITY_ENV,
+  MEMBER_TASK_ID_ENV,
+  MEMBER_TEAM_CONFIG_ENV,
+} from "./member-extension.ts"
 import { normalizeTeamSpec } from "./normalize.ts"
-import { spawnTeamMembers } from "./spawn-members.ts"
+import { toTeamCoreConfig } from "./runtime-config.ts"
+import { spawnTeamMembers, type TeamMemberStartRequest } from "./spawn-members.ts"
 
 const directory = process.platform === "win32" ? "I:/work/project" : "/work/project"
 
@@ -29,7 +35,7 @@ describe("spawnTeamMembers", () => {
       teamRunId: "run-1",
       parentSessionId: "ses_lead",
       directory,
-      client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
       maxParallel: 2,
       deadlineAt: Date.now() + 60_000,
       models: { agt: { providerID: "anthropic", modelID: "claude-opus" } },
@@ -60,6 +66,64 @@ describe("spawnTeamMembers", () => {
     expect(String(catPrompt?.parts?.[0]?.text)).toContain("cat")
   })
 
+  test("supplies the member extension environment and names the gap when a starter cannot apply it", async () => {
+    // given
+    const requests: TeamMemberStartRequest[] = []
+    const teamConfig = toTeamCoreConfig(
+      { max_members: 8, max_parallel_members: 4, max_wall_clock_minutes: 120 },
+      directory,
+    )
+
+    // when
+    const result = await spawnTeamMembers({
+      spec: twoMemberSpec(),
+      teamRunId: "run-1",
+      parentSessionId: "ses_lead",
+      directory,
+      createAndStartMember: async (request) => {
+        requests.push(request)
+        return { sessionId: `ses_${request.memberName}`, memberExtensionApplied: false }
+      },
+      maxParallel: 2,
+      deadlineAt: Date.now() + 60_000,
+      teamConfig,
+    })
+
+    // then
+    const cat = requests.find((request) => request.memberName === "cat")
+    expect(cat?.memberEnv?.[MEMBER_IDENTITY_ENV]).toBe("run-1::cat")
+    expect(cat?.memberEnv?.[MEMBER_TASK_ID_ENV]).toBe("cat")
+    const parsedTeamConfig = JSON.parse(cat?.memberEnv?.[MEMBER_TEAM_CONFIG_ENV] ?? "{}")
+    expect(parsedTeamConfig.members).toEqual(["cat", "agt"])
+    expect(result.messagingGaps).toHaveLength(2)
+    expect(result.messagingGaps[0]).toMatchObject({ code: "member_extension_not_applied" })
+    expect(result.spawned.get("cat")?.messaging.mode).toBe("host-injection")
+  })
+
+  test("records a member-extension mode when the starter applied the environment", async () => {
+    // when
+    const result = await spawnTeamMembers({
+      spec: twoMemberSpec(),
+      teamRunId: "run-1",
+      parentSessionId: "ses_lead",
+      directory,
+      createAndStartMember: async (request) => ({
+        sessionId: `ses_${request.memberName}`,
+        memberExtensionApplied: true,
+      }),
+      maxParallel: 2,
+      deadlineAt: Date.now() + 60_000,
+      teamConfig: toTeamCoreConfig(
+        { max_members: 8, max_parallel_members: 4, max_wall_clock_minutes: 120 },
+        directory,
+      ),
+    })
+
+    // then
+    expect(result.messagingGaps).toEqual([])
+    expect(result.spawned.get("cat")?.messaging).toEqual({ mode: "member-extension" })
+  })
+
   test("reports member_start_rejected when session creation fails", async () => {
     const fake = createFakeHostClient({ createErrorMessage: "boom" })
 
@@ -68,7 +132,7 @@ describe("spawnTeamMembers", () => {
       teamRunId: "run-1",
       parentSessionId: "ses_lead",
       directory,
-      client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
       maxParallel: 2,
       deadlineAt: Date.now() + 60_000,
     })
@@ -90,7 +154,7 @@ describe("spawnTeamMembers", () => {
       teamRunId: "run-1",
       parentSessionId: "ses_lead",
       directory,
-      client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
       maxParallel: 1,
       deadlineAt: Date.now() + 60_000,
     })
@@ -111,7 +175,7 @@ describe("spawnTeamMembers", () => {
       teamRunId: "run-1",
       parentSessionId: "ses_lead",
       directory,
-      client: deniedFake.client,
+      createAndStartMember: createFakeMemberStarter(deniedFake),
       maxParallel: 1,
       deadlineAt: Date.now() + 60_000,
     })
@@ -124,7 +188,7 @@ describe("spawnTeamMembers", () => {
       teamRunId: "run-1",
       parentSessionId: "ses_lead",
       directory,
-      client: allowedFake.client,
+      createAndStartMember: createFakeMemberStarter(allowedFake),
       maxParallel: 1,
       deadlineAt: Date.now() + 60_000,
       planGate: { userRequestedPlan: true, planArtifactTouched: true, executeStarted: false },

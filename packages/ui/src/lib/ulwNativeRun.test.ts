@@ -129,6 +129,24 @@ describe('adopt-preferred: a send session means zero createSession calls', () =>
 });
 
 describe('create-fallback: no sessionId means exactly one create with metadata ulwRunId', () => {
+  test('runs as the server-provisioned ULW lead instead of the chat agent', async () => {
+    await startUlwNativeRun(baseInput({ resolveRunAgent: async () => 'workspace-ulw-lead' }));
+
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0]?.params?.agent).toBe('workspace-ulw-lead');
+  });
+
+  test('an explicit agent mention keeps the selected agent', async () => {
+    await startUlwNativeRun(baseInput({
+      agent: 'build',
+      agentMentionName: 'build',
+      resolveRunAgent: async () => 'workspace-ulw-lead',
+    }));
+
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0]?.params?.agent).toBe('build');
+  });
+
   test('creates one run session keyed by minted ulwRunId metadata', async () => {
     const result = await startUlwNativeRun(baseInput());
 

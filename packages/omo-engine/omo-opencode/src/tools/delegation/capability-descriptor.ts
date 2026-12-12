@@ -13,6 +13,8 @@
 import { z } from "zod"
 
 import type { OmoJsonValue } from "../../plugin-types.ts"
+import { signCallerCredential, type CapabilityOperation } from "./caller-credential.ts"
+import type { OmoAuthenticatedCaller } from "./host-capabilities.ts"
 import type { OmoCreateSessionInput, OmoCreateSessionResult, OmoDelegationOperations, OmoStartSessionInput, OmoStartSessionResult } from "./host-provider.ts"
 
 const OutcomeSchema = z.enum(["accepted", "refused", "unknown"])
@@ -40,11 +42,11 @@ const TaskOutputResponse = z.object({ taskID: z.string().min(1), output: z.unkno
 
 const TIMEOUT_MS = 30_000
 
-const post = async (descriptor: OmoCapabilityDescriptor, path: string, bodyJson: string): Promise<{ ok: true; payload: z.infer<typeof AnyPayload> } | { ok: false; error: string }> => {
+const post = async (descriptor: OmoCapabilityDescriptor, path: string, bodyJson: string, credential = descriptor.token): Promise<{ ok: true; payload: z.infer<typeof AnyPayload> } | { ok: false; error: string }> => {
   try {
     const response = await fetch(`${descriptor.url}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${descriptor.token}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${credential}` },
       body: bodyJson,
       // A redirect could forward the bearer token or turn a 30x into a probe.
       redirect: "error",
@@ -63,6 +65,17 @@ const AnyPayload = z.union([z.record(z.string(), z.unknown()), z.array(z.unknown
 export const readCapabilityDescriptor = (options: OmoJsonValue | undefined): OmoCapabilityDescriptor | undefined => {
   const parsed = HostCapabilityOptions.safeParse(options)
   return parsed.success ? parsed.data.hostCapabilities : undefined
+}
+
+/**
+ * Remove the host bearer from this process's environment after the descriptor
+ * has been read into memory. Every agent tool and MCP process inherits this
+ * environment, so a token left here is a token an agent can read and replay.
+ * The descriptor object keeps its own copy; only the environment copy goes.
+ */
+export const forgetCapabilityToken = (env: Record<string, string | undefined> = process.env): void => {
+  delete env["OMO_CAPABILITY_TOKEN"]
+  delete env["OMO_CAPABILITY_URL"]
 }
 
 /**
@@ -85,16 +98,16 @@ export const readCapabilityDescriptorFromEnv = (
 }
 
 interface OperationsDraft {
-  createSession: (input: OmoCreateSessionInput) => Promise<OmoCreateSessionResult>
-  startSession: (input: OmoStartSessionInput) => Promise<OmoStartSessionResult>
+  createSession: (input: OmoCreateSessionInput, caller?: OmoAuthenticatedCaller) => Promise<OmoCreateSessionResult>
+  startSession: (input: OmoStartSessionInput, caller?: OmoAuthenticatedCaller) => Promise<OmoStartSessionResult>
   readonly monitor?: {
     readonly version: number
     readonly start: (
       request: { readonly command: string; readonly filter?: string; readonly timeoutMs?: number },
-      caller: { readonly sessionID: string },
+      caller: OmoAuthenticatedCaller,
     ) => Promise<{ readonly accepted: boolean }>
   }
-  readSession?: (input: { readonly sessionID: string; readonly directory: string }) => Promise<{
+  readSession?: (input: { readonly sessionID: string; readonly directory: string }, caller?: OmoAuthenticatedCaller) => Promise<{
     readonly kind: "status" | "missing"
     readonly messages?: readonly { readonly role: string; readonly text: string }[]
     readonly tools?: readonly {
@@ -132,26 +145,31 @@ interface MonitorRequestBody {
 }
 
 export const createOperationsFromDescriptor = (descriptor: OmoCapabilityDescriptor): OmoDelegationOperations => {
+  // A caller-bound credential proves which session is acting; without a caller
+  // (a legacy embedder) the host-wide secret is the only credential available.
+  const credentialFor = (caller: OmoAuthenticatedCaller | undefined, operation: CapabilityOperation): string =>
+    caller === undefined ? descriptor.token : signCallerCredential({ secret: descriptor.token, caller, operation })
+
   const operations: OperationsDraft = {
-    createSession: async (input) => {
-      const sent = await post(descriptor, "/capability/session", JSON.stringify({ parentID: input.parentID, title: input.title, directory: input.directory }))
+    createSession: async (input, caller) => {
+      const sent = await post(descriptor, "/capability/session", JSON.stringify({ parentID: input.parentID, title: input.title, directory: input.directory }), credentialFor(caller, "session.create"))
       if (!sent.ok) return { error: sent.error }
       const parsed = CreateResponse.safeParse(sent.payload)
       if (!parsed.success) return { error: "the host returned no usable session identity" }
       return parsed.data.parentID === undefined ? { sessionID: parsed.data.sessionID } : { sessionID: parsed.data.sessionID, parentID: parsed.data.parentID }
     },
-    startSession: async (input) => {
+    startSession: async (input, caller) => {
       const body: StartBodyDraft = { sessionID: input.sessionID, prompt: input.prompt, directory: input.directory }
       if (input.agent !== undefined) body.agent = input.agent
-      const sent = await post(descriptor, "/capability/session/start", JSON.stringify(body))
+      const sent = await post(descriptor, "/capability/session/start", JSON.stringify(body), credentialFor(caller, "session.start"))
       if (!sent.ok) return { outcome: "unknown", error: sent.error }
       const parsed = StartResponse.safeParse(sent.payload)
       if (!parsed.success) return { outcome: "unknown", error: "the host returned an unusable start outcome" }
       return parsed.data.error === undefined ? { outcome: parsed.data.outcome } : { outcome: parsed.data.outcome, error: parsed.data.error }
     },
   }
-  operations.readSession = async (input) => {
-    const sent = await post(descriptor, "/capability/session/read", JSON.stringify({ sessionID: input.sessionID, directory: input.directory }))
+  operations.readSession = async (input, caller) => {
+    const sent = await post(descriptor, "/capability/session/read", JSON.stringify({ sessionID: input.sessionID, directory: input.directory }), credentialFor(caller, "session.read"))
     if (!sent.ok) throw new Error(`SESSION_READ_FAILED: ${sent.error}`)
     const body = sent.payload
     const messages = Array.isArray(body["messages"])
@@ -197,7 +215,7 @@ export const createOperationsFromDescriptor = (descriptor: OmoCapabilityDescript
       const body: MonitorRequestBody = { sessionID: caller.sessionID, command: request.command }
       if (request.filter !== undefined) body.filter = request.filter
       if (request.timeoutMs !== undefined) body.timeoutMs = request.timeoutMs
-      const sent = await post(descriptor, "/capability/monitor", JSON.stringify(body))
+      const sent = await post(descriptor, "/capability/monitor", JSON.stringify(body), credentialFor(caller, "session.monitor"))
       if (!sent.ok) throw new Error(`MONITOR_FAILED: ${sent.error}`)
       return { accepted: sent.payload["accepted"] === true }
     },
@@ -208,25 +226,25 @@ export const createOperationsFromDescriptor = (descriptor: OmoCapabilityDescript
 
 interface OmoInjectedTaskOperations {
   readonly taskManager: {
-    start: (request: { description: string; prompt: string; agent?: string; category?: string; background?: boolean; parentSessionID: string }) => Promise<{
+    start: (request: { description: string; prompt: string; agent?: string; category?: string; background?: boolean; parentSessionID: string }, caller?: OmoAuthenticatedCaller) => Promise<{
       taskID: string
       state: "accepted" | "running" | "completed" | "failed" | "cancelled" | "unknown"
     }>
-    readOutput: (request: { taskID: string; parentSessionID: string }) => Promise<{ taskID: string; output: unknown }>
+    readOutput: (request: { taskID: string; parentSessionID: string }, caller?: OmoAuthenticatedCaller) => Promise<{ taskID: string; output: unknown }>
   }
 }
 
 export const createTaskOperationsFromDescriptor = (descriptor: OmoCapabilityDescriptor): OmoInjectedTaskOperations => ({
   taskManager: {
-    start: async (request) => {
-      const sent = await post(descriptor, "/capability/task", JSON.stringify(request))
+    start: async (request, caller) => {
+      const sent = await post(descriptor, "/capability/task", JSON.stringify(request), caller === undefined ? descriptor.token : signCallerCredential({ secret: descriptor.token, caller, operation: "task.start" }))
       if (!sent.ok) throw new Error(`TASK_MANAGER_UNAVAILABLE: ${sent.error}`)
       const parsed = TaskResponse.safeParse(sent.payload)
       if (!parsed.success) throw new Error("INTERNAL: the host returned no usable task identity")
       return parsed.data
     },
-    readOutput: async (request) => {
-      const sent = await post(descriptor, "/capability/task/output", JSON.stringify({ taskID: request.taskID }))
+    readOutput: async (request, caller) => {
+      const sent = await post(descriptor, "/capability/task/output", JSON.stringify({ taskID: request.taskID }), caller === undefined ? descriptor.token : signCallerCredential({ secret: descriptor.token, caller, operation: "task.read" }))
       if (!sent.ok) throw new Error(`TASK_OUTPUT_UNAVAILABLE: ${sent.error}`)
       const parsed = TaskOutputResponse.safeParse(sent.payload)
       if (!parsed.success) throw new Error("INTERNAL: the host returned no usable task output")

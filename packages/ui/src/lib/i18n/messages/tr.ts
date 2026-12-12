@@ -27,6 +27,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict: Record<I18nKey, string> = {
   "opencodeCompatibility.bundled": "OpenCode, Alcode ile birlikte gelir. OpenCode v2 için Alcode’ı güncelleyin.",
@@ -102,6 +105,9 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n.tr,
   ...integrationsCatalogI18n['tr'],
   ...diffFindI18n['tr'],
+  ...agentLibraryI18n.tr,
+  ...agentWorkspaceI18n.tr,
+  ...manageI18n.tr,
   'terminalView.actions.attachSelection': 'Seçili çıktıyı ekle',
   'terminalView.actions.copySelection': 'Seçili çıktıyı kopyala',
   'terminalView.toast.selectionCopied': 'Çıktı kopyalandı',
@@ -3732,6 +3738,8 @@ export const dict: Record<I18nKey, string> = {
   'session.newWorktree.trust.confirmation': 'Bu worktree başka birinin fork’undan gelen kod içeriyor. Bu komutlar o kodu bilgisayarınızda çalıştırır:\n\n{actions}\n\nAtla, worktree’yi bunları çalıştırmadan oluşturur. Kodu inceledikten sonra kendiniz çalıştırabilirsiniz.',
   'chat.formCard.inputNeeded': 'Giriş gerekli',
   'chat.formCard.fromSubagent': 'bir alt ajandan',
+  'chat.formCard.routedToLead': "lidere iletildi",
+  'chat.formCard.routedNotice': "Bu soru, alt temsilci adına lidere aittir. Yalnızca lider size sorarsa diye burada durur.",
   'chat.formCard.required': 'Zorunlu',
   'chat.formCard.openLink': 'Bağlantıyı aç',
   'chat.formCard.yes': 'Evet',

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { createFakeHostClient, callArgs } from "./fake-host-client.ts"
+import { createFakeHostClient, createFakeMemberStarter, callArgs } from "./fake-host-client.ts"
 import type { TeamMemberPorts } from "./member-validator.ts"
 import { normalizeTeamSpec, TeamSpecError } from "./normalize.ts"
 import { createTeam, deleteTeam, requireTeamMember, TeamRuntimeError } from "./runtime.ts"
@@ -42,6 +42,7 @@ describe("native team runtime", () => {
       directory,
       stateDir,
       client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
     })
 
     expect(result.runtimeState.status).toBe("active")
@@ -78,6 +79,7 @@ describe("native team runtime", () => {
         directory,
         stateDir,
         client: fake.client,
+        createAndStartMember: createFakeMemberStarter(fake),
       }),
     ).rejects.toBeInstanceOf(TeamSpecError)
     expect(fake.sessions.size).toBe(0)
@@ -96,6 +98,7 @@ describe("native team runtime", () => {
         directory,
         stateDir,
         client: fake.client,
+        createAndStartMember: createFakeMemberStarter(fake),
         bounds: { maxMembers: 1 },
       }),
     ).rejects.toMatchObject({ name: "TeamRuntimeError", code: "bounds_exceeded" })
@@ -113,6 +116,7 @@ describe("native team runtime", () => {
       directory,
       stateDir,
       client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
       shutdownReason: undefined,
     })
     const teamRunId = created.runtimeState.teamRunId
@@ -161,6 +165,7 @@ describe("native team runtime", () => {
       directory,
       stateDir,
       client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
     })
 
     expect(() => requireTeamMember(created.runtimeState, created.runtimeState.teamRunId, "ghost")).toThrow(
@@ -181,6 +186,7 @@ describe("native team runtime", () => {
       directory,
       stateDir,
       client: fake.client,
+      createAndStartMember: createFakeMemberStarter(fake),
     })
 
     expect(existsSync(join(projectRoot, ".omo", "teams"))).toBe(false)

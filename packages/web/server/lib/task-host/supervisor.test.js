@@ -983,4 +983,22 @@ describe("reused host generation", () => {
     expect(result.released).toBe(0)
     expect(existsSync(daemon)).toBe(true)
   })
+
+  it("releases the same socket recorded with different Windows separators", () => {
+    const root = mkdtempSync(join(tmpdir(), "task-host-daemon-sep-"))
+    roots.push(root)
+    const agentDir = join(root, "agent")
+    const daemon = join(agentDir, "rpc-host-daemon", "ghi789")
+    mkdirSync(join(daemon, "generations", "inst-3"), { recursive: true })
+    writeFileSync(join(daemon, "generations", "inst-3", "host-child.pid"), JSON.stringify({ pid: 5151 }), "utf8")
+    writeFileSync(join(daemon, "endpoint.json"), JSON.stringify({ socket: "C:\\Users\\me\\.config\\alcode\\task-host\\rpc\\task-host.sock" }), "utf8")
+    const killed = []
+    const result = releaseDaemonState({
+      agentDir,
+      socket: "C:/Users/me/.config/alcode/task-host/rpc/task-host.sock",
+      kill: (pid) => killed.push(pid),
+    })
+    expect(result.released).toBe(1)
+    expect(killed).toContain(5151)
+  })
 })

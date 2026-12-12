@@ -812,6 +812,62 @@ describe('settings helpers', () => {
   });
 });
 
+describe('workspace settings persistence', () => {
+  it('sanitizes and round-trips bounded workspace preferences without touching other profile fields', () => {
+    const helpers = createTestHelpers();
+    const accepted = helpers.sanitizeSettingsUpdate({
+      workspaceSettings: {
+        name: '  Revenue workspace  ',
+        description: 'x'.repeat(2100),
+        maxParallelMembers: 8,
+        maxTokens: 5000,
+        maxCostUsd: 0,
+        outputFormat: 'json',
+        notifications: false,
+        mcpServerNames: [' files ', 'files', '', 'search'],
+        unknownKey: 'drop me',
+      },
+    });
+
+    expect(accepted).toEqual({
+      workspaceSettings: {
+        name: 'Revenue workspace',
+        description: 'x'.repeat(2000),
+        maxParallelMembers: 8,
+        maxTokens: 5000,
+        maxCostUsd: 0,
+        outputFormat: 'json',
+        notifications: false,
+        mcpServerNames: ['files', 'search'],
+      },
+    });
+
+    const merged = helpers.mergePersistedSettings(
+      { workspaceSettings: { name: 'Old', maxTokens: 1 } },
+      { workspaceSettings: { name: 'Revenue workspace' } },
+    );
+    expect(merged.workspaceSettings).toEqual({ name: 'Revenue workspace', maxTokens: 1 });
+    expect(helpers.formatSettingsResponse(merged).workspaceSettings).toEqual({ name: 'Revenue workspace', maxTokens: 1 });
+  });
+
+  it('drops invalid workspace values while keeping valid fields and rejecting non-objects', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({
+      workspaceSettings: {
+        name: 'Valid',
+        maxParallelMembers: 0,
+        maxTokens: -1,
+        maxCostUsd: Number.POSITIVE_INFINITY,
+        outputFormat: 'pdf',
+        notifications: 'yes',
+        mcpServerNames: 'files',
+      },
+    })).toEqual({ workspaceSettings: { name: 'Valid' } });
+    expect(helpers.sanitizeSettingsUpdate({ workspaceSettings: [] })).toEqual({});
+    expect(helpers.sanitizeSettingsUpdate({ workspaceSettings: null })).toEqual({});
+  });
+});
+
 describe('settings registry gate', () => {
   const registryPath = join(dirname(testFilePath), 'settings-registry.json');
   const registry = JSON.parse(readFileSync(registryPath, 'utf8'));
@@ -865,6 +921,12 @@ describe('settings registry gate', () => {
     globalBehaviorPrompt: 'Be brief.', responseStyleEnabled: true, responseStylePreset: 'concise', responseStyleCustomInstructions: 'x',
     pwaAppName: 'Alcode', pwaOrientation: 'portrait', mobileKeyboardMode: 'native', desktopWindowControlsPosition: 'left', desktopWindowControlsStyle: 'classic',
     inputBarOffset: 10,
+    workspaceSettings: {
+      name: 'Agent Workspace', description: '', icon: 'sparkles', defaultProjectId: 'p', defaultModel: 'anthropic/claude',
+      defaultVariant: 'high', defaultTeam: 'software', defaultWorkflow: 'software-delivery', maxParallelMembers: 4,
+      maxTokens: 1000, maxCostUsd: 1, outputDirectory: '/tmp/out', outputFormat: 'markdown', notifications: true,
+      mcpServerNames: ['files'],
+    },
     customProviderIcons: { 'campus-llm': 'cloud' },
   };
 

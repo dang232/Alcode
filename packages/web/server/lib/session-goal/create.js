@@ -2,6 +2,33 @@ import { GOAL_OBJECTIVE_CHAR_LIMIT, writeObjective } from './objectives.js';
 
 const TRIM_MARKER = '\n\n[… objective trimmed for the auditor — the full prompt was delivered in the chat message …]\n\n';
 
+/**
+ * How a goal is executed. `solo` is the unchanged single-session behavior and
+ * the safe default for every missing or malformed value. `workspace` records
+ * the Agent Workspace execution path for later phases; Phase 0 stores it and
+ * the solo loop still runs unchanged. The pre-workspace `double` name is kept
+ * as a documented alias so a legacy server/CLI caller that sends it keeps
+ * working.
+ */
+const GOAL_STRATEGY_SOLO = 'solo';
+const GOAL_STRATEGY_WORKSPACE = 'workspace';
+
+export const normalizeGoalStrategy = (value) => {
+  if (value === GOAL_STRATEGY_WORKSPACE || value === 'double') return GOAL_STRATEGY_WORKSPACE;
+  return GOAL_STRATEGY_SOLO;
+};
+
+/**
+ * The one patch shape every goal creation path writes. `metadata.alcode.goal`
+ * is the session-goal runtime's authority; nothing may write the pre-rename
+ * `metadata.openchamber.goal` namespace, which the loop never reads.
+ */
+export const goalMetadataPatch = (goal) => ({ alcode: { goal } });
+
+/** Build the `persistSessionGoal` seam every creation path shares. */
+export const createGoalMetadataWriter = (persistSessionMetadataPatch) =>
+  (sessionID, directory, goal) => persistSessionMetadataPatch(sessionID, goalMetadataPatch(goal), { directory });
+
 export const buildGoalIntroText = (tokenBudget) => {
   const budgetLine = tokenBudget
     ? ` A token budget of ${tokenBudget} tokens applies to this goal.`
@@ -52,6 +79,7 @@ export const createSessionGoal = async ({
   directory,
   objective,
   tokenBudget = null,
+  strategy = GOAL_STRATEGY_SOLO,
   providerID,
   modelID,
   onWarning,
@@ -88,6 +116,7 @@ export const createSessionGoal = async ({
     objective: objectiveFile ? '' : objectiveText.slice(0, GOAL_OBJECTIVE_CHAR_LIMIT),
     objectiveFile,
     status: 'active',
+    strategy: normalizeGoalStrategy(strategy),
     tokenBudget: tokenBudget || null,
     tokensUsed: 0,
     turnsUsed: 0,

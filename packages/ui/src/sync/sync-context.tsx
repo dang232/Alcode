@@ -68,6 +68,13 @@ import { syncDebug } from "./debug"
 import { normalizePath } from "@/lib/pathNormalization"
 import { Binary } from "./binary"
 import { getReconnectCandidateSessionIds, mergeBootstrapSessions } from "./reconnect-recovery"
+import {
+  selectWorkspaceActor,
+  selectWorkspaceBaseline,
+  selectWorkspaceRun,
+  selectWorkspaceTaskStates,
+  selectWorkspaceWatcher,
+} from "./workspace-state"
 import { messagesBefore } from "./message-ordering"
 import { opencodeClient } from "@/lib/opencode/client"
 import { usePermissionStore } from "@/stores/permissionStore"
@@ -3466,6 +3473,31 @@ export function useSessionMessageLoadState(sessionID: string, directory?: string
 export function useDirectorySync<T>(selector: (state: State) => T, directory?: string): T {
   const store = useDirectoryStore(directory)
   return useStore(store, selector)
+}
+
+/** One Agent Workspace run row, live from the directory store. */
+export function useWorkspaceRun(teamRunId: string | undefined, directory?: string) {
+  return useDirectorySync(React.useCallback((state: State) => selectWorkspaceRun(state, teamRunId), [teamRunId]), directory)
+}
+
+/** The controller's authoritative task-state projection for one run. */
+export function useWorkspaceTaskStates(teamRunId: string | undefined, directory?: string) {
+  return useDirectorySync(React.useCallback((state: State) => selectWorkspaceTaskStates(state, teamRunId), [teamRunId]), directory)
+}
+
+/** The Watcher's latest observation for one run. */
+export function useWorkspaceWatcher(teamRunId: string | undefined, directory?: string) {
+  return useDirectorySync(React.useCallback((state: State) => selectWorkspaceWatcher(state, teamRunId), [teamRunId]), directory)
+}
+
+/** The declared baseline for one run. */
+export function useWorkspaceBaseline(teamRunId: string | undefined, directory?: string) {
+  return useDirectorySync(React.useCallback((state: State) => selectWorkspaceBaseline(state, teamRunId), [teamRunId]), directory)
+}
+
+/** One visible workspace actor, keyed by its actor id. */
+export function useWorkspaceActor(actorId: string | undefined, directory?: string) {
+  return useDirectorySync(React.useCallback((state: State) => selectWorkspaceActor(state, actorId), [actorId]), directory)
 }
 
 /** Get session messages for a specific session */

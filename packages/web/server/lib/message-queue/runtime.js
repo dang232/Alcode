@@ -17,7 +17,7 @@ import { assertPromptResponse } from '../opencode/prompt-response.js';
 import { unwrapOpenCodeResponse } from '../opencode/response-envelope.js';
 import { createSessionActivityProbe } from '../opencode/session-activity.js';
 import { attachmentHint } from '../routing/runtime.js';
-import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js';
+import { buildGoalIntroText, createSessionGoal, normalizeGoalStrategy } from '../session-goal/create.js';
 
 const QUEUE_FILE_NAME = 'message-queue.json';
 const QUEUE_FILE_VERSION = 1;
@@ -92,6 +92,8 @@ const parseGoal = (value) => {
   const goal = { tokenBudget };
   const objective = asNonEmptyString(raw.objective);
   if (objective) goal.objective = objective;
+  // A malformed or unknown strategy must never change solo behavior.
+  if (raw.strategy !== undefined) goal.strategy = normalizeGoalStrategy(raw.strategy);
   return goal;
 };
 
@@ -584,6 +586,7 @@ export function createMessageQueueRuntime({
         directory,
         objective: item.goal.objective || item.text,
         tokenBudget: item.goal.tokenBudget,
+        strategy: item.goal.strategy,
         providerID: model.providerID,
         modelID: model.id,
         onWarning: (message, error) => console.warn(`[message-queue] ${message}:`, error?.message || error),

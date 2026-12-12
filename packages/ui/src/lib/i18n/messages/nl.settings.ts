@@ -2465,7 +2465,7 @@ export const settingsDict = {
   'settings.alcode.defaults.title': 'Standaard sessie-instellingen',
   'settings.alcode.defaults.summaryPrefix': 'Nieuwe sessies starten met:',
   'settings.alcode.defaults.summaryOpenCodeDefault': 'Standaard van OpenCode-agent',
-  'settings.alcode.defaults.field.defaultModel': 'Standaardmodel',
+  'settings.alcode.defaults.field.defaultModel': 'Standaardmodel',   'settings.manage.workspace.modelTiers': 'Taakmodelniveaus',   'settings.manage.workspace.tier.simple': 'Eenvoudig',   'settings.manage.workspace.tier.mid': 'Middel',   'settings.manage.workspace.tier.extreme': 'Zwaar',
   'settings.alcode.defaults.field.defaultThinking': 'Standaard denken',
   'settings.alcode.defaults.field.thinkingPlaceholder': 'Denken',
   'settings.alcode.defaults.field.defaultAgent': 'Standaardagent',

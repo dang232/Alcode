@@ -30,6 +30,7 @@ const result = await Bun.build({
     path.join(root, 'entry.mjs'),
     path.join(root, 'main.mjs'),
     path.join(root, 'early-startup.mjs'),
+    path.join(root, 'ts-runtime-loader.mjs'),
   ],
   outdir: path.join(root, 'dist-bundle'),
   target: 'node',

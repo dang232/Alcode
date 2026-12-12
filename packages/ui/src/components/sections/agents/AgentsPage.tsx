@@ -47,6 +47,7 @@ import {
 import { Icon } from '@/components/icon/Icon';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { AgentPermissionsEditor } from './AgentPermissionsEditor';
+import { AgentLibraryPanel } from './AgentLibraryPanel';
 import { SettingsLegacyFormatNote } from '@/components/sections/shared/SettingsLegacyFormatNote';
 
 type AgentVariantProvider = {
@@ -447,13 +448,14 @@ export const AgentsPage: React.FC = () => {
 
   if (!selectedAgentName) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <div className="text-center text-muted-foreground">
-          <Icon name="robot-2" className="mx-auto mb-3 h-12 w-12 opacity-50" />
-          <p className="typography-ui-label">{t('settings.agents.page.empty.title')}</p>
-          <p className="typography-meta mt-1 opacity-75">{t('settings.agents.page.empty.description')}</p>
-        </div>
-      </div>
+      <AgentLibraryPanel
+        directory={settingsDirectory}
+        fetchCurrentConfig={fetchAgentEntity}
+        onEditCurrent={(agentName) => {
+          setAgentDraft(null);
+          setSelectedAgent(agentName);
+        }}
+      />
     );
   }
 
@@ -510,6 +512,17 @@ export const AgentsPage: React.FC = () => {
     <SettingsPageLayout
       title={isNewAgent ? t('settings.agents.page.title.new') : selectedAgentName}
       description={isNewAgent ? t('settings.agents.page.subtitle.new') : t('settings.agents.page.subtitle.edit')}
+      headerEnd={!isNewAgent ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="!font-normal"
+          onClick={() => setSelectedAgent(null)}
+        >
+          <Icon name="book-open" className="h-3.5 w-3.5" />
+          {t('settings.agents.library.browse')}
+        </Button>
+      ) : undefined}
       onBlurCapture={autosave.onBlurCapture}
     >
       {!isNewAgent && storedAt && (

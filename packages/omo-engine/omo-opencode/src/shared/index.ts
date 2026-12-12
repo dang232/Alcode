@@ -25,7 +25,6 @@ export * from "./write-file-atomically"
 export * from "./agent-variant"
 export * from "./shell-env"
 export * from "./system-directive"
-export * from "./agent-tool-restrictions"
 export * from "./model-requirements"
 export * from "./model-resolver"
 

@@ -11,6 +11,7 @@
  * Assembles the single OpenCode-native registry into plain JSON-safe items
  * for `GET /api/config/agents/catalog`:
  * - agent ids from BuiltinAgentNameSchema (config/schema/agent-names.ts),
+ *   plus the Agent Workspace-owned `ai-hr` identity,
  * - agent display labels from AGENT_DISPLAY_NAMES (shared/agent-display-names.ts),
  * - agent prompt/description/mode from the bundled omo-opencode/agents/*.md
  *   definitions (agents without a bundled file get prompt null: their prompts
@@ -56,6 +57,10 @@ import omoNativeGateReviewerMd from '../../../../omo-engine/omo-opencode/agents/
 import omoNativeQaExecutorMd from '../../../../omo-engine/omo-opencode/agents/omo-native-qa-executor.md' with { type: 'text' };
 import planConsultantMd from '../../../../omo-engine/omo-opencode/agents/plan-consultant.md' with { type: 'text' };
 import planReviewerMd from '../../../../omo-engine/omo-opencode/agents/plan-reviewer.md' with { type: 'text' };
+import aiHrMd from './ai-hr.md' with { type: 'text' };
+
+/** The Agent Workspace talent manager; a first-class static native agent. */
+export const AI_HR_AGENT_NAME = 'ai-hr';
 
 const parseAgentFile = (text) => {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -86,6 +91,7 @@ const BUNDLED_AGENT_DEFINITIONS = new Map(
     omoNativeQaExecutorMd,
     planConsultantMd,
     planReviewerMd,
+    aiHrMd,
   ].map((text) => {
     const parsed = parseAgentFile(text);
     return [parsed.name, parsed];
@@ -104,38 +110,51 @@ const summarizeModelPolicy = (requirement) => {
 // is the display-grade gate the UI needs, mirroring the old bundle's oracle entry.
 const NATIVE_CAPABILITIES = ['opencode-engine'];
 
-const agentItems = BuiltinAgentNameSchema.options.map((id) => {
+const agentCatalogItem = (id, requirement) => {
   const bundled = BUNDLED_AGENT_DEFINITIONS.get(id);
-  const { model, requiresModels } = summarizeModelPolicy(AGENT_MODEL_REQUIREMENTS[id]);
-  return {
+  const { model, requiresModels } = summarizeModelPolicy(requirement);
+  const item = {
     id,
     kind: 'agent',
     source: 'omo-compatible',
     edition: 'opencode',
     description: bundled?.description || AGENT_DISPLAY_NAMES[id] || id,
     requiresCapabilities: [...NATIVE_CAPABILITIES],
-    ...(requiresModels.length > 0 ? { requiresModels } : {}),
-    ...(model ? { model } : {}),
     prompt: bundled?.prompt ?? null,
-    ...(bundled?.mode ? { mode: bundled.mode } : {}),
   };
-});
+  if (requiresModels.length > 0) item.requiresModels = requiresModels;
+  if (model) item.model = model;
+  if (bundled?.mode) item.mode = bundled.mode;
+  return item;
+};
+
+// AI HR is owned by the Agent Workspace, not the generic engine registry, so
+// its item is appended explicitly. If the engine ever adds the same id, the
+// schema-driven item wins and no duplicate entry is emitted.
+const AI_HR_MODEL_REQUIREMENT = AGENT_MODEL_REQUIREMENTS.sisyphus;
+const agentItems = BuiltinAgentNameSchema.options.map((id) => (
+  agentCatalogItem(id, AGENT_MODEL_REQUIREMENTS[id])
+));
+const aiHrItems = BuiltinAgentNameSchema.options.includes(AI_HR_AGENT_NAME)
+  ? []
+  : [agentCatalogItem(AI_HR_AGENT_NAME, AI_HR_MODEL_REQUIREMENT)];
 
 const categoryItems = [...GOOGLE_CATEGORIES, ...OPENAI_CATEGORIES, ...KIMI_CATEGORIES].map((definition) => {
   const { model, requiresModels } = summarizeModelPolicy(CATEGORY_MODEL_REQUIREMENTS[definition.name]);
-  return {
+  const item = {
     id: definition.name,
     kind: 'category',
     source: 'omo-compatible',
     edition: 'opencode',
     description: definition.description,
     requiresCapabilities: [...NATIVE_CAPABILITIES],
-    ...(requiresModels.length > 0 ? { requiresModels } : {}),
-    ...(model ? { model } : {}),
   };
+  if (requiresModels.length > 0) item.requiresModels = requiresModels;
+  if (model) item.model = model;
+  return item;
 });
 
-export const OMO_NATIVE_CATALOG_ITEMS = [...agentItems, ...categoryItems];
+export const OMO_NATIVE_CATALOG_ITEMS = [...agentItems, ...aiHrItems, ...categoryItems];
 
 /**
  * Config keys that ship as static entries in the managed OpenCode config file.
@@ -153,6 +172,10 @@ export const OMO_NATIVE_CATALOG_ITEMS = [...agentItems, ...categoryItems];
  * without the user-requested-planning triple, and trio staging is enforced
  * in the team and MCP dispatch paths (direct user invocation of the trio
  * is an explicit choice, not a gate bypass).
+ *
+ * `ai-hr` is the Agent Workspace talent manager. It is a real built-in native
+ * identity so its session, model and tool environment are inspectable like any
+ * other agent; discovery itself stays deterministic server code.
  */
 export const NATIVE_STATIC_AGENT_KEYS = [
   'sisyphus',
@@ -172,12 +195,18 @@ export const NATIVE_STATIC_AGENT_KEYS = [
   'omo-native-code-reviewer',
   'omo-native-qa-executor',
   'omo-native-gate-reviewer',
+  AI_HR_AGENT_NAME,
 ];
+
+const modelRequirementFor = (configKey) => {
+  if (configKey === AI_HR_AGENT_NAME) return AI_HR_MODEL_REQUIREMENT;
+  return AGENT_MODEL_REQUIREMENTS[configKey === 'plan' ? 'prometheus' : configKey];
+};
 
 export const NATIVE_AGENT_MODEL_CHAINS = Object.fromEntries(
   NATIVE_STATIC_AGENT_KEYS.map((configKey) => [
     configKey,
-    AGENT_MODEL_REQUIREMENTS[configKey === 'plan' ? 'prometheus' : configKey]?.fallbackChain ?? [],
+    modelRequirementFor(configKey)?.fallbackChain ?? [],
   ]),
 );
 
@@ -282,14 +311,15 @@ export function buildNativeAgentConfigMap(resolution = {}) {
   const { connectedProviders = null, availableModels, modelOverrides = {} } = resolution ?? {};
   const bundledTier = {};
   for (const parsed of BUNDLED_AGENT_DEFINITIONS.values()) {
-    bundledTier[parsed.name] = {
+    const entry = {
       // Same scope tag the file tier applies: the loader formats every file
       // description as `(${scope}) ${original}`, and the bundled tier loads
       // with scope `definition-file` (agent-definitions-loader).
-      ...(parsed.description ? { description: `(definition-file) ${parsed.description}` } : {}),
       mode: parsed.mode || 'subagent',
-      ...(parsed.prompt ? { prompt: parsed.prompt } : {}),
     };
+    if (parsed.description) entry.description = `(definition-file) ${parsed.description}`;
+    if (parsed.prompt) entry.prompt = parsed.prompt;
+    bundledTier[parsed.name] = entry;
   }
   const protectedNames = createProtectedAgentNameSet([
     ...CORE_AGENT_KEYS,
@@ -367,7 +397,7 @@ export function getNativeAgentModelGaps(resolution = {}) {
 
 export const OMO_NATIVE_AGENT_CONFIG = buildNativeAgentConfigMap();
 
-// Version 4: model-less static entries are dropped from the shipped map
-// (see getNativeAgentModelGaps) instead of riding along without a model.
-// Any consumer seeing 3 or earlier after this lands is stale.
-export const OMO_NATIVE_CATALOG_VERSION = 4;
+// Version 5: the Agent Workspace AI HR identity ships as a static native agent
+// with its own prompt and model chain. Any consumer seeing 4 or earlier after
+// this lands is stale.
+export const OMO_NATIVE_CATALOG_VERSION = 5;

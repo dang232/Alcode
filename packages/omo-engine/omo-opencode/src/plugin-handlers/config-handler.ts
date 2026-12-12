@@ -8,12 +8,11 @@ import { applyCommandConfig } from "./command-config-handler";
 import { applyHookConfig } from "./hook-config-handler";
 import { applyMcpConfig } from "./mcp-config-handler";
 import { applyProviderConfig } from "./provider-config-handler";
-import { applyToolConfig, type ForceDisableToolPredicate } from "./tool-config-handler";
+import { applyToolConfig } from "./tool-config-handler";
 import { loadPluginComponents } from "./plugin-components-loader";
 
 export interface ConfigHandlerOptions {
   readonly directory: string;
-  readonly isForceDisabledTool?: ForceDisableToolPredicate;
 }
 
 /**
@@ -53,7 +52,6 @@ export function createConfigHandler(options: ConfigHandlerOptions): OmoConfigHan
     applyToolConfig({
       hostConfig,
       pluginConfig,
-      isForceDisabledTool: options.isForceDisabledTool,
     });
   };
 }

@@ -4,11 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createManagedConfigRuntime, MANAGED_CONFIG_FILE_NAME, ULW_MCP_SERVER_NAME } from './managed-config-file.js';
+import { createManagedConfigRuntime, MANAGED_CONFIG_FILE_NAME, MANAGED_SUBAGENT_DEPTH, ULW_MCP_SERVER_NAME } from './managed-config-file.js';
 import { OMO_NATIVE_AGENT_CONFIG } from '../agents/omo-native-catalog.bundle.js';
 import { readLayeredMcpEntries } from './config-v2.js';
 
 const EXPECTED_NATIVE_AGENT_KEYS = [
+  'ai-hr',
   'sisyphus',
   'hephaestus',
   'prometheus',
@@ -104,6 +105,29 @@ describe('managed OpenCode config file', () => {
     // The repo's own config reader lists it: this is the default-config dump.
     const dumped = readLayeredMcpEntries([await readConfigFile()]);
     expect(dumped.get(ULW_MCP_SERVER_NAME)?.key).toBe('mcp.servers');
+  });
+
+  it('gives managed children one more subagent level for workspace fan-out', async () => {
+    const { runtime, readConfigFile } = await createHarness({ settings: {} });
+
+    await runtime.buildManagedChildEnv();
+
+    expect((await readConfigFile()).experimental).toEqual({ subagent_depth: MANAGED_SUBAGENT_DEPTH });
+    expect(MANAGED_SUBAGENT_DEPTH).toBe(2);
+  });
+
+  it('carries the subagent depth on the fallback content path without clobbering explicit entries', async () => {
+    const { runtime } = await createHarness({
+      settings: {},
+      env: {
+        OPENCODE_CONFIG: '/home/user/opencode.json',
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ experimental: { subagent_depth: 5, todo: true } }),
+      },
+    });
+
+    const content = JSON.parse((await runtime.buildManagedChildEnv()).OPENCODE_CONFIG_CONTENT);
+
+    expect(content.experimental).toEqual({ subagent_depth: 5, todo: true });
   });
 
   it('points the managed child at the durable ULW store file when a data dir is known', async () => {

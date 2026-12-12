@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client"
+import type { JsonValue } from "@/lib/opencode/model"
 import type { SyncEvent } from "@/lib/opencode/events"
 import { adoptRelayTunnel, deactivateRelayTunnel } from "@/lib/relay/runtime-tunnel"
 import type { RelayTunnelClient, RelayTunnelWebSocket } from "@/lib/relay/tunnel-client"
@@ -34,7 +35,7 @@ function statusEvent(type: "busy" | "retry"): OpenCodeEvent {
 }
 
 /** A raw stream payload: wire events, or Alcode's own bridge events. */
-type StreamPayload = OpenCodeEvent | { type: string; properties: Record<string, string> }
+type StreamPayload = OpenCodeEvent | { type: string; properties: Record<string, JsonValue> }
 
 /** `keepalives` counts SSE comments sent before the events. They are activity without an event. */
 function createSdk(events: StreamPayload[], streamFinished: () => void, keepalives = 0): OpenCodeClient {
@@ -101,6 +102,20 @@ describe("createEventPipeline", () => {
     const { directory, events } = await collect([textEnded("a"), textDelta("b"), textEnded("ab")], 3)
     expect(directory).toBe("/repo")
     expect(events.map(describeEvent)).toEqual(["updated:a", "delta:b", "updated:ab"])
+  })
+
+  test("delivers a workspace run transition without a poll and keeps its directory", async () => {
+    const properties = {
+      teamRunId: "run-1",
+      status: "running",
+      runtimeStatus: "active",
+      updatedAt: 10,
+      directory: "/repo",
+    }
+    const { directory, events } = await collect([{ type: "alcode:workspace.run.updated", properties }], 1)
+    expect(directory).toBe("/repo")
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ type: "workspace.run.updated", properties: { teamRunId: "run-1", status: "running" } })
   })
 
   test("merges consecutive deltas for one part", async () => {

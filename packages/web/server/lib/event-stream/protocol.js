@@ -11,6 +11,11 @@ export const MESSAGE_STREAM_WS_MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
 // proactively start shedding low-priority updates before the hard disconnect.
 export const MESSAGE_STREAM_WS_BACKPRESSURE_WARN_BYTES = 12 * 1024 * 1024;
 
+// Agent Workspace updates ride this same synthetic-event stream. The prefix is
+// the one namespace the server builder and the browser sync vocabulary share;
+// adding a kind does not add a transport or a hub.
+export const WORKSPACE_EVENT_TYPE_PREFIX = 'alcode:workspace.';
+
 /**
  * Parses one SSE block from OpenCode's `/api/event` stream.
  *

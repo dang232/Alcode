@@ -943,6 +943,30 @@ launching. Enter and the send button launch instead of sending. Launching goes t
 draft text and attachments, and opens the run overview. Attachments go to every
 variant; prompt text is sent as typed, the way the old launcher sent it.
 
+## Agent Workspace entry
+
+The footer's team button is the goal-first entry. `openAgentWorkspaceComposer`
+opens a project new-session draft (never a Chat) and writes the one-shot goal
+into the normal editor; `useAgentWorkspaceComposer` holds the mode, the optional
+explicit team and the launch state. The editor is the goal input, so there is
+no second composer and no duplicate text field. The strip above the editor
+shows the mode and a launch summary; the footer's model controls become the
+mode summary and its primary button starts the workspace instead of sending a
+message. Enter follows the same path through `handleSubmit`.
+
+Auto is the default and explicit teams are read only when the advanced options
+open, so starting never requires team setup and opening the mode makes no
+request. No session exists before Start: opening a draft is local store state,
+and the anchor/team sessions are created by the server when the start contract
+runs. `lib/agent-workspace/agentWorkspaceStart.ts` is that single seam; it posts
+the controller-shaped body (`directory`, `goal.objective`, `auto`, optional
+`team`) to `/api/agent-workspace/runs`. The controller exists
+(`packages/web/server/lib/agent-workspace/controller.js`) but its HTTP route
+has not been wired yet; a 404 is reported as "not available" instead of falling
+back to sending a chat message. When the route lands it must create or accept
+the anchor session in the same request and call `controller.start`, not a second
+session path. The earlier parallel mode and this mode are mutually exclusive.
+
 ## Chat quote highlights
 
 A `chat-quote` draft carries an anchor (`lib/chatQuoteAnchor.ts`): the quoted

@@ -28,6 +28,7 @@ import { ComposerActionButtons } from './ComposerActionButtons';
 import { ComposerAttachmentControls } from './ComposerAttachmentControls';
 import { FocusModeButton } from './FocusModeButton';
 import { PermissionAutoAcceptButton } from './PermissionAutoAcceptButton';
+import { AgentWorkspaceButton } from '../workspace/AgentWorkspaceButton';
 import type { PermissionMode } from '@/stores/utils/permissionAutoAccept';
 import type { BtwSelection } from '@/stores/useBtwStore';
 
@@ -89,6 +90,11 @@ interface ComposerFooterProps {
     onRunInParallel?: () => void;
     /** Set while the composer is in "Run in parallel" mode: the primary action launches the run. */
     parallelRun?: { runCount: number; launching: boolean; onLaunch: () => void } | null;
+    /** Set while the composer is in Agent Workspace mode: the primary action starts the run. */
+    workspaceRun?: { launching: boolean; canStart: boolean; onStart: () => void } | null;
+    agentWorkspaceActive?: boolean;
+    /** Toggles Agent Workspace mode; omitted on surfaces where it is not offered. */
+    onToggleAgentWorkspace?: () => void;
     /** A sent message is held until OpenCode's first connection. */
     waitingForOpenCode: boolean;
 }
@@ -156,6 +162,9 @@ function ComposerFooterView(props: ComposerFooterProps) {
         pinnedSelection = null,
         onRunInParallel,
         parallelRun = null,
+        workspaceRun = null,
+        agentWorkspaceActive = false,
+        onToggleAgentWorkspace,
         waitingForOpenCode,
     } = props;
 
@@ -212,6 +221,12 @@ function ComposerFooterView(props: ComposerFooterProps) {
                                 footerIconButtonClass={footerIconButtonClass}
                                 iconSizeClass={iconSizeClass}
                             /> : null}
+                            {!isBtw && onToggleAgentWorkspace ? <AgentWorkspaceButton
+                                footerIconButtonClass={footerIconButtonClass}
+                                iconSizeClass={iconSizeClass}
+                                active={agentWorkspaceActive}
+                                onClick={onToggleAgentWorkspace}
+                            /> : null}
                             {!isBtw ? <SessionGoalObjectiveCounter length={messageLength} /> : null}
                         </div>
                         <div className="flex items-center min-w-0 gap-x-1 justify-end">
@@ -242,13 +257,16 @@ function ComposerFooterView(props: ComposerFooterProps) {
                                     footerIconButtonClass={footerIconButtonClass}
                                     sendIconSizeClass={sendIconSizeClass}
                                     stopIconSizeClass={stopIconSizeClass}
-                                    canSend={canSend}
+                                    canSend={workspaceRun ? workspaceRun.canStart : canSend}
                                     canAbort={canAbort}
                                     hasContent={hasContent}
                                     currentSessionId={currentSessionId}
                                     newSessionDraftOpen={newSessionDraftOpen}
-                                    onPrimaryAction={onPrimaryAction}
+                                    onPrimaryAction={workspaceRun ? workspaceRun.onStart : onPrimaryAction}
                                     onAbort={onAbort}
+                                    sendLabel={workspaceRun
+                                        ? (workspaceRun.launching ? t('chat.agentWorkspace.starting') : t('chat.agentWorkspace.start'))
+                                        : undefined}
                                 />
                             </div>
                         </div>
@@ -293,11 +311,18 @@ function ComposerFooterView(props: ComposerFooterProps) {
                             iconSizeClass={iconSizeClass}
                             withTooltip
                         /> : null}
+                        {!isBtw && onToggleAgentWorkspace ? <AgentWorkspaceButton
+                            footerIconButtonClass={footerIconButtonClass}
+                            iconSizeClass={iconSizeClass}
+                            active={agentWorkspaceActive}
+                            onClick={onToggleAgentWorkspace}
+                            withTooltip
+                        /> : null}
                         {!isBtw ? <SessionGoalObjectiveCounter length={messageLength} /> : null}
                     </div>
                     <div className={cn('flex items-center flex-1 justify-end', footerGapClass, 'md:gap-x-3')} data-dictation-chain="true">
                         {waitingForOpenCode ? <OpenCodeStartupNote className="flex-shrink-0" /> : null}
-                        {parallelRun ? <div className="flex-1" /> : isBtw ? <ModelControls className="flex-1 min-w-0 justify-end" sessionId={modelSessionId ?? null} selection={btwSelection} /> : pinnedSelection ? <ModelControls className="flex-1 min-w-0 justify-end" sessionId={currentSessionId} selection={pinnedSelection} agentSelectable /> : <MemoModelControls className={cn('flex-1 min-w-0 justify-end')} onRunInParallel={onRunInParallel} />}
+                        {parallelRun ? <div className="flex-1" /> : workspaceRun ? <div className="flex flex-1 min-w-0 items-center justify-end"><span className="min-w-0 truncate typography-micro text-muted-foreground">{t('chat.agentWorkspace.strip.title')}</span></div> : isBtw ? <ModelControls className="flex-1 min-w-0 justify-end" sessionId={modelSessionId ?? null} selection={btwSelection} /> : pinnedSelection ? <ModelControls className="flex-1 min-w-0 justify-end" sessionId={currentSessionId} selection={pinnedSelection} agentSelectable /> : <MemoModelControls className={cn('flex-1 min-w-0 justify-end')} onRunInParallel={onRunInParallel} />}
                         {!isBtw ? <MemoComposerDictation
                             radius={chatInputRadius}
                             isMobile={isMobile}
@@ -335,13 +360,16 @@ function ComposerFooterView(props: ComposerFooterProps) {
                             footerIconButtonClass={footerIconButtonClass}
                             sendIconSizeClass={sendIconSizeClass}
                             stopIconSizeClass={stopIconSizeClass}
-                            canSend={canSend}
-                            canAbort={canAbort}
+                            canSend={workspaceRun ? workspaceRun.canStart : canSend}
+                            canAbort={workspaceRun ? false : canAbort}
                             hasContent={hasContent}
                             currentSessionId={currentSessionId}
                             newSessionDraftOpen={newSessionDraftOpen}
-                            onPrimaryAction={onPrimaryAction}
+                            onPrimaryAction={workspaceRun ? workspaceRun.onStart : onPrimaryAction}
                             onAbort={onAbort}
+                            sendLabel={workspaceRun
+                                ? (workspaceRun.launching ? t('chat.agentWorkspace.starting') : t('chat.agentWorkspace.start'))
+                                : undefined}
                         />}
                     </div>
                 </>

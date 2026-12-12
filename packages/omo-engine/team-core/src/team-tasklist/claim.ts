@@ -15,8 +15,7 @@ async function lockExists(lockPath: string): Promise<boolean> {
   try {
     await access(lockPath)
     return true
-  } catch (error) {
-    error instanceof Error
+  } catch {
     return false
   }
 }
@@ -42,11 +41,17 @@ export class BlockedByError extends Error {
   }
 }
 
+/** Workspace admission passes the attempt/session patch it wants in the same atomic claim write. */
+export type ClaimTaskOptions = {
+  readonly metadata?: Task["metadata"]
+}
+
 export async function claimTask(
   teamRunId: string,
   taskId: string,
   memberName: string,
   config: TeamModeConfig,
+  options?: ClaimTaskOptions,
 ): Promise<Task> {
   const baseDirectory = resolveBaseDir(config)
   const claimsDirectory = getTaskClaimsDir(baseDirectory, teamRunId)
@@ -83,13 +88,17 @@ export async function claimTask(
     }
 
     const now = Date.now()
-    const updatedTask = TaskSchema.parse({
+    const updatedInput: Task = {
       ...refreshedTask,
       status: "claimed",
       owner: memberName,
       claimedAt: now,
       updatedAt: now,
-    })
+    }
+    if (options?.metadata !== undefined) {
+      updatedInput.metadata = { ...refreshedTask.metadata, ...options.metadata }
+    }
+    const updatedTask = TaskSchema.parse(updatedInput)
 
     await atomicWrite(taskPath, `${JSON.stringify(updatedTask, null, 2)}\n`)
     return updatedTask

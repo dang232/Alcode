@@ -20,7 +20,7 @@ const companions = [
 const platformBinary = `${typescriptPlatformLib()}/${typescriptBinaryName()}`;
 
 const completeApp = () => [
-  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'preload.mjs', 'browser-panel-preload.cjs', 'package.json'],
+  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'dist-bundle/ts-runtime-loader.mjs', 'preload.mjs', 'browser-panel-preload.cjs', 'package.json'],
   `${web}/package.json`,
   `${web}/server/index.js`,
 ].map((filePath) => ({ path: filePath, unpacked: false }))
@@ -244,4 +244,27 @@ test('reads nested files and the unpacked flag from an asar header', () => {
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+test('the vendored OMO engine is not copied into a duplicate resources tree', () => {
+  const electronPackage = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'),
+  );
+  const enginePackagePath = 'node_modules/@alcode/omo-engine';
+
+  assert.ok(electronPackage.build.files.some((entry) => (
+    typeof entry === 'object'
+    && entry.from === '../omo-engine'
+    && entry.to === enginePackagePath
+  )), 'the runtime-resolved engine package must remain bundled');
+
+  assert.ok(
+    electronPackage.build.asarUnpack.includes(`${enginePackagePath}/**/*`),
+    'the engine package must remain unpacked for the runtime loader',
+  );
+
+  assert.equal(
+    electronPackage.build.extraResources.some((entry) => entry.from === '../omo-engine'),
+    false,
+    'the same engine source tree must not be copied a second time into Resources',
+  );
 });

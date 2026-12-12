@@ -1,22 +1,13 @@
 import express from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
 
 import { createTaskStarter } from './task-starter.js';
 import { CAPABILITY_MOUNT_PATH, registerCapabilityRoutes } from './index.js';
 
 const TOKEN = 'configured-secret';
-const open = [];
-afterEach(async () => {
-  while (open.length > 0) await open.pop().stop();
-});
 
-const listening = async (app) => {
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  open.push({ stop: () => new Promise((resolve) => server.close(resolve)) });
-  return base;
-};
+const listening = async (app) => app;
 
 const TASK_BODY = { description: 'audit', prompt: 'do it', parentSessionID: 'ses_parent_1', directory: '/workspace' };
 
@@ -55,16 +46,17 @@ describe('task starter seam', () => {
 const existingSessionClient = async () => ({ session: { get: async ({ sessionID }) => ({ id: sessionID }) } });
 
 describe('route wired to the seam', () => {
-  const post = (base) =>
-    fetch(`${base}${CAPABILITY_MOUNT_PATH}/task`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify(TASK_BODY),
-    });
+  const post = async (base) => {
+    const response = await request(base)
+      .post(`${CAPABILITY_MOUNT_PATH}/task`)
+      .set('authorization', `Bearer ${TOKEN}`)
+      .send(TASK_BODY);
+    return Object.assign(response, { json: async () => response.body });
+  };
 
   it('answers the exact 503 body while no manager exists', async () => {
     const app = express();
-    registerCapabilityRoutes(app, { token: TOKEN, createClient: existingSessionClient, taskStarter: createTaskStarter(undefined) });
+    registerCapabilityRoutes(app, { token: TOKEN, createClient: existingSessionClient, taskStarter: createTaskStarter(undefined), boundParent: 'ses_parent_1' });
     const base = await listening(app);
     const response = await post(base);
     expect(response.status).toBe(503);
@@ -81,6 +73,7 @@ describe('route wired to the seam', () => {
       token: TOKEN,
       createClient: existingSessionClient,
       taskStarter: createTaskStarter({ start: async () => ({ taskID: 'task_9', state: 'accepted' }) }),
+      boundParent: 'ses_parent_1',
     });
     const base = await listening(app);
     const response = await post(base);

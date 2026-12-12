@@ -32,13 +32,22 @@ export type SettingsPageSlug =
   | 'about'
   | 'integrations'
   | 'extensions'
-  | 'engine';
+  | 'engine'
+  | 'teams'
+  | 'agent-library'
+  | 'ai-hr'
+  | 'workflows'
+  | 'tools'
+  | 'actors'
+  | 'workspace-usage'
+  | 'workspace-settings';
 
 type SettingsPageGroup =
   | 'general'
   | 'projects'
   | 'opencode'
-  | 'content';
+  | 'content'
+  | 'manage';
 
 export interface SettingsRuntimeContext {
   isVSCode: boolean;
@@ -256,6 +265,70 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
     keywords: ['engine', 'omo', 'background runs', 'model routing', 'alcore models', 'wrapper'],
     isAvailable: (ctx) => !ctx.isVSCode,
   },
+  {
+    slug: 'teams',
+    title: 'Teams',
+    group: 'manage',
+    kind: 'single',
+    description: 'Versioned workspace teams with their lead, members, workflow and caps.',
+    keywords: ['team', 'teams', 'lead', 'members', 'workflow', 'workspace', 'agentws', 'version', 'versions', 'caps'],
+  },
+  {
+    slug: 'agent-library',
+    title: 'Agent Library',
+    group: 'manage',
+    kind: 'single',
+    description: 'Built-in, personal and project agent definitions with their immutable versions.',
+    keywords: ['agent', 'library', 'definition', 'definitions', 'version', 'versions', 'snapshot', 'scope', 'built-in'],
+  },
+  {
+    slug: 'ai-hr',
+    title: 'AI HR',
+    group: 'manage',
+    kind: 'single',
+    description: 'AI HR creation caps, observation, lifecycle history, versions and retirement.',
+    keywords: ['ai hr', 'lifecycle', 'hire', 'creation', 'evaluation', 'observation', 'history', 'retire', 'rollback', 'caps'],
+  },
+  {
+    slug: 'workflows',
+    title: 'Workflows',
+    group: 'manage',
+    kind: 'single',
+    description: 'Versioned workspace workflows with their stages, dependencies and acceptance criteria.',
+    keywords: ['workflow', 'workflows', 'stage', 'stages', 'graph', 'depends', 'acceptance', 'version', 'fan-out'],
+  },
+  {
+    slug: 'tools',
+    title: 'Tools & MCP',
+    group: 'manage',
+    kind: 'single',
+    description: 'The MCP integration surface shared by every agent and workflow.',
+    keywords: ['tools', 'mcp', 'integration', 'integrations', 'server', 'servers', 'protocol'],
+  },
+  {
+    slug: 'actors',
+    title: 'Actors & Watcher',
+    group: 'manage',
+    kind: 'single',
+    description: 'Live actor and Watcher status for recent workspace runs.',
+    keywords: ['actor', 'actors', 'watcher', 'status', 'run', 'runs', 'supervisor', 'stuck', 'failed'],
+  },
+  {
+    slug: 'workspace-usage',
+    title: 'Workspace usage',
+    group: 'manage',
+    kind: 'single',
+    description: 'Token, cost, retry and worktree accounting for workspace runs.',
+    keywords: ['usage', 'analytics', 'tokens', 'cost', 'retries', 'worktrees', 'accounting', 'workspace'],
+  },
+  {
+    slug: 'workspace-settings',
+    title: 'Workspace settings',
+    group: 'manage',
+    kind: 'single',
+    description: 'Name, defaults and limits for Agent Workspace.',
+    keywords: ['workspace', 'defaults', 'name', 'icon', 'caps', 'notifications', 'output', 'mcp'],
+  },
 ] as const;
 
 const LEGACY_SIDEBAR_SECTION_TO_SETTINGS_SLUG: Record<SidebarSection, SettingsPageSlug> = {
@@ -351,6 +424,20 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
       return 'apps';
     case 'engine':
       return 'robot-2';
+    case 'teams':
+      return 'team';
+    case 'agent-library':
+      return 'book-open';
+    case 'ai-hr':
+      return 'ai-agent';
+    case 'workflows':
+      return 'flow-chart';
+    case 'tools':
+      return 'server';
+    case 'actors':
+      return 'pulse';
+    case 'workspace-usage':
+      return 'bar-chart-2';
 
     case 'usage':
       return 'bar-chart-2';

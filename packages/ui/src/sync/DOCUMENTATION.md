@@ -1013,6 +1013,22 @@ Keep this in sync with `handleDirectoryEvent` in `sync-context.tsx`:
 | `permission.asked/replied` | `permission` |
 | `form.created/settled` | `form` |
 | `alcode.notification`, `alcode.permission-auto-accept`, `alcode.permission-left-for-user` | (none — side effects only) |
+| `workspace.run/task/agent/actor/watcher/baseline/integration/artifact/check/approval.updated` | (none — `workspace-state.ts` replaces only the affected row map) |
+
+### Agent Workspace events
+
+`alcode:workspace.<kind>.updated` payloads are translated by the pipeline into
+`workspace.<kind>.updated` sync events. They carry the workspace directory, so
+the SSE fallback routes them like the WS frame does. `workspace-state.ts` owns
+the rows: each is keyed by its stable id (`teamRunId`, `actorId`, task id,
+candidate id, ...) and replaced whole, which makes a replayed event after a
+reconnect a no-op rather than a duplicate row. A row's own `updatedAt`/`at`
+rejects an older event so a delayed replay cannot roll state back. The task
+state projection is keyed by run and replaces the queues; it never appends.
+The workspace view reads the rows through `useWorkspaceRun`,
+`useWorkspaceTaskStates`, `useWorkspaceWatcher`, `useWorkspaceBaseline` and
+`useWorkspaceActor`, all backed by `useDirectorySync`. There is no workspace
+hub and no polling loop.
 
 These are `SyncEvent`s from `packages/ui/src/lib/opencode/events.ts`, not OpenCode wire events: the event pipeline translates every OpenCode 2.x wire event (`session.text.delta`, `session.tool.called`, `session.step.ended`, ...) into this vocabulary before coalescing. Wire-level knowledge lives only in that translator; the reducer applies patches and tool-state transitions against the store.
 

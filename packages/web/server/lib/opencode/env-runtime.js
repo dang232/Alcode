@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readEnterprisePolicy } from '../enterprise-mode.js';
 import { clearAppImageArgv0FromProcessEnv } from '../inherited-env.js';
+import { isSupportedOpenCodeVersion } from './compatibility.js';
 import { mergePathValues } from './path-utils.js';
 
 // Login-shell probes source the user's rc files. A slow or interactive rc
@@ -1206,6 +1207,43 @@ export const createOpenCodeEnvRuntime = (deps) => {
     return null;
   };
 
+  // Synchronous `--version` probe for binaries the resolver is choosing
+  // between. Same version contract as compatibility.js without an async
+  // boundary: null means "could not determine", never "old". Windows batch
+  // wrappers cannot run without a shell, so callers pass the launch spec
+  // target (the unwrapped native binary) rather than the shim itself.
+  const readInstalledCliVersion = (binary, extraArgs = []) => {
+    try {
+      const result = runSpawnSync(binary, [...extraArgs, '--version'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        timeout: WINDOWS_PROBE_TIMEOUT_MS,
+      });
+      if (!result || result.status !== 0) return null;
+      const match = /^(?:opencode\s+v)?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\s*$/.exec(String(result.stdout || '').trim());
+      return match ? match[1] : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // The install location Alcode itself manages. Used only as a fallback when
+  // the automatic pick is below the supported minimum: deliberate selections
+  // (explicit, pinned, bundled) never reach it.
+  const resolveSupportedManagedInstall = () => {
+    const home = resolveHomeDir() || '';
+    if (home.trim() === '') return null;
+    const names = process.platform === 'win32' ? ['opencode.exe'] : ['opencode'];
+    for (const name of names) {
+      const candidate = path.join(home, '.opencode', 'bin', name);
+      if (!isExecutable(candidate)) continue;
+      const version = readInstalledCliVersion(candidate);
+      if (version !== null && isSupportedOpenCodeVersion(version)) return candidate;
+    }
+    return null;
+  };
+
   const ensureOpencodeCliEnv = () => {
     const pin = applyPinnedOpencodeBinary();
     if (pin.pinned) return pin.binary;
@@ -1237,17 +1275,37 @@ export const createOpenCodeEnvRuntime = (deps) => {
         return resolved;
       }
 
+      let finalBinary = resolved;
+      let finalSource = state.resolvedOpencodeBinarySource || 'unknown';
+      // A PATH entry that wins can be a stale shim while the managed install
+      // the launcher prefers is already supported. Explicit, pinned and
+      // bundled selections stay exactly as chosen; only an automatic pick
+      // below the minimum falls back to the managed one.
+      if (existing === '' && !isBundledOpenCodeCliPath(resolved)) {
+        const launchSpec = resolveManagedOpenCodeLaunchSpec(resolved);
+        const resolvedVersion = readInstalledCliVersion(launchSpec.binary, launchSpec.args || []);
+        if (resolvedVersion !== null && !isSupportedOpenCodeVersion(resolvedVersion)) {
+          const managed = resolveSupportedManagedInstall();
+          if (managed !== null) {
+            finalBinary = managed;
+            finalSource = 'managed-fallback';
+          }
+        }
+      }
+
       // AppImage updates inherit process.env. Keep automatic desktop bundle
       // selection local so the next app does not treat the old mount as an override.
-      if (process.env.ALCODE_RUNTIME !== 'desktop' || state.resolvedOpencodeBinarySource !== 'bundled') {
-        process.env.OPENCODE_BINARY = resolved;
+      if (process.env.ALCODE_RUNTIME !== 'desktop' || finalSource !== 'bundled') {
+        process.env.OPENCODE_BINARY = finalBinary;
       }
-      prependToPath(path.dirname(resolved));
-      ensureOpencodeShimRuntime(resolved);
-      state.resolvedOpencodeBinary = resolved;
-      state.resolvedOpencodeBinarySource = state.resolvedOpencodeBinarySource || 'unknown';
-      console.log(`Resolved opencode CLI: ${resolved}`);
-      return resolved;
+      prependToPath(path.dirname(finalBinary));
+      ensureOpencodeShimRuntime(finalBinary);
+      state.resolvedOpencodeBinary = finalBinary;
+      state.resolvedOpencodeBinarySource = finalSource;
+      console.log(finalSource === 'managed-fallback'
+        ? `Resolved opencode CLI: ${finalBinary} (managed fallback; ${resolved} is below the supported minimum)`
+        : `Resolved opencode CLI: ${finalBinary}`);
+      return finalBinary;
     }
 
     clearWslOpencodeResolution();

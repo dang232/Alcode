@@ -713,4 +713,57 @@ describe('OpenCode env runtime', () => {
       wrapperType: 'native-wrapper',
     });
   });
+
+  it.each(['win32', 'linux'])('falls back to the managed install when the PATH pick is below the minimum on %s', (platform) => {
+    setPlatform(platform);
+    delete process.env.OPENCODE_BINARY;
+    const home = createTempDir('alcode-home-');
+    const managedDir = path.join(home, '.opencode', 'bin');
+    fs.mkdirSync(managedDir, { recursive: true });
+    const managed = path.join(managedDir, platform === 'win32' ? 'opencode.exe' : 'opencode');
+    fs.writeFileSync(managed, '#!/bin/sh\nexit 0\n');
+    const shimDir = createTempDir('alcode-stale-shim-');
+    const shim = path.join(shimDir, platform === 'win32' ? 'opencode.cmd' : 'opencode');
+    fs.writeFileSync(shim, '#!/bin/sh\nexit 0\n');
+    if (platform !== 'win32') {
+      fs.chmodSync(managed, 0o755);
+      fs.chmodSync(shim, 0o755);
+    }
+    process.env.PATH = shimDir;
+    // The win32 branch builds uppercase extension candidates; a case-sensitive
+    // runner only finds the lowercase shim when PATHEXT names the exact case.
+    const previousPathExt = process.env.PATHEXT;
+    if (platform === 'win32') process.env.PATHEXT = '.cmd';
+    const versions = { [shim.toLowerCase()]: '1.19.0', [managed.toLowerCase()]: 'opencode v2.4.4' };
+    const { runtime, state } = createRuntime({}, {
+      homedir: () => home,
+      // Wrappers answer through cmd.exe: match whichever side names the binary.
+      spawnSync: (binary, args) => {
+        const haystack = [binary, ...(Array.isArray(args) ? args : [])].join(' ').toLowerCase();
+        const key = Object.keys(versions).find((candidate) => haystack.includes(candidate));
+        return { status: 0, stdout: key ? versions[key] : '' };
+      },
+    });
+
+    expect(runtime.ensureOpencodeCliEnv().toLowerCase()).toBe(managed.toLowerCase());
+    expect(state.resolvedOpencodeBinarySource).toBe('managed-fallback');
+    if (previousPathExt === undefined) delete process.env.PATHEXT;
+    else process.env.PATHEXT = previousPathExt;
+  });
+
+  it('keeps the PATH pick when no managed install is supported', () => {
+    delete process.env.OPENCODE_BINARY;
+    const home = createTempDir('alcode-empty-home-');
+    const shimDir = createTempDir('alcode-lone-shim-');
+    const shim = path.join(shimDir, process.platform === 'win32' ? 'opencode.cmd' : 'opencode');
+    fs.writeFileSync(shim, '#!/bin/sh\nexit 0\n');
+    if (process.platform !== 'win32') fs.chmodSync(shim, 0o755);
+    process.env.PATH = shimDir;
+    const { runtime } = createRuntime({}, {
+      homedir: () => home,
+      spawnSync: () => ({ status: 0, stdout: '1.19.0' }),
+    });
+
+    expect(runtime.ensureOpencodeCliEnv().toLowerCase()).toBe(shim.toLowerCase());
+  });
 });

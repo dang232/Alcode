@@ -1,7 +1,6 @@
 import { OmoReasoningSchema } from "../../../../omo-config-core/src/index.ts"
 import { z } from "zod"
 import { FallbackModelObjectSchema, FallbackModelsSchema } from "./fallback-models"
-import { AgentPermissionSchema } from "./internal/permission"
 
 const AgentOverrideConfigSchema = z.object({
   /** @deprecated Use `category` instead. Model is inherited from category defaults. */
@@ -21,7 +20,6 @@ const AgentOverrideConfigSchema = z.object({
   prompt: z.string().optional(),
   /** Text to append to agent prompt. Supports file:// URIs (file:///abs, file://./rel, file://~/home) */
   prompt_append: z.string().optional(),
-  tools: z.record(z.string(), z.boolean()).optional(),
   disable: z.boolean().optional(),
   description: z.string().optional(),
   mode: z.enum(["subagent", "primary", "all"]).optional(),
@@ -31,7 +29,6 @@ const AgentOverrideConfigSchema = z.object({
     .optional(),
   /** Localized display name shown in TUI agent selector (i18n support). Falls back to hardcoded English when not set. */
   displayName: z.string().optional(),
-  permission: AgentPermissionSchema.optional(),
   /** Maximum tokens for response. Passed directly to OpenCode SDK. */
   maxTokens: z.number().optional(),
   /** Extended thinking configuration (Anthropic). Overrides category and default settings. */

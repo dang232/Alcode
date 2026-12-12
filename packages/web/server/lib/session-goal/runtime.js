@@ -20,6 +20,7 @@ import path from 'path';
 
 import { assertPromptResponse } from '../opencode/prompt-response.js';
 import { GOAL_OBJECTIVE_CHAR_LIMIT, readObjective } from './objectives.js';
+import { normalizeGoalStrategy } from './create.js';
 import {
   buildJevAuditRequest,
   buildSmallModelAuditPrompt,
@@ -181,6 +182,7 @@ const parseGoalMetadata = (session) => {
     objective: objective.slice(0, GOAL_OBJECTIVE_CHAR_LIMIT),
     objectiveFile,
     status,
+    strategy: normalizeGoalStrategy(goal.strategy),
     tokenBudget: Number.isFinite(goal.tokenBudget) && goal.tokenBudget > 0 ? Math.floor(goal.tokenBudget) : null,
     tokensUsed: Number.isFinite(goal.tokensUsed) && goal.tokensUsed > 0 ? Math.floor(goal.tokensUsed) : 0,
     tokensBaseline: Number.isFinite(goal.tokensBaseline) && goal.tokensBaseline > 0 ? Math.floor(goal.tokensBaseline) : 0,

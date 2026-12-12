@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs"
-import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { IsolationUnavailableError } from "../backend"
 import { exists, git, gitResult } from "./command"
@@ -26,6 +26,45 @@ async function removeLocks(root: string): Promise<void> {
 async function unset(config: string, key: string): Promise<void> {
   const result = await gitResult(dirname(config), ["config", "--file", config, "--unset-all", key])
   if (result.code !== 0 && result.code !== 5) throw new Error(`git config unset ${key}: ${result.stderr}`)
+}
+
+/** Git config values are quoted only when a raw value would change the parse. */
+function quoteConfigValue(value: string): string {
+  if (/^[A-Za-z0-9._/@+:=,-]*$/.test(value)) return value
+  let escaped = ""
+  for (const char of value) {
+    switch (char) {
+      case "\\": escaped += "\\\\"; break
+      case '"': escaped += '\\"'; break
+      case "\n": escaped += "\\n"; break
+      case "\t": escaped += "\\t"; break
+      case "\b": escaped += "\\b"; break
+      default: escaped += char
+    }
+  }
+  return `"${escaped}"`
+}
+
+/**
+ * Render the private config in one write. `git config --file ... --add` per key
+ * opens a `.lock` next to the file for every value; under load that transient
+ * lock can fail with an empty stderr and leave the clone half-configured. A
+ * single owned file write has no lock to contend with.
+ */
+function renderPrivateConfig(records: readonly { key: string; value: string }[]): string {
+  const lines = ["[core]", "\trepositoryformatversion = 0"]
+  let section = "core"
+  for (const record of records) {
+    const separator = record.key.indexOf(".")
+    const nextSection = separator < 0 ? section : record.key.slice(0, separator)
+    const name = separator < 0 ? record.key : record.key.slice(separator + 1)
+    if (nextSection !== section) {
+      lines.push(`[${nextSection}]`)
+      section = nextSection
+    }
+    lines.push(`\t${name} = ${quoteConfigValue(record.value)}`)
+  }
+  return `${lines.join("\n")}\n`
 }
 async function copyOptional(src: string, dst: string): Promise<void> {
   if (!(await exists(src))) return
@@ -70,7 +109,32 @@ async function sanitizeStandaloneGitDir(entry: string): Promise<void> {
   await assertContainedMetadata(entry)
 }
 
-export async function detachGitDir(worktreeRoot: string, sourceCommonDir: string): Promise<"no-git" | "independent" | "detached"> {
+const detachQueues = new Map<string, Promise<void>>()
+function detachQueueKey(worktreeRoot: string): string {
+  const resolved = resolve(worktreeRoot)
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved
+}
+
+/** One worktree's metadata is rewritten by exactly one detach at a time. */
+export function detachGitDir(worktreeRoot: string, sourceCommonDir: string): Promise<"no-git" | "independent" | "detached"> {
+  const key = detachQueueKey(worktreeRoot)
+  const previous = detachQueues.get(key) ?? Promise.resolve()
+  let release: () => void = () => {}
+  const turn = new Promise<void>((resolveTurn) => { release = resolveTurn })
+  const tail = previous.then(() => turn)
+  detachQueues.set(key, tail)
+  return (async () => {
+    try {
+      await previous
+      return await detachGitDirUnlocked(worktreeRoot, sourceCommonDir)
+    } finally {
+      release()
+      if (detachQueues.get(key) === tail) detachQueues.delete(key)
+    }
+  })()
+}
+
+async function detachGitDirUnlocked(worktreeRoot: string, sourceCommonDir: string): Promise<"no-git" | "independent" | "detached"> {
   const entry = join(worktreeRoot, ".git")
   if (!(await exists(entry))) return "no-git"
   const meta = await lstat(entry)
@@ -89,24 +153,24 @@ export async function detachGitDir(worktreeRoot: string, sourceCommonDir: string
     const target = resolve(admin, backPointer)
     if (await exists(target)) ownAdmin = await canonical(target) === await canonical(entry)
   }
-  const privateDir = join(worktreeRoot, ".git-private")
-  await mkdir(privateDir)
+  const privateDir = await mkdtemp(join(worktreeRoot, ".git-private-"))
   try {
     await mkdir(join(privateDir, "objects/info"), { recursive: true })
     await mkdir(join(privateDir, "refs"))
     await writeFile(join(privateDir, "HEAD"), await readFile(join(admin, "HEAD")))
-    await writeFile(join(privateDir, "config"), "[core]\n\trepositoryformatversion = 0\n")
+    const records: { key: string; value: string }[] = []
     if (await exists(join(common, "config"))) {
-      const config = await git(common, ["config", "--file", join(common, "config"), "--null", "--list", "--no-includes"])
-      for (const record of config.toString().split("\0").filter(Boolean)) {
+      const sourceConfig = await git(common, ["config", "--file", join(common, "config"), "--null", "--list", "--no-includes"])
+      for (const record of sourceConfig.toString().split("\0").filter(Boolean)) {
         const split = record.indexOf("\n")
         const key = split < 0 ? record : record.slice(0, split)
         const value = split < 0 ? "true" : record.slice(split + 1)
         if (/^(user\..+|core\.(filemode|splitindex|sparsecheckout.*|symlinks|autocrlf|ignorecase))$/i.test(key)) {
-          await git(privateDir, ["config", "--file", join(privateDir, "config"), "--add", key, value])
+          records.push({ key, value })
         }
       }
     }
+    await writeFile(join(privateDir, "config"), renderPrivateConfig(records))
     for (const name of await readdir(join(common, "refs"))) await copyOptional(join(common, "refs", name), join(privateDir, "refs", name))
     await copyOptional(join(common, "packed-refs"), join(privateDir, "packed-refs"))
     for (const name of ["index", "info/sparse-checkout", "shallow", ...(await readdir(admin)).filter(name => name.startsWith("sharedindex."))]) {

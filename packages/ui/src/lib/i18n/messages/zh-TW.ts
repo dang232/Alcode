@@ -27,6 +27,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict: Record<I18nKey, string> = {
   "opencodeCompatibility.bundled": "OpenCode 隨 Alcode 一起提供。請更新 Alcode 以取得 OpenCode v2。",
@@ -163,6 +166,9 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n['zh-TW'],
   ...integrationsCatalogI18n['zh-TW'],
   ...diffFindI18n['zh-TW'],
+  ...agentLibraryI18n['zh-TW'],
+  ...agentWorkspaceI18n['zh-TW'],
+  ...manageI18n['zh-TW'],
   'terminalView.actions.attachSelection': '附加所選輸出',
   'terminalView.actions.copySelection': '複製所選輸出',
   'terminalView.toast.selectionCopied': '已複製輸出',
@@ -3733,6 +3739,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': '連線到他人代管的伺服器。貼上其 https 位址。',
   'chat.formCard.inputNeeded': '需要輸入',
   'chat.formCard.fromSubagent': '來自子代理',
+  'chat.formCard.routedToLead': "已轉交主代理",
+  'chat.formCard.routedNotice': "這個問題由主代理代替子代理回答；這裡僅作為主代理詢問你時的備援。",
   'chat.formCard.required': '必填',
   'chat.formCard.openLink': '開啟連結',
   'chat.formCard.yes': '是',

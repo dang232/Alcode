@@ -27,6 +27,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict: Record<I18nKey, string> = {
   "opencodeCompatibility.bundled": "O OpenCode está incluído no Alcode. Atualize o Alcode para obter o OpenCode v2.",
@@ -174,6 +177,9 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n['pt-BR'],
   ...integrationsCatalogI18n['pt-BR'],
   ...diffFindI18n['pt-BR'],
+  ...agentLibraryI18n['pt-BR'],
+  ...agentWorkspaceI18n['pt-BR'],
+  ...manageI18n['pt-BR'],
   'terminalView.actions.attachSelection': 'Anexar saída selecionada',
   'terminalView.actions.copySelection': 'Copiar saída selecionada',
   'terminalView.toast.selectionCopied': 'Saída copiada',
@@ -3734,6 +3740,8 @@ export const dict: Record<I18nKey, string> = {
   'gitView.toast.pulledFromRemote': 'Alterações trazidas de {name}',
   'chat.formCard.inputNeeded': 'Resposta necessária',
   'chat.formCard.fromSubagent': 'de um subagente',
+  'chat.formCard.routedToLead': "enviado ao lead",
+  'chat.formCard.routedNotice': "Esta pergunta é do lead da equipe, que responde pelo subagente. Fica aqui apenas como reserva.",
   'chat.formCard.required': 'Obrigatório',
   'chat.formCard.openLink': 'Abrir link',
   'chat.formCard.yes': 'Sim',

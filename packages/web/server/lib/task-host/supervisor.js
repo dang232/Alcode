@@ -387,6 +387,18 @@ const parseJsonLine = (text) => {
 
 const socketPathFor = (stateDir) => join(stateDir, "rpc", "task-host.sock")
 
+// The engine records the socket it was started with; the same path can reach us
+// with different separators or case on Windows, and a strict compare then never
+// releases the generation, so a zombie host keeps owning the socket and every
+// prompt is refused as unknown_owner.
+const sameSocketPath = (left, right) => {
+  const normalize = (value) => {
+    const text = String(value ?? "")
+    return process.platform === "win32" ? text.replace(/\\/g, "/").toLowerCase() : text
+  }
+  return normalize(left) === normalize(right)
+}
+
 /**
  * Forget a host generation the engine still believes in.
  *
@@ -407,7 +419,7 @@ export const releaseDaemonState = ({ agentDir, socket, kill = (pid) => process.k
     let owned = false
     try {
       const endpoint = JSON.parse(read(endpointFile, "utf8"))
-      owned = endpoint?.socket === socket
+      owned = sameSocketPath(endpoint?.socket, socket)
     } catch {
       // No endpoint record: a leftover generation with no owner, still worth clearing when its dir matches a socket we know.
       owned = false

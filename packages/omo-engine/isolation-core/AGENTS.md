@@ -14,6 +14,19 @@ host, not a Bun-callable clone operation.
 
 - Backends write only inside the supplied context base directory. `start` targets
   its `m` child; `stop` must be safe after a partially failed start.
+- Clone publication is serialized per source repository in-process: `start`,
+  Git-metadata detachment and the post-detach status read cannot interleave for
+  two ensures of the same checkout. `detachGitDir` writes the private config in
+  one pass inside a uniquely named `.git-private-*` directory, then renames it
+  to `.git`; it does not spawn `git config --file` per key. This removes the
+  `.git-private/config` lock contention and keeps two concurrent workers from
+  pruning or rewriting each other's worktree registration.
+- Nested repository discovery identifies submodules from index gitlinks
+  (`git ls-files --stage -z`, mode `160000`) instead of `git submodule status`.
+  The high-level submodule command consults `.gitmodules` and the submodule
+  helper; a freshly detached clone can make it exit 1 with empty stderr and fail
+  a baseline read that only needed the set of paths to skip. The index is the
+  authoritative boundary for tracked submodules.
 - `IsolationUnavailableError` permits fallback. Other errors propagate. A failed
   teardown preserves the tree rather than recursively removing an active mount.
 - `chooseBaseDir(repoRoot, homeDir, id)` selects a same-device location, using a

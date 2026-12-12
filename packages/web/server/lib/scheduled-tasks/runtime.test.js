@@ -307,6 +307,7 @@ describe('scheduled-tasks runtime prompt dispatch', () => {
 
   it('parks the briefing with resume: false so execution starts on the task prompt', async () => {
     const posts = [];
+    const persistedGoals = [];
     vi.stubGlobal('fetch', vi.fn(async (input, init = {}) => {
       const { pathname } = new URL(String(input));
       if (init.method === 'POST') posts.push({ pathname, body: JSON.parse(init.body) });
@@ -332,7 +333,7 @@ describe('scheduled-tasks runtime prompt dispatch', () => {
       buildOpenCodeUrl: () => 'http://127.0.0.1:1/',
       getOpenCodeAuthHeaders: () => ({}),
       waitForOpenCodeReady: async () => {},
-      persistSessionGoal: async () => undefined,
+      persistSessionGoal: async (...args) => { persistedGoals.push(args); },
       sessionKnowledgeRuntime: {
         sync: async (sessionID, directory) => { posts.push({ pathname: `knowledge:${sessionID}`, body: { directory } }); return true; },
       },
@@ -341,6 +342,12 @@ describe('scheduled-tasks runtime prompt dispatch', () => {
     await runtime.start();
     await runtime.runNow('proj', 'task-1');
     runtime.stop();
+
+    // A scheduled run starts its goal like every other path: active, solo
+    // unless a caller declares workspace, in Alcode's goal store (the seam is
+    // wired to `metadata.alcode.goal` in server/index.js).
+    expect(persistedGoals).toHaveLength(1);
+    expect(persistedGoals[0][2]).toMatchObject({ status: 'active', strategy: 'solo', tokenBudget: 50_000 });
 
     // The run is marked, so it stays out of In work.
     expect(posts.find((post) => post.pathname === '/api/session')?.body.metadata).toEqual({ openchamber: { kind: 'scheduled' } });

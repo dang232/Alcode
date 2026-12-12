@@ -102,6 +102,45 @@ export function getTasksDir(baseDir: string, teamRunId: string): string {
   return resolveContainedPath(baseDir, ["runtime", teamRunId, "tasks"])
 }
 
+export function getWorkspaceMetadataPath(baseDir: string, teamRunId: string): string {
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "workspace.json"])
+}
+
+const WORKSPACE_RECORD_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+function assertSafeWorkspaceRecordId(recordId: string): void {
+  if (!WORKSPACE_RECORD_ID_PATTERN.test(recordId)) {
+    throw new TeamPathTraversalError()
+  }
+}
+
+export function getWorkspaceAgentSnapshotsDir(baseDir: string, teamRunId: string): string {
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "snapshots", "agents"])
+}
+
+export function getWorkspaceBaselinesDir(baseDir: string, teamRunId: string): string {
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "baselines"])
+}
+
+export function getWorkspaceIntegrationDir(baseDir: string, teamRunId: string): string {
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "integration"])
+}
+
+export function getWorkspaceAgentSnapshotPath(baseDir: string, teamRunId: string, snapshotId: string): string {
+  assertSafeWorkspaceRecordId(snapshotId)
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "snapshots", "agents", `${snapshotId}.json`])
+}
+
+export function getWorkspaceBaselinePath(baseDir: string, teamRunId: string, baselineId: string): string {
+  assertSafeWorkspaceRecordId(baselineId)
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "baselines", `${baselineId}.json`])
+}
+
+export function getWorkspaceIntegrationCandidatePath(baseDir: string, teamRunId: string, candidateId: string): string {
+  assertSafeWorkspaceRecordId(candidateId)
+  return resolveContainedPath(baseDir, ["runtime", teamRunId, "integration", `${candidateId}.json`])
+}
+
 function assertSafeTaskId(taskId: string): void {
   if (!/^\d+$/.test(taskId)) {
     throw new TeamPathTraversalError()

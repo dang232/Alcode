@@ -118,15 +118,51 @@ function isValidTransition(fromStatus: RuntimeState["status"], toStatus: Runtime
   return ALLOWED_RUNTIME_TRANSITIONS[fromStatus].has(toStatus)
 }
 
+/** Only configured accounting caps enter state.json; an absent cap stays unlimited. */
+function accountingBoundsFromConfig(config: TeamModeConfig): Partial<RuntimeState["bounds"]> {
+  const bounds: Partial<RuntimeState["bounds"]> = {}
+  if (config.max_tokens_per_run !== undefined) bounds.maxTokensPerRun = config.max_tokens_per_run
+  if (config.max_cost_usd_per_run !== undefined) bounds.maxCostUsdPerRun = config.max_cost_usd_per_run
+  if (config.max_turns_per_run !== undefined) bounds.maxTurnsPerRun = config.max_turns_per_run
+  if (config.max_tool_calls_per_run !== undefined) bounds.maxToolCallsPerRun = config.max_tool_calls_per_run
+  if (config.max_retries_per_run !== undefined) bounds.maxRetriesPerRun = config.max_retries_per_run
+  if (config.max_worktrees_per_run !== undefined) bounds.maxWorktreesPerRun = config.max_worktrees_per_run
+  if (config.max_tokens_per_agent !== undefined) bounds.maxTokensPerAgent = config.max_tokens_per_agent
+  if (config.max_cost_usd_per_agent !== undefined) bounds.maxCostUsdPerAgent = config.max_cost_usd_per_agent
+  if (config.max_turns_per_agent !== undefined) bounds.maxTurnsPerAgent = config.max_turns_per_agent
+  if (config.max_tool_calls_per_agent !== undefined) bounds.maxToolCallsPerAgent = config.max_tool_calls_per_agent
+  if (config.max_retries_per_agent !== undefined) bounds.maxRetriesPerAgent = config.max_retries_per_agent
+  if (config.max_minutes_per_agent !== undefined) bounds.maxMinutesPerAgent = config.max_minutes_per_agent
+  if (config.max_worktrees_per_agent !== undefined) bounds.maxWorktreesPerAgent = config.max_worktrees_per_agent
+  return bounds
+}
+
 export async function createRuntimeState(
   spec: TeamSpec,
   leadSessionId: string | undefined,
   specSource: "project" | "user",
   config: TeamModeConfig,
+  teamRunId = randomUUID(),
 ): Promise<RuntimeState> {
   const baseDir = resolveBaseDir(config)
-  const teamRunId = randomUUID()
   const runtimeDirectoryPath = getRuntimeStateDir(baseDir, teamRunId)
+  const runtimeStatePath = getStatePath(baseDir, teamRunId)
+
+  let stateExists = false
+  try {
+    await readFile(runtimeStatePath, "utf8")
+    stateExists = true
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : undefined
+    if (code !== "ENOENT") throw error
+  }
+  if (stateExists) {
+    throw new RuntimeStateError(
+      `runtime state already exists for ${teamRunId}`,
+      "runtime_state_exists",
+    )
+  }
+
   const runtimeState = validateRuntimeState({
     version: 1,
     teamRunId,
@@ -151,6 +187,7 @@ export async function createRuntimeState(
       maxMessagesPerRun: config.max_messages_per_run,
       maxWallClockMinutes: config.max_wall_clock_minutes,
       maxMemberTurns: config.max_member_turns,
+      ...accountingBoundsFromConfig(config),
     },
   }, teamRunId)
 

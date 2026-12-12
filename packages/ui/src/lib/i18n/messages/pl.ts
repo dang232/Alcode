@@ -27,6 +27,9 @@ import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
+import { agentLibraryI18n } from './agent-library.i18n';
+import { agentWorkspaceI18n } from './agent-workspace.i18n';
+import { manageI18n } from './manage.i18n';
 
 export const dict: Record<I18nKey, string> = {
   "opencodeCompatibility.bundled": "OpenCode jest dołączony do Alcode. Zaktualizuj Alcode, aby uzyskać OpenCode v2.",
@@ -163,6 +166,9 @@ export const dict: Record<I18nKey, string> = {
   ...pluginsGridI18n.pl,
   ...integrationsCatalogI18n['pl'],
   ...diffFindI18n['pl'],
+  ...agentLibraryI18n.pl,
+  ...agentWorkspaceI18n.pl,
+  ...manageI18n.pl,
   'terminalView.actions.attachSelection': 'Dołącz zaznaczone dane wyjściowe',
   'terminalView.actions.copySelection': 'Kopiuj zaznaczone dane wyjściowe',
   'terminalView.toast.selectionCopied': 'Skopiowano dane wyjściowe',
@@ -3738,6 +3744,8 @@ export const dict: Record<I18nKey, string> = {
   'settings.mcp.page.connection.hintLink': 'Łączy się z serwerem hostowanym przez kogoś innego. Wklej jego adres https.',
   'chat.formCard.inputNeeded': 'Wymagana odpowiedź',
   'chat.formCard.fromSubagent': 'od podagenta',
+  'chat.formCard.routedToLead': "wysłano do leada",
+  'chat.formCard.routedNotice': "To pytanie należy do leada zespołu, który odpowiada za subagenta. Zostaje tu tylko awaryjnie.",
   'chat.formCard.required': 'Wymagane',
   'chat.formCard.openLink': 'Otwórz link',
   'chat.formCard.yes': 'Tak',
