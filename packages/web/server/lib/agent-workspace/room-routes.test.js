@@ -20,8 +20,8 @@ const makeApp = () => {
     getController: async () => ({ start: async () => ({}) }),
     createAnchorSession: async () => ({ sessionId: 'ses_1' }),
     stateDir,
-    promptSession: async ({ sessionId, text, delivery }) => {
-      prompts.push({ sessionId, text, delivery });
+    promptSession: async ({ sessionId, text, delivery, directory }) => {
+      prompts.push({ sessionId, text, delivery, directory });
     },
     broadcastRoomEntry: (teamRunId, entry) => {
       broadcasts.push({ teamRunId, entry });
@@ -115,6 +115,19 @@ describe('workspace room routes', () => {
     expect(retry.status).toBe(200);
     expect(app.locals.prompts.length).toBe(first);
     expect(app.locals.broadcasts).toHaveLength(1);
+  });
+
+  test('a wake carries the run directory only when the post names one', async () => {
+    const app = makeApp();
+    seedRoster(app.locals.stateDir);
+    await request(app)
+      .post(`/api/agent-workspace/runs/${RUN}/room`)
+      .send({ ...message({ messageId: 'dir-1' }), directory: '/repo' });
+    await request(app)
+      .post(`/api/agent-workspace/runs/${RUN}/room`)
+      .send(message({ messageId: 'dir-2' }));
+    expect(app.locals.prompts.filter((row) => row.directory === '/repo')).toHaveLength(3);
+    expect(app.locals.prompts.filter((row) => row.directory === undefined)).toHaveLength(3);
   });
 
   test('a stored line is announced on the global socket exactly once', async () => {

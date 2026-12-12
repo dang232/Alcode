@@ -855,10 +855,15 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     });
 
     // Registered after the same /api guard as every other feature route.
-    const promptRoomSession = async ({ sessionId, text, delivery }) => {
+    const promptRoomSession = async ({ sessionId, text, delivery, directory }) => {
       // capabilityClient is a factory: calling it yields the engine client. Using
       // it as if it were the client threw "reading 'prompt'" for every room line.
-      const client = await capabilityClient({ directory: resolveOptionalProjectDirectory?.() ?? '' });
+      // The sweep and the room wake run outside a request, so the directory is
+      // optional and the engine-wide client is the correct fallback; asking the
+      // request-scoped resolver for one here threw on every timer tick.
+      const client = await capabilityClient(
+        typeof directory === 'string' && directory.length > 0 ? { directory } : {},
+      );
       return client.session.prompt({
         sessionID: sessionId,
         text: `[room] ${text}`,
@@ -886,7 +891,9 @@ export const createFeatureRoutesRuntime = (dependencies) => {
     startRoomFormWatch({
       rootDir: workspaceStateDir,
       listForms: async () => {
-        const client = await capabilityClient({ directory: resolveOptionalProjectDirectory?.() ?? '' });
+        // The sweep runs on a timer with no request behind it, so there is no
+        // request-scoped directory to resolve; the engine's form list is global.
+        const client = await capabilityClient({});
         const listed = await client.form.list();
         return Array.isArray(listed) ? listed : [];
       },

@@ -297,6 +297,9 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
             promptSession({
               sessionId,
               delivery: mode,
+              // The run's project directory scopes the engine client; without it
+              // the wake still reaches the session through the engine-wide client.
+              directory: typeof req.body?.directory === 'string' ? req.body.directory : undefined,
               text: buildRoomWakeText({ transcript: digest, teamRunId: req.params.teamRunId, voice }),
             }),
         });
