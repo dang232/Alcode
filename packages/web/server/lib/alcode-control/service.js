@@ -242,6 +242,8 @@ export const createAlcodeControlService = (dependencies) => {
     roomStore = null,
     hireMember = null,
     listHireCandidates = null,
+    listRunTasks = null,
+    replanTasks = null,
     // Pushes a stored room line to every open window, tagged with the run's
     // directory; an untagged line lands in the `global` store, which is not the
     // store the run view reads. Without it an agent's post only appeared after
@@ -919,6 +921,43 @@ export const createAlcodeControlService = (dependencies) => {
           }
         }
         return hired;
+      }
+      if (action === 'task.list') {
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        if (teamRunId === null) throw new AlcodeControlError('task.list requires teamRunId', 400);
+        if (typeof listRunTasks !== 'function') throw new AlcodeControlError('The tasklist is unavailable on this server', 503);
+        return { teamRunId, tasks: await listRunTasks({ teamRunId, directory: contextDirectory ?? undefined }) };
+      }
+      if (action === 'task.replan') {
+        const teamRunId = asNonEmptyString(input.teamRunId);
+        const tasks = Array.isArray(input.tasks) ? input.tasks : null;
+        if (teamRunId === null || tasks === null) {
+          throw new AlcodeControlError('task.replan requires teamRunId and tasks', 400);
+        }
+        if (typeof replanTasks !== 'function') throw new AlcodeControlError('Re-planning is unavailable on this server', 503);
+        const result = await replanTasks({
+          teamRunId,
+          tasks,
+          reason: asNonEmptyString(input.reason) ?? undefined,
+          directory: contextDirectory ?? undefined,
+        });
+        if (roomStore !== null && typeof roomStore.append === 'function') {
+          try {
+            const { entry, duplicate } = roomStore.append(teamRunId, {
+              messageId: `replan-${now()}`,
+              authorKind: 'agent',
+              authorName: 'team-lead',
+              text: `Re-planned the tasklist: ${result.removed.length} unstarted task(s) replaced by ${result.created.length}.`,
+              at: now(),
+            });
+            if (!duplicate && typeof broadcastRoomEntry === 'function') {
+              broadcastRoomEntry(teamRunId, entry, contextDirectory);
+            }
+          } catch {
+            // The re-plan stands even if its announcement cannot be posted.
+          }
+        }
+        return result;
       }
       if (action === 'form.list') {
         const client = await getClient(asNonEmptyString(input.directory) ?? contextDirectory ?? '');

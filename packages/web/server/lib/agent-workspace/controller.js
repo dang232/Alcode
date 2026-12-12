@@ -34,6 +34,9 @@ import {
   loadWorkspaceMetadata,
 } from '../../../../omo-engine/team-core/src/team-workspace-store/store.ts';
 import { writeWorkspaceRecord } from '../../../../omo-engine/team-core/src/team-workspace-store/records.ts';
+import { listTasks } from '../../../../omo-engine/team-core/src/team-tasklist/list.ts';
+import { createTask } from '../../../../omo-engine/team-core/src/team-tasklist/store.ts';
+import { updateTaskStatus } from '../../../../omo-engine/team-core/src/team-tasklist/update.ts';
 import { WorkspaceSelectionSchema } from '../../../../omo-engine/team-core/src/team-workspace-store/schemas.ts';
 import {
   buildWorkspaceRunAnchor,
@@ -2450,6 +2453,71 @@ export function createWorkspaceController(deps = {}) {
           displayName: asNonEmptyString(definition.displayName) ?? definition.agentName,
         }))
         .slice(0, 40);
+    },
+    /** The run's tasklist as the engine holds it (deleted rows omitted). */
+    listRunTasks: async ({ teamRunId } = {}) => {
+      const id = asNonEmptyString(teamRunId);
+      if (id === null) throw invalidRequest('teamRunId is required');
+      const tasks = await listTasks(id, configBundle.config);
+      return tasks
+        .filter((task) => task.status !== 'deleted')
+        .map((task) => ({
+          id: task.id,
+          subject: task.subject,
+          status: task.status,
+          owner: asNonEmptyString(task.owner),
+          blocks: Array.isArray(task.blocks) ? task.blocks : [],
+          blockedBy: Array.isArray(task.blockedBy) ? task.blockedBy : [],
+        }));
+    },
+    /**
+     * The lead's mid-run re-plan. Only tasks nobody started are removable
+     * (pending -> deleted), so a working member is never yanked; the new tasks
+     * land in the same engine tasklist the run view already renders, which is
+     * what makes the re-plan visible as a diff.
+     */
+    replanTasks: async ({ teamRunId, tasks, reason } = {}) => {
+      const id = asNonEmptyString(teamRunId);
+      if (id === null) throw invalidRequest('teamRunId is required');
+      if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > 24) {
+        throw invalidRequest('tasks must be 1-24 entries');
+      }
+      const state = await loadRuntimeState(id, configBundle.config);
+      if (state.status !== 'active') {
+        throw new WorkspaceControllerError(
+          WORKSPACE_CONTROLLER_ERROR_CODES.hireFailed,
+          `run ${id} is ${state.status}, not active`,
+        );
+      }
+      const existing = await listTasks(id, configBundle.config);
+      const removed = [];
+      for (const task of existing) {
+        if (task.status !== 'pending') continue;
+        await updateTaskStatus(id, task.id, 'deleted', 'team-lead', configBundle.config);
+        removed.push(task.id);
+      }
+      const created = [];
+      const stamp = Date.now();
+      for (const [index, plan] of tasks.entries()) {
+        const subject = asNonEmptyString(plan?.subject);
+        if (subject === null) throw invalidRequest('every replanned task needs a subject');
+        const description = asNonEmptyString(plan?.description) ?? subject;
+        const task = await createTask(id, {
+          subject,
+          description,
+          status: 'pending',
+          blocks: [],
+          blockedBy: [],
+          metadata: {
+            taskKey: asNonEmptyString(plan?.key) ?? `replan-${stamp}-${index}`,
+            origin: 'replan',
+            ...(asNonEmptyString(reason) !== null ? { replanReason: reason } : {}),
+          },
+          ...(asNonEmptyString(plan?.owner) !== null ? { owner: plan.owner } : {}),
+        }, configBundle.config);
+        created.push(task.id);
+      }
+      return { teamRunId: id, removed, created };
     },
     hire: async ({ teamRunId, agentName, name } = {}) => {
       const id = asNonEmptyString(teamRunId);

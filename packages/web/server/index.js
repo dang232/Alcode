@@ -2022,6 +2022,14 @@ const alcodeControlService = createAlcodeControlService({
     if (typeof controller.hireCandidates !== 'function') return [];
     return controller.hireCandidates({ teamRunId });
   },
+  listRunTasks: async ({ teamRunId, directory }) => {
+    const controller = await readWorkspaceController(directory ?? '');
+    return controller.listRunTasks({ teamRunId });
+  },
+  replanTasks: async ({ teamRunId, tasks, reason, directory }) => {
+    const controller = await readWorkspaceController(directory ?? '');
+    return controller.replanTasks({ teamRunId, tasks, reason });
+  },
   readSettingsFromDiskMigrated,
   sanitizeProjects,
   buildOpenCodeUrl,

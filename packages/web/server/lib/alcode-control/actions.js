@@ -31,6 +31,8 @@ export const OPENCHAMBER_CONTROL_ACTION_DEFINITIONS = Object.freeze([
 export const ALCODE_CONTROL_ACTION_DEFINITIONS = Object.freeze([
   { action: 'room.post', title: 'Post to the run room', description: 'Post text into the run room as this session; requires teamRunId and text, optional targetName to address one participant' },
   { action: 'team.roster', title: 'Read the run roster', description: 'Members of the run plus the lead, with their sessions; requires teamRunId. Check it against the task before you start or ask for help' },
+  { action: 'task.list', title: 'Read the run tasklist', description: 'The tasks the run view renders, with status, owner and dependencies; requires teamRunId' },
+  { action: 'task.replan', title: 'Re-plan the run tasklist', description: 'Replace every task nobody has started with the new plan; requires teamRunId and tasks (1-24 of {subject, description?, owner?, key?}), optional reason. Use when a blocker, an impossible path or a scope change makes the current plan wrong, then say what changed in the room' },
   { action: 'team.hire', title: 'Hire an existing specialist', description: 'Add an existing library specialist as a new member of the run; requires teamRunId and agentName (the workspace-* agent), optional name and reason. Capped by the run roster. Use when no current member covers an area of the task; a capability no existing agent covers is an owner decision, not a hire' },
   { action: 'projects.list', title: 'List configured projects', description: 'List configured projects; no parameters' },
   { action: 'models.list', title: 'Show model preferences', description: 'Show default, favorite, and recent model preferences; no parameters' },
