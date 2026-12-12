@@ -61,6 +61,19 @@ describe('room fan-out', () => {
     expect(targets.map((target) => target.name)).toEqual(['team-lead']);
   });
 
+  test('an unaddressed owner line wakes every participant: N calls, busy steer and idle queue', () => {
+    const targets = planRoomDelivery({
+      entry: { authorKind: 'user', authorName: 'you', text: 'status?' },
+      participants: PARTICIPANTS,
+    });
+    expect(targets).toHaveLength(3);
+    expect(targets.map((target) => `${target.sessionId}:${target.delivery}`)).toEqual([
+      'ses_lead:steer',
+      'ses_arch:queue',
+      'ses_test:steer',
+    ]);
+  });
+
   test('missing or duplicated sessions are dropped, not guessed', () => {
     const targets = planRoomDelivery({
       entry: { authorKind: 'user', authorName: 'you' },
