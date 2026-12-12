@@ -90,7 +90,7 @@ export const announcePendingFormsOnce = ({ rootDir, listForms, promptSession, br
       if (typeof promptSession === 'function') {
         promptSession({
           sessionId: roster[0].sessionId,
-          delivery: 'followUp',
+          delivery: 'queue',
           text: `A subagent asks: ${entry.text}\n\nAnswer it yourself with the alcode tool: form.list, then session.form.reply (formId ${form.id}, sessionId ${form.sessionID}). Only bring it to the owner in the room if you truly cannot decide.`,
         }).catch(() => undefined);
       }

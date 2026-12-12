@@ -84,7 +84,7 @@ describe('room fan-out', () => {
         if (sessionId === 'ses_lead') throw new Error('provider down');
       },
     });
-    expect(calls).toEqual(['ses_lead:steer', 'ses_arch:followUp', 'ses_test:steer']);
+    expect(calls).toEqual(['ses_lead:steer', 'ses_arch:queue', 'ses_test:steer']);
     expect(results.map((result) => [result.sessionId, result.delivered])).toEqual([
       ['ses_lead', false],
       ['ses_arch', true],

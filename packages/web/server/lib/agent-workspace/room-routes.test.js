@@ -97,7 +97,7 @@ describe('workspace room routes', () => {
     expect(app.locals.prompts.map((row) => [row.sessionId, row.delivery])).toEqual([
       ['ses_lead', 'steer'],
       ['ses_arch', 'steer'],
-      ['ses_test', 'followUp'],
+      ['ses_test', 'queue'],
     ]);
     // The delivery carries the room digest, not a bare echo of the line.
     expect(app.locals.prompts[0].text).toContain('Room transcript:');

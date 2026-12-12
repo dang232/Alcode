@@ -1,4 +1,4 @@
-export const ROOM_DELIVERY_MODES = Object.freeze({ busy: 'steer', idle: 'followUp' });
+export const ROOM_DELIVERY_MODES = Object.freeze({ busy: 'steer', idle: 'queue' });
 
 /**
  * The room rule every workspace agent carries in its own prompt, not only in
