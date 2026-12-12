@@ -19,6 +19,9 @@ import { applyWorkspaceDefaults } from './workspace-defaults.js';
 import { appendRoomEntryForRun, findRunBySession, readRoomEntries, readRunParticipants, ROOM_ERROR_CODES } from './room-store.js';
 import { deliverRoomEntry, buildRoomWakeText, resolveTeamVoice } from './room-fanout.js';
 
+// Per run, the last agent line whose automatic panel fetch was receipted.
+const lastLoggedAgentLine = new Map();
+
 const parseJsonBody = express.json({ limit: '2mb' });
 
 /** Retry idempotency: intentId -> the anchor its first attempt created. In
@@ -210,6 +213,21 @@ export const registerWorkspaceStartRoutes = (app, dependencies = {}) => {
         const entries = readRoomEntries(stateDir, req.params.teamRunId, {
           limit: Number.isInteger(limit) && limit > 0 ? limit : undefined,
         });
+        // First time an open panel fetches a member's line it had not seen yet:
+        // recorded as the read receipt for "appears without a manual reload".
+        const newest = entries.length > 0 ? entries[entries.length - 1] : null;
+        if (newest !== null && newest.authorKind === 'agent' && lastLoggedAgentLine.get(req.params.teamRunId) !== newest.messageId) {
+          lastLoggedAgentLine.set(req.params.teamRunId, newest.messageId);
+          try {
+            appendFileSync(
+              path.join(stateDir, 'room-read.log'),
+              `${JSON.stringify({ at: Date.now(), teamRunId: req.params.teamRunId, messageId: newest.messageId, author: newest.authorName, storedAt: newest.at })}\n`,
+              'utf8',
+            );
+          } catch {
+            // The receipt is diagnostic; a failed write must not fail the read.
+          }
+        }
         return res.json({ teamRunId: req.params.teamRunId, entries });
       } catch (error) {
         return respondWithError(res, error);

@@ -136,4 +136,17 @@ describe('workspace room routes', () => {
     const read = await request(app).get(`/api/agent-workspace/runs/${RUN}/room?limit=2`);
     expect(read.body.entries.map((entry) => entry.messageId)).toEqual(['m2', 'm3']);
   });
+
+  test('the first panel fetch of an agent line is receipted once', async () => {
+    const app = makeApp();
+    seedRoster(app.locals.stateDir);
+    await request(app)
+      .post(`/api/agent-workspace/runs/${RUN}/room`)
+      .send(message({ messageId: 'a1', authorKind: 'agent', authorName: 'architect', text: 'found it' }));
+    await request(app).get(`/api/agent-workspace/runs/${RUN}/room`);
+    await request(app).get(`/api/agent-workspace/runs/${RUN}/room`);
+    const lines = fs.readFileSync(path.join(app.locals.stateDir, 'room-read.log'), 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ teamRunId: RUN, messageId: 'a1', author: 'architect' });
+  });
 });
