@@ -20,6 +20,7 @@ import { MobileCommentComposerContext, useMobileCommentComposerOwner } from './c
 import { DraftPresetChips } from './DraftPresetChips';
 import { useInputStore } from '@/sync/input-store';
 import { useUIStore } from '@/stores/useUIStore';
+import { fetchRunForSession } from '@/lib/workspace/workspaceRoomApi';
 import { Skeleton } from '@/components/ui/skeleton';
 import ChatEmptyState from './ChatEmptyState';
 import { useGlobalSyncStore } from '@/sync/global-sync-store';
@@ -1159,9 +1160,30 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
     const openColumnSession = columnActions.openSession;
     const handleReturnToParentSession = React.useCallback(() => {
         if (!parentSession) return;
-        const parentDirectory = (parentSession as Session & { directory?: string | null }).directory ?? null;
-        openColumnSession(parentSession.id, parentDirectory);
-    }, [openColumnSession, parentSession]);
+        const sessionDirectory = (currentSession as Session & { directory?: string | null } | null)?.directory
+            ?? effectiveSessionDirectory
+            ?? '';
+        // A run's lane has no ordinary parent chat to go back to: its parent is
+        // the agent-workspace run (room, tasks, agents), which is where the
+        // member was opened from.
+        void fetchRunForSession(currentSessionId ?? '')
+            .then((teamRunId) => {
+                if (teamRunId !== null) {
+                    useUIStore.getState().openWorkspaceRun({
+                        teamRunId,
+                        anchorSessionId: null,
+                        directory: sessionDirectory,
+                    });
+                    return;
+                }
+                const parentDirectory = (parentSession as Session & { directory?: string | null }).directory ?? null;
+                openColumnSession(parentSession.id, parentDirectory);
+            })
+            .catch(() => {
+                const parentDirectory = (parentSession as Session & { directory?: string | null }).directory ?? null;
+                openColumnSession(parentSession.id, parentDirectory);
+            });
+    }, [currentSession, currentSessionId, effectiveSessionDirectory, openColumnSession, parentSession]);
 
     const returnToParentButton = parentSession && !hideReturnToParent ? (
         <Button
